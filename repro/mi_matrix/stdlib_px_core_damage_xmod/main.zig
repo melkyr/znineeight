@@ -13,6 +13,7 @@ const core = @import("std_gfx_px_core.zig");
 var g_words: [128]u32 = undefined;
 var g_src_words: [16]u32 = undefined;
 var g_dst_words: [64]u32 = undefined;
+var g_canvas: [640 * 480 * 4]u8 = undefined;
 
 fn ck(cond: bool, what: []const u8) void {
     if (!cond) @panic(what);
@@ -46,8 +47,16 @@ fn statsZero(s: *const core.PresenterStats) bool {
 
 fn failOpenRgb32(w: u32, h: u32) bool {
     var ok = false;
-    core.gfxPxOpenRgb32Memory(w, h) catch |err| {
+    core.gfxPxOpenRgb32Memory(w, h, g_canvas[0..]) catch |err| {
         ok = err == error.OpenFailed;
+    };
+    return ok;
+}
+
+fn shortOpenRgb32(w: u32, h: u32) bool {
+    var ok = false;
+    core.gfxPxOpenRgb32Memory(w, h, g_canvas[0..8]) catch |err| {
+        ok = err == error.OutOfMemory;
     };
     return ok;
 }
@@ -57,8 +66,9 @@ fn testOpenLayout() void {
     ck(failOpenRgb32(8, 0), "rgb32 open zero height");
     ck(failOpenRgb32(641, 8), "rgb32 open width limit");
     ck(failOpenRgb32(8, 481), "rgb32 open height limit");
+    ck(shortOpenRgb32(8, 4), "rgb32 open short buffer");
 
-    const g = core.gfxPxOpenRgb32Memory(8, 4) catch @panic("rgb32 open 8x4");
+    const g = core.gfxPxOpenRgb32Memory(8, 4, g_canvas[0..]) catch @panic("rgb32 open 8x4");
     ck(@ptrToInt(core.gfxPxWindowHandle(g)) == 0, "memory window handle null");
     ck(core.gfxPxDump(g).len == 8 * 4 * 4, "rgb32 memory dump bytes");
 
@@ -89,7 +99,7 @@ fn testOpenLayout() void {
     core.gfxPxRgb32Unlock(g);
     ck(core.gfxPxDump(g).len == 128, "rgb32 dump stays tight after lock");
 
-    const gmax = core.gfxPxOpenRgb32Memory(640, 480) catch @panic("rgb32 open max");
+    const gmax = core.gfxPxOpenRgb32Memory(640, 480, g_canvas[0..]) catch @panic("rgb32 open max");
     ck(core.gfxPxDump(gmax).len == 640 * 480 * 4, "rgb32 max dump bytes");
     const max_lock = core.gfxPxRgb32Lock(gmax);
     if (max_lock) |slice| {
@@ -99,7 +109,7 @@ fn testOpenLayout() void {
     }
     core.gfxPxRgb32Unlock(gmax);
 
-    const g565 = core.gfxPxOpenMemory(8, 4) catch @panic("565 open");
+    const g565 = core.gfxPxOpenMemory(8, 4, g_canvas[0..]) catch @panic("565 open");
     ck(core.gfxPxDump(g565).len == 8 * 4 * 2, "565 dump unchanged");
     ck(core.gfxPxRgb32Lock(g565) == null, "565 rgb32 lock null");
 }
@@ -218,7 +228,7 @@ fn testScaleHelpers() void {
 }
 
 fn testDamageStats() void {
-    const g = core.gfxPxOpenRgb32Memory(16, 16) catch @panic("damage open");
+    const g = core.gfxPxOpenRgb32Memory(16, 16, g_canvas[0..]) catch @panic("damage open");
     const info = core.gfxPxPresenterInfo(g);
     ck(kindIs(info.kind, true), "memory info kind");
     ck(strEq(info.name, "memory"), "memory info name");
@@ -269,7 +279,7 @@ fn testDamageStats() void {
     ck(statsZero(&st), "stats reset");
 
     // Clipping and ignored damage rects.
-    const gc = core.gfxPxOpenRgb32Memory(8, 8) catch @panic("clip open");
+    const gc = core.gfxPxOpenRgb32Memory(8, 8, g_canvas[0..]) catch @panic("clip open");
     core.gfxPxDamage(gc, -2, -3, 4, 5);
     ck(gc.opaque.damage_count == 1, "clipped damage count");
     ck(rectEq(gc.opaque.damage[0], core.PxRect{ .x = 0, .y = 0, .w = 2, .h = 2 }),
@@ -283,7 +293,7 @@ fn testDamageStats() void {
     ck(gc.opaque.damage_count == 2, "outside/zero damage ignored");
 
     // 32 disjoint rects fit; the 33rd arms full repaint and clears the list.
-    const go = core.gfxPxOpenRgb32Memory(32, 32) catch @panic("overflow open");
+    const go = core.gfxPxOpenRgb32Memory(32, 32, g_canvas[0..]) catch @panic("overflow open");
     var i: u32 = 0;
     while (i < 16) : (i += 1) {
         core.gfxPxDamage(go, @intCast(i32, i * 2), 0, 1, 1);

@@ -1,14 +1,16 @@
 // std_gfx_pal.zig — Z98 std_gfx std-side PAL facade: Win9x window + DirectDraw7
-// windowed present path, hand-written COM vtables, px/text helpers, and
-// clipboard.
+// windowed present path, hand-written COM vtables, text helpers, and clipboard.
 //
 // The implementation is split into leaf PAL groups so neutral modules never
 // carry Windows headers:
 //   * std_gfx_core_pal.zig — shared State/RawEvent/Work, COM vtables, window,
-//     message pump, DirectDraw/GDI frame lifecycle, and Win32 declarations;
-//   * std_gfx_px_pal.zig — 16bpp 565 surface lock/restore and banded present;
+//     message pump, DirectDraw/GDI frame lifecycle, generic surface lost/
+//     restore helpers, and Win32 declarations;
 //   * std_gfx_text_pal.zig — palette, glyph atlas, themes, and text drawing;
 //   * std_gfx_clip_pal.zig — CF_TEXT clipboard policy over std_clipboard_pal.
+//
+// The pixel-tier PAL leaf is imported directly by the pixel wrapper and is
+// intentionally absent from the cell facade's import chain.
 //
 // This facade re-exports every public name and keeps the CreateWindowExA
 // declaration owned here (delegating the implementation call through a small
@@ -22,7 +24,6 @@ const arena_mod = @import("std_arena.zig");
 const std_cell = @import("std_cell.zig");
 const std_present = @import("std_present.zig");
 const core = @import("std_gfx_core_pal.zig");
-const px_pal = @import("std_gfx_px_pal.zig");
 const text_pal = @import("std_gfx_text_pal.zig");
 const clip_pal = @import("std_gfx_clip_pal.zig");
 
@@ -146,72 +147,16 @@ pub fn requestPresent(st: *State) void {
     core.requestPresent(st);
 }
 
-pub fn pxDepthOk() bool {
-    return px_pal.pxDepthOk();
-}
-
-pub fn pxFixClient(st: *State, w: u32, h: u32) bool {
-    return px_pal.pxFixClient(st, w, h);
-}
-
 pub fn setClientSize(st: *State, w: u32, h: u32) bool {
     return core.setClientSize(st, w, h);
 }
 
-pub fn pxWindowVisible(hwnd: *void) bool {
-    return px_pal.pxWindowVisible(hwnd);
+pub fn surfaceRestore(surface: *void) bool {
+    return core.surfaceRestore(surface);
 }
 
-pub fn pxCreate565(dd7: *void, w: u32, h: u32) *void {
-    return px_pal.pxCreate565(dd7, w, h);
-}
-
-pub fn pxCreateRgb32(dd7: *void, w: u32, h: u32) *void {
-    return px_pal.pxCreateRgb32(dd7, w, h);
-}
-
-pub fn pxRelease(p: *void) void {
-    px_pal.pxRelease(p);
-}
-
-pub fn pxLock(surface: *void, out_pixels: **void, out_pitch: *i32) bool {
-    return px_pal.pxLock(surface, out_pixels, out_pitch);
-}
-
-pub fn pxUnlock(surface: *void) bool {
-    return px_pal.pxUnlock(surface);
-}
-
-pub fn pxRestore(surface: *void) bool {
-    return px_pal.pxRestore(surface);
-}
-
-pub fn pxIsLost(surface: *void) bool {
-    return px_pal.pxIsLost(surface);
-}
-
-pub fn pxPrimaryIs565(primary: *void) bool {
-    return px_pal.pxPrimaryIs565(primary);
-}
-
-pub fn pxPrimaryIsRgb32(primary: *void) bool {
-    return px_pal.pxPrimaryIsRgb32(primary);
-}
-
-pub fn pxPresentRect(primary: *void, hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) u32 {
-    return px_pal.pxPresentRect(primary, hwnd, src, x, y, w, h);
-}
-
-pub fn pxGdiPresent565(hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) bool {
-    return px_pal.pxGdiPresent565(hwnd, src, x, y, w, h);
-}
-
-pub fn pxGdiPresentRgb32(hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) bool {
-    return px_pal.pxGdiPresentRgb32(hwnd, src, x, y, w, h);
-}
-
-pub fn pxGdiPresentRgb32Scaled(hwnd: *void, src: *void, scale: u32) bool {
-    return px_pal.pxGdiPresentRgb32Scaled(hwnd, src, scale);
+pub fn surfaceIsLost(surface: *void) bool {
+    return core.surfaceIsLost(surface);
 }
 
 pub fn guiProcess() bool {

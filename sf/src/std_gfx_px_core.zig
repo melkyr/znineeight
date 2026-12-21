@@ -1,13 +1,15 @@
 // std_gfx_px_core.zig — Z98 pure pixel core for the UNDERSANDED M9 tier.
 //
-// No Windows headers, no gfx/pal imports, no heap, no file I/O: software
-// clipping, 565 writes, indexed->LUT blits, the §27 bar math, the pitch-tight
-// framebuffer dump, and the headless memory-target API. The Windows wrapper
-// std_gfx_px.zig re-exports these symbols and adds the DirectDraw present path.
+// No Windows headers, no gfx/pal imports, no heap, no owned canvas backing, no
+// file I/O: software clipping, 565/RGB32 writes, indexed->LUT blits, the §27
+// bar math, the pitch-tight framebuffer dump, and the buffer-agnostic
+// memory-target API. The Windows wrapper std_gfx_px.zig re-exports these
+// symbols, owns the lazy GPA canvas for public memory opens, and adds the
+// DirectDraw present path.
 //
-// Surface/Sprite/PxError are spec §23.1 verbatim. The memory canvas is one
-// module-level fixed 640x480 32bpp buffer (1,228,800 bytes) in BSS; opening a
-// memory Gfx points a plain 565 or RGB32 Surface at it and never allocates.
+// Surface/Sprite/PxError are spec §23.1 verbatim. Memory opens accept a
+// caller-owned pixel slice sized for w*h*bpp and point the Gfx state at it;
+// the core allocates nothing and owns no canvas storage.
 
 const std_present = @import("std_present.zig");
 
@@ -85,8 +87,8 @@ pub const MAX_PX_W: u32 = 640;
 pub const MAX_PX_H: u32 = 480;
 pub const MAX_PX_BYTES: usize = 640 * 480 * 2;
 
-// Windowed px ceiling. Memory mode keeps MAX_PX_W/H (the fixed canvas), while
-// gfxPxOpen may create any 1..MAX_VIEW_W x MAX_VIEW_H client.
+// Windowed px ceiling. Memory opens validate against MAX_PX_W/H (caller-owned
+// buffer), while gfxPxOpen may create any 1..MAX_VIEW_W x MAX_VIEW_H client.
 pub const MAX_VIEW_W: u32 = 1600;
 pub const MAX_VIEW_H: u32 = 1200;
 
@@ -123,8 +125,6 @@ pub const GfxState = struct {
 
 pub const Gfx = struct { opaque: *GfxState };
 
-const MAX_CANVAS_WORDS: usize = @intCast(usize, MAX_PX_W) * @intCast(usize, MAX_PX_H);
-var g_canvas: [MAX_CANVAS_WORDS]u32 = undefined;
 var g_state: GfxState = undefined;
 var g_gfx: Gfx = undefined;
 var g_blit_row: [MAX_PX_W]u16 = undefined;
@@ -802,12 +802,15 @@ pub fn pxCoreBar(width: i32, value: i32, max: i32, margin: i32) Bar {
     return Bar{ .fill = fill, .red = red };
 }
 
-pub fn gfxPxOpenMemory(w: u32, h: u32) PxError!*Gfx {
+pub fn gfxPxOpenMemory(w: u32, h: u32, pixels: []u8) PxError!*Gfx {
     if (w == 0 or h == 0 or w > MAX_PX_W or h > MAX_PX_H) {
         return error.OpenFailed;
     }
+    const need: usize = @intCast(usize, w) * @intCast(usize, h) * 2;
+    if (pixels.len < need) return error.OutOfMemory;
+    const p: [*]u8 = pixels.ptr;
     const s = &g_state;
-    s.pixels = @ptrCast([*]u8, &g_canvas[0]);
+    s.pixels = p;
     s.pitch = @intCast(i32, w * 2);
     s.w = w;
     s.h = h;
@@ -835,12 +838,15 @@ pub fn gfxPxOpenMemory(w: u32, h: u32) PxError!*Gfx {
     return &g_gfx;
 }
 
-pub fn gfxPxOpenRgb32Memory(w: u32, h: u32) PxError!*Gfx {
+pub fn gfxPxOpenRgb32Memory(w: u32, h: u32, pixels: []u8) PxError!*Gfx {
     if (w == 0 or h == 0 or w > MAX_PX_W or h > MAX_PX_H) {
         return error.OpenFailed;
     }
+    const need: usize = @intCast(usize, w) * @intCast(usize, h) * 4;
+    if (pixels.len < need) return error.OutOfMemory;
+    const p: [*]u8 = pixels.ptr;
     const s = &g_state;
-    s.pixels = @ptrCast([*]u8, &g_canvas[0]);
+    s.pixels = p;
     s.pitch = @intCast(i32, w * 4);
     s.w = w;
     s.h = h;
@@ -868,12 +874,12 @@ pub fn gfxPxOpenRgb32Memory(w: u32, h: u32) PxError!*Gfx {
     return &g_gfx;
 }
 
-// Memory-mode-only: the fixed canvas backs the memory opens. A windowed px
-// surface lives in the DDraw/GDI offscreen, so slicing the fixed canvas would
-// run past it; return an empty slice instead of the memory canvas.
+// Memory-mode-only: the active state's caller-owned pixel pointer backs the
+// memory opens. A windowed px surface lives in the DDraw/GDI offscreen, so
+// return an empty slice instead of the memory buffer.
 pub fn gfxPxDump(g: *Gfx) []const u8 {
     const s = g.opaque;
-    const p: [*]u8 = @ptrCast([*]u8, &g_canvas[0]);
+    const p: [*]u8 = s.pixels;
     if (!s.opened or !s.mem_only) return p[0..0];
     var bpp: usize = 2;
     if (s.format == .rgb32) bpp = 4;

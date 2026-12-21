@@ -7,6 +7,7 @@
 // declaration is test-only evidence; no stdlib binding owner is added.
 const px = @import("std_gfx_px.zig");
 const pal = @import("std_gfx_pal.zig");
+const pxpal = @import("std_gfx_px_pal.zig");
 const io = @import("std_io.zig");
 const os = @import("std_os.zig");
 
@@ -137,7 +138,7 @@ pub fn main() void {
     io.write("pxshared scaled ok\n");
 
     // Explicit GDI nearest path evidence + Wine readback at scale 2.
-    if (!pal.pxGdiPresentRgb32Scaled(hwnd, g.opaque.px_surface, 2)) {
+    if (!pxpal.pxGdiPresentRgb32Scaled(hwnd, g.opaque.px_surface, 2)) {
         @panic("pxGdiPresentRgb32Scaled");
     }
     const dc = pal.GetDC(hwnd);

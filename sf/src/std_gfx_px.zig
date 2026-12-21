@@ -1,15 +1,19 @@
 // std_gfx_px.zig — Z98 Windows binding for the UNDERSANDED M9 pixel tier.
 //
-// This is the thin wrapper over the shared std_gfx_pal window/pump. The pure
-// pixel core (std_gfx_px_core.zig) owns Surface/Sprite/PxError/Bar and every
-// locked-pixel operation; this module owns the 16bpp 565 system-memory
-// offscreen, the lock state, the 1:1 Blt present, the px-only GDI fallback,
-// and the event delegation to std_gfx_pal. It creates no second window when
-// attached to an open std_gfx cell window.
+// This is the thin wrapper over the shared std_gfx_pal window/pump and the
+// directly-imported pixel PAL (std_gfx_px_pal.zig). The pure pixel core
+// (std_gfx_px_core.zig) owns Surface/Sprite/PxError/Bar and every locked-pixel
+// operation with no owned canvas or heap; this module owns the lazy GPA canvas
+// for public memory opens, the 16bpp 565/RGB32 system-memory offscreens, the
+// lock state, the 1:1 Blt present, the px-only GDI fallback, and the event
+// delegation to std_gfx_pal. It creates no second window when attached to an
+// open std_gfx cell window.
 
 const core = @import("std_gfx_px_core.zig");
 const pal = @import("std_gfx_pal.zig");
+const pxpal = @import("std_gfx_px_pal.zig");
 const gfx = @import("std_gfx.zig");
+const gpa_mod = @import("std_gpa.zig");
 const io = @import("std_io.zig");
 
 pub const PxError = core.PxError;
@@ -37,13 +41,71 @@ var g_px_win_state: pal.State = undefined;
 var g_fallback_logged: bool = false;
 var g_present_rects: [33]PxRect = undefined;
 
-// Memory target: the core owns the fixed canvas and its one Gfx handle.
+// Wrapper-owned lazy GPA canvas for memory opens. Allocated on first
+// gfxPxOpenMemory/gfxPxOpenRgb32Memory, reused while capacity suffices, grown
+// on demand, and freed/deinitialized by gfxPxClose. No static canvas BSS.
+var g_mem_gpa: gpa_mod.Gpa = undefined;
+var g_mem_ptr: [*]u8 = undefined;
+var g_mem_cap: usize = 0;
+var g_mem_gpa_live: bool = false;
+
+fn ensureMemoryCanvas(need: usize) PxError![]u8 {
+    if (need == 0) return error.OutOfMemory;
+    if (!g_mem_gpa_live) {
+        g_mem_gpa = gpa_mod.gpaInit(gpa_mod.gpaConfigTarget32()) catch {
+            return error.OutOfMemory;
+        };
+        g_mem_gpa_live = true;
+        g_mem_cap = 0;
+    }
+    if (need > g_mem_cap) {
+        if (g_mem_cap == 0) {
+            const p = gpa_mod.gpaAlloc(&g_mem_gpa, need, 8) orelse {
+                return error.OutOfMemory;
+            };
+            g_mem_ptr = p;
+            g_mem_cap = need;
+        } else {
+            const p = gpa_mod.gpaResize(&g_mem_gpa, g_mem_ptr, need, 8) orelse {
+                return error.OutOfMemory;
+            };
+            g_mem_ptr = p;
+            g_mem_cap = need;
+        }
+    }
+    return g_mem_ptr[0..need];
+}
+
+fn freeMemoryCanvas() void {
+    if (g_mem_gpa_live) {
+        if (g_mem_cap != 0) {
+            _ = gpa_mod.gpaFree(&g_mem_gpa, g_mem_ptr);
+        }
+        gpa_mod.gpaDeinit(&g_mem_gpa);
+        g_mem_gpa_live = false;
+    }
+    g_mem_cap = 0;
+}
+
+// Public memory target: validate the 640x480 memory limits, ensure the
+// wrapper-owned GPA canvas covers w*h*bpp bytes, and hand the caller-owned
+// slice to the pure core.
 pub fn gfxPxOpenMemory(w: u32, h: u32) PxError!*Gfx {
-    return core.gfxPxOpenMemory(w, h);
+    if (w == 0 or h == 0 or w > core.MAX_PX_W or h > core.MAX_PX_H) {
+        return error.OpenFailed;
+    }
+    const need: usize = @intCast(usize, w) * @intCast(usize, h) * 2;
+    const buf = ensureMemoryCanvas(need) catch return error.OutOfMemory;
+    return core.gfxPxOpenMemory(w, h, buf);
 }
 
 pub fn gfxPxOpenRgb32Memory(w: u32, h: u32) PxError!*Gfx {
-    return core.gfxPxOpenRgb32Memory(w, h);
+    if (w == 0 or h == 0 or w > core.MAX_PX_W or h > core.MAX_PX_H) {
+        return error.OpenFailed;
+    }
+    const need: usize = @intCast(usize, w) * @intCast(usize, h) * 4;
+    const buf = ensureMemoryCanvas(need) catch return error.OutOfMemory;
+    return core.gfxPxOpenRgb32Memory(w, h, buf);
 }
 
 pub fn gfxPxDump(g: *Gfx) []const u8 {
@@ -85,9 +147,9 @@ fn bind(s: *core.GfxState, pst: *pal.State, surface: *void, owned: bool,
     s.owned = owned;
     s.format = fmt;
     if (fmt == .rgb32) {
-        s.fallback = @ptrToInt(pst.primary) == 0 or !pal.pxPrimaryIsRgb32(pst.primary);
+        s.fallback = @ptrToInt(pst.primary) == 0 or !pxpal.pxPrimaryIsRgb32(pst.primary);
     } else {
-        s.fallback = @ptrToInt(pst.primary) == 0 or !pal.pxPrimaryIs565(pst.primary);
+        s.fallback = @ptrToInt(pst.primary) == 0 or !pxpal.pxPrimaryIs565(pst.primary);
     }
     s.surface_lost = false;
     s.needs_full_repaint = false;
@@ -119,9 +181,9 @@ pub fn gfxPxOpen(title: []const u8, w: u32, h: u32) PxError!*Gfx {
     if (w == 0 or h == 0 or w > core.MAX_VIEW_W or h > core.MAX_VIEW_H) {
         return error.OpenFailed;
     }
-    if (!pal.pxDepthOk()) return error.OpenFailed;
+    if (!pxpal.pxDepthOk()) return error.OpenFailed;
     if (!pal.open(title, 80, 30, &g_px_win_state)) return error.OpenFailed;
-    if (!pal.pxFixClient(&g_px_win_state, w, h)) {
+    if (!pxpal.pxFixClient(&g_px_win_state, w, h)) {
         pal.close(&g_px_win_state);
         return error.OpenFailed;
     }
@@ -129,7 +191,7 @@ pub fn gfxPxOpen(title: []const u8, w: u32, h: u32) PxError!*Gfx {
         pal.close(&g_px_win_state);
         return error.OpenFailed;
     }
-    const surface = pal.pxCreate565(g_px_win_state.dd7, w, h);
+    const surface = pxpal.pxCreate565(g_px_win_state.dd7, w, h);
     if (@ptrToInt(surface) == 0) {
         pal.close(&g_px_win_state);
         return error.OpenFailed;
@@ -145,9 +207,9 @@ pub fn gfxPxOpenRgb32(title: []const u8, w: u32, h: u32) PxError!*Gfx {
     if (w == 0 or h == 0 or w > core.MAX_VIEW_W or h > core.MAX_VIEW_H) {
         return error.OpenFailed;
     }
-    if (!pal.pxDepthOk()) return error.OpenFailed;
+    if (!pxpal.pxDepthOk()) return error.OpenFailed;
     if (!pal.open(title, 80, 30, &g_px_win_state)) return error.OpenFailed;
-    if (!pal.pxFixClient(&g_px_win_state, w, h)) {
+    if (!pxpal.pxFixClient(&g_px_win_state, w, h)) {
         pal.close(&g_px_win_state);
         return error.OpenFailed;
     }
@@ -155,7 +217,7 @@ pub fn gfxPxOpenRgb32(title: []const u8, w: u32, h: u32) PxError!*Gfx {
         pal.close(&g_px_win_state);
         return error.OpenFailed;
     }
-    const surface = pal.pxCreateRgb32(g_px_win_state.dd7, w, h);
+    const surface = pxpal.pxCreateRgb32(g_px_win_state.dd7, w, h);
     if (@ptrToInt(surface) == 0) {
         pal.close(&g_px_win_state);
         return error.OpenFailed;
@@ -168,11 +230,11 @@ pub fn gfxPxOpenRgb32(title: []const u8, w: u32, h: u32) PxError!*Gfx {
 // Borrow the already-open cell window/pump. The cell window is never closed
 // here; gfxPxClose releases only the px surface for an attached Gfx.
 pub fn gfxPxAttach(cell: *gfx.Gfx) ?*Gfx {
-    if (!pal.pxDepthOk()) return null;
+    if (!pxpal.pxDepthOk()) return null;
     const pst = gfx.gfxNativeState(cell);
     if (!pal.isWindowOpen(pst)) return null;
     if (@ptrToInt(pst.dd7) == 0 or @ptrToInt(pst.primary) == 0) return null;
-    const surface = pal.pxCreate565(pst.dd7, MAX_PX_W, MAX_PX_H);
+    const surface = pxpal.pxCreate565(pst.dd7, MAX_PX_W, MAX_PX_H);
     if (@ptrToInt(surface) == 0) return null;
     bind(&g_px_state, pst, surface, false, .rgb565, MAX_PX_W, MAX_PX_H);
     g_px_gfx.opaque = &g_px_state;
@@ -192,11 +254,11 @@ pub fn gfxPxLock(g: *Gfx) PxError!Surface {
     }
     var pixels: *void = pal.nullHandle();
     var pitch: i32 = 0;
-    if (!pal.pxLock(s.px_surface, &pixels, &pitch)) {
-        if (!pal.pxIsLost(s.px_surface)) return error.LockFailed;
+    if (!pxpal.pxLock(s.px_surface, &pixels, &pitch)) {
+        if (!pal.surfaceIsLost(s.px_surface)) return error.LockFailed;
         core.pxCoreMarkSurfaceLost(s);
         if (!gfxPxRestore(g)) return error.LockFailed;
-        if (!pal.pxLock(s.px_surface, &pixels, &pitch)) return error.LockFailed;
+        if (!pxpal.pxLock(s.px_surface, &pixels, &pitch)) return error.LockFailed;
     }
     s.pixels = @ptrCast([*]u8, pixels);
     s.pitch = pitch;
@@ -208,7 +270,7 @@ pub fn gfxPxUnlock(g: *Gfx) void {
     const s = g.opaque;
     if (!s.opened or !s.locked) return;
     if (!s.mem_only) {
-        if (!pal.pxUnlock(s.px_surface)) {
+        if (!pxpal.pxUnlock(s.px_surface)) {
             // A failed Unlock leaves the DD surface wedged. Mark it lost and
             // drop our lock flag so the next present/lock can Restore instead
             // of staying permanently locked.
@@ -346,7 +408,7 @@ fn notePresent(s: *core.GfxState, rects: u32, forced: bool) void {
 
 fn releaseStage(s: *core.GfxState) void {
     if (@ptrToInt(s.stage_surface) != 0) {
-        pal.pxRelease(s.stage_surface);
+        pxpal.pxRelease(s.stage_surface);
         s.stage_surface = pal.nullHandle();
     }
     s.stage_w = 0;
@@ -354,15 +416,15 @@ fn releaseStage(s: *core.GfxState) void {
 }
 
 fn createPxSurface(s: *core.GfxState) *void {
-    if (s.format == .rgb32) return pal.pxCreateRgb32(s.dd7, s.w, s.h);
-    return pal.pxCreate565(s.dd7, s.w, s.h);
+    if (s.format == .rgb32) return pxpal.pxCreateRgb32(s.dd7, s.w, s.h);
+    return pxpal.pxCreate565(s.dd7, s.w, s.h);
 }
 
 fn gdiPresent(s: *core.GfxState, x: i32, y: i32, w: i32, h: i32) bool {
     if (s.format == .rgb32) {
-        return pal.pxGdiPresentRgb32(s.win, s.px_surface, x, y, w, h);
+        return pxpal.pxGdiPresentRgb32(s.win, s.px_surface, x, y, w, h);
     }
-    return pal.pxGdiPresent565(s.win, s.px_surface, x, y, w, h);
+    return pxpal.pxGdiPresent565(s.win, s.px_surface, x, y, w, h);
 }
 
 // One present rect. DD-first; a lost primary is restored and retried once, and
@@ -393,14 +455,14 @@ fn presentOne(g: *Gfx, x: i32, y: i32, w: i32, h: i32) void {
         notePresent(s, 1, forced);
         return;
     }
-    var hr = pal.pxPresentRect(s.primary, s.win, s.px_surface, x, y, w, h);
+    var hr = pxpal.pxPresentRect(s.primary, s.win, s.px_surface, x, y, w, h);
     if (hr == pal.DDERR_SURFACELOST and !restored) {
         core.pxCoreMarkSurfaceLost(s);
         if (!gfxPxRestore(g)) {
             warnPresent(s, "restore");
             return;
         }
-        hr = pal.pxPresentRect(s.primary, s.win, s.px_surface, x, y, w, h);
+        hr = pxpal.pxPresentRect(s.primary, s.win, s.px_surface, x, y, w, h);
     }
     if (hr == 0) {
         s.damage_count = 0;
@@ -428,14 +490,14 @@ fn ensureStage(s: *core.GfxState, dw: u32, dh: u32) bool {
     if (@ptrToInt(s.stage_surface) != 0) {
         if (s.stage_w != dw or s.stage_h != dh) {
             releaseStage(s);
-        } else if (pal.pxIsLost(s.stage_surface)) {
-            if (!pal.pxRestore(s.stage_surface) and pal.pxIsLost(s.stage_surface)) {
+        } else if (pal.surfaceIsLost(s.stage_surface)) {
+            if (!pal.surfaceRestore(s.stage_surface) and pal.surfaceIsLost(s.stage_surface)) {
                 releaseStage(s);
             }
         }
     }
     if (@ptrToInt(s.stage_surface) == 0) {
-        const st = pal.pxCreateRgb32(s.dd7, dw, dh);
+        const st = pxpal.pxCreateRgb32(s.dd7, dw, dh);
         if (@ptrToInt(st) == 0) return false;
         s.stage_surface = st;
         s.stage_w = dw;
@@ -448,14 +510,14 @@ fn presentScaledDdraw(s: *core.GfxState, dw: u32, dh: u32, scale: u8) u32 {
     if (!ensureStage(s, dw, dh)) return SCALE_E_FAIL;
     var pixels: *void = pal.nullHandle();
     var pitch: i32 = 0;
-    if (!pal.pxLock(s.px_surface, &pixels, &pitch)) {
-        if (pal.pxIsLost(s.px_surface)) return pal.DDERR_SURFACELOST;
+    if (!pxpal.pxLock(s.px_surface, &pixels, &pitch)) {
+        if (pal.surfaceIsLost(s.px_surface)) return pal.DDERR_SURFACELOST;
         return SCALE_E_FAIL;
     }
     var dstp: *void = pal.nullHandle();
     var dpitch: i32 = 0;
-    if (!pal.pxLock(s.stage_surface, &dstp, &dpitch)) {
-        _ = pal.pxUnlock(s.px_surface);
+    if (!pxpal.pxLock(s.stage_surface, &dstp, &dpitch)) {
+        _ = pxpal.pxUnlock(s.px_surface);
         return SCALE_E_FAIL;
     }
     var src_sf = core.Surface32{
@@ -471,13 +533,13 @@ fn presentScaledDdraw(s: *core.GfxState, dw: u32, dh: u32, scale: u8) u32 {
         .h = dh,
     };
     const scaled_ok = core.pxCoreScaleNearest32(&src_sf, &dst_sf, scale, dw, dh);
-    if (!pal.pxUnlock(s.px_surface)) {
-        _ = pal.pxUnlock(s.stage_surface);
+    if (!pxpal.pxUnlock(s.px_surface)) {
+        _ = pxpal.pxUnlock(s.stage_surface);
         return SCALE_E_FAIL;
     }
-    if (!pal.pxUnlock(s.stage_surface)) return SCALE_E_FAIL;
+    if (!pxpal.pxUnlock(s.stage_surface)) return SCALE_E_FAIL;
     if (!scaled_ok) return SCALE_E_FAIL;
-    return pal.pxPresentRect(s.primary, s.win, s.stage_surface,
+    return pxpal.pxPresentRect(s.primary, s.win, s.stage_surface,
         0, 0, @intCast(i32, dw), @intCast(i32, dh));
 }
 
@@ -527,10 +589,10 @@ pub fn gfxPxPresentScaled(g: *Gfx, scale: u8, filter: u8) bool {
     }
     var ok = false;
     if (scale == 1) {
-        ok = pal.pxGdiPresentRgb32(s.win, s.px_surface, 0, 0,
+        ok = pxpal.pxGdiPresentRgb32(s.win, s.px_surface, 0, 0,
             @intCast(i32, s.w), @intCast(i32, s.h));
     } else {
-        ok = pal.pxGdiPresentRgb32Scaled(s.win, s.px_surface, @intCast(u32, scale));
+        ok = pxpal.pxGdiPresentRgb32Scaled(s.win, s.px_surface, @intCast(u32, scale));
     }
     if (!ok) {
         warnPresent(s, "gdi-scaled");
@@ -580,12 +642,12 @@ pub fn gfxPxRestore(g: *Gfx) bool {
     if (!s.opened) return false;
     if (s.mem_only) return true;
     const px_null = @ptrToInt(s.px_surface) == 0;
-    const px_lost = px_null or core.pxCoreSurfaceLost(s) or pal.pxIsLost(s.px_surface);
-    const primary_lost = pal.pxIsLost(s.primary);
+    const px_lost = px_null or core.pxCoreSurfaceLost(s) or pal.surfaceIsLost(s.px_surface);
+    const primary_lost = pal.surfaceIsLost(s.primary);
     if (!px_lost and !primary_lost) return true;
     core.pxCoreMarkSurfaceLost(s);
     if (s.locked) {
-        if (!px_null and !pal.pxUnlock(s.px_surface)) return false;
+        if (!px_null and !pxpal.pxUnlock(s.px_surface)) return false;
         s.locked = false;
     }
     if (px_lost) {
@@ -594,8 +656,8 @@ pub fn gfxPxRestore(g: *Gfx) bool {
             const recreated = createPxSurface(s);
             if (@ptrToInt(recreated) == 0) return false;
             s.px_surface = recreated;
-        } else if (!pal.pxRestore(s.px_surface) and pal.pxIsLost(s.px_surface)) {
-            pal.pxRelease(s.px_surface);
+        } else if (!pal.surfaceRestore(s.px_surface) and pal.surfaceIsLost(s.px_surface)) {
+            pxpal.pxRelease(s.px_surface);
             s.px_surface = pal.nullHandle();
             const recreated = createPxSurface(s);
             if (@ptrToInt(recreated) == 0) return false;
@@ -604,14 +666,14 @@ pub fn gfxPxRestore(g: *Gfx) bool {
     }
     var primary_ok = true;
     if (primary_lost) {
-        primary_ok = pal.pxRestore(s.primary);
+        primary_ok = pal.surfaceRestore(s.primary);
         if (!primary_ok and !s.fallback) return false;
     }
     if (primary_ok) {
         if (s.format == .rgb32) {
-            s.fallback = @ptrToInt(s.primary) == 0 or !pal.pxPrimaryIsRgb32(s.primary);
+            s.fallback = @ptrToInt(s.primary) == 0 or !pxpal.pxPrimaryIsRgb32(s.primary);
         } else {
-            s.fallback = @ptrToInt(s.primary) == 0 or !pal.pxPrimaryIs565(s.primary);
+            s.fallback = @ptrToInt(s.primary) == 0 or !pxpal.pxPrimaryIs565(s.primary);
         }
     }
     core.pxCoreMarkRestored(s);
@@ -633,7 +695,7 @@ pub fn gfxPxTestRestore(g: *Gfx) bool {
     const s = g.opaque;
     if (!s.opened or s.mem_only) return false;
     if (s.locked) {
-        if (!pal.pxUnlock(s.px_surface)) return false;
+        if (!pxpal.pxUnlock(s.px_surface)) return false;
         s.locked = false;
     }
     core.pxCoreMarkSurfaceLost(s);
@@ -645,13 +707,15 @@ pub fn gfxPxClose(g: *Gfx) void {
     if (!s.opened) return;
     if (!s.mem_only) {
         if (s.locked) {
-            _ = pal.pxUnlock(s.px_surface);
+            _ = pxpal.pxUnlock(s.px_surface);
             s.locked = false;
         }
         releaseStage(s);
-        pal.pxRelease(s.px_surface);
+        pxpal.pxRelease(s.px_surface);
         s.px_surface = pal.nullHandle();
         if (s.owned) pal.close(&g_px_win_state);
+    } else {
+        freeMemoryCanvas();
     }
     s.opened = false;
     s.mem_only = true;

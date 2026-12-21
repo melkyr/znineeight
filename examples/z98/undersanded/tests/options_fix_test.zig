@@ -36,6 +36,7 @@ const OPT_CFG = "/tmp/m12t4fix_opt/options.cfg";
 var fails: usize = 0;
 var file_buf: [256 * 1024]u8 = undefined;
 var raw_buf: [32768]u8 = undefined;
+var core_canvas: [640 * 480 * 2]u8 = undefined;
 
 fn report(name: []const u8, ok: bool) void {
     if (ok) {
@@ -229,7 +230,7 @@ fn tArtHatchGolden() bool {
     var g: def.GameState = undefined;
     fightState(&g);
     options.current.colorblind = 1;
-    const handle = core.gfxPxOpenMemory(640, 480) catch return false;
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return false;
     var sf = core.pxCoreSurface(handle.opaque);
     art.resetFrame();
     art.renderScreen(&sf, &g, "", true, art.emptyAssets());

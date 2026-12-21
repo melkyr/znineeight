@@ -320,9 +320,18 @@ pub fn gfxCellSink(g: *Gfx, out: *std_present.CellSink) void;
 
 ### Shared pixel presenter, RGB32 and pre-D3D7 scaling (Task C5)
 
-The pixel tier (`std_gfx_px` over pure `std_gfx_px_core`) shares the fixed
-640×480 memory canvas / 1600×1200 windowed view limits and keeps every existing
-565, attach/standalone, restore/full-repaint and dump behavior. Additive APIs:
+The pixel tier (`std_gfx_px` over pure buffer-agnostic `std_gfx_px_core`)
+preserves the 640×480 memory / 1600×1200 windowed view limits and keeps every
+existing 565, attach/standalone, restore/full-repaint and dump behavior.
+Layer ownership (Option A): `std_gfx_px_core` owns no canvas, heap or platform
+state and its memory opens take caller-owned pixel slices; `std_gfx_px` owns a
+lazy `std_gpa.Gpa` canvas for its public memory opens (allocated on first
+`gfxPxOpenMemory`/`gfxPxOpenRgb32Memory`, reused/grown with capacity tracking,
+`OutOfMemory` on failure, freed on `gfxPxClose`). `std_gfx_px` imports the
+pixel PAL (`std_gfx_px_pal`) directly for pixel-specific helpers while shared
+window/event/core (including generic DDraw surface lost/restore helpers in
+`std_gfx_core_pal`) stay in `std_gfx_pal`; the cell `std_gfx`/`std_gfx_pal`
+import chain contains no pixel PAL or core. Additive APIs:
 
 ```zig
 pub const PixelFormat = enum(u8) { rgb565, rgb32 };
@@ -353,8 +362,9 @@ pub fn gfxPxPresentScaled(g: *Gfx, scale: u8, filter: u8) bool;
   (little-endian B,G,R,0 memory bytes, matching the existing ddraw pixel path).
   `gfxPxRgb32Lock` returns a tight `u32` slice (or null for a non-RGB32
   surface/closed handle); `gfxPxRgb32Unlock` releases it. `gfxPxDump` returns
-  the raw memory bytes (2 per pixel for 565, 4 for RGB32) and stays empty for
-  windowed surfaces. Restore recreates the offscreen in the same format.
+  the raw memory bytes (2 per pixel for 565, 4 for RGB32) from the active
+  state's caller-owned pixel pointer and stays empty for windowed surfaces.
+  Restore recreates the offscreen in the same format.
 - **`gfxPxPresentScaled(g, scale, filter)`** supports RGB32 scale 1..4 with
   `filter = 0` (nearest). Other scales or a non-zero filter (bilinear is
   reserved for the Phase D D3D7 presenter) return `false`. Memory mode records
@@ -365,7 +375,8 @@ pub fn gfxPxPresentScaled(g: *Gfx, scale: u8, filter: u8) bool;
   `gfxPxPresentRects` paths, `Z98_GFX_FORCE_DDRAW`/`Z98_GFX_FORCE_TEXT_FALLBACK`
   environment behavior and DirectDraw scroll compatibility are unchanged.
 - Host coverage: `repro/mi_matrix/stdlib_px_core_damage_xmod` imports only the
-  pure `std_gfx_px_core`; Windows evidence: `win_m5_px_shared_xmod` via
+  pure `std_gfx_px_core` and supplies caller-owned pixel buffers; Windows
+  evidence: `win_m5_px_shared_xmod` via
   `scripts/stdlib/run_present_backend_fixtures.sh` alongside the retained
   `win_m3`/`win_m4a`/`win_m4d` fixtures.
 

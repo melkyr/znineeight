@@ -35,6 +35,7 @@ const SCORE_GOLDEN = "examples/z98/undersanded/tests/fixtures/dump_grid_score.go
 const CREDITS_GOLDEN = "examples/z98/undersanded/tests/fixtures/dump_grid_credits.golden";
 
 var fails: usize = 0;
+var core_canvas: [640 * 480 * 2]u8 = undefined;
 
 fn report(name: []const u8, ok: bool) void {
     if (ok) {
@@ -80,7 +81,7 @@ fn scoreArtBoatHash(g: *def.GameState) u32 {
     view.boat = assets.boatSprite(a);
     view.paints = assets.boatPaints(a);
     view.overlays = assets.overlays(a);
-    const handle = core.gfxPxOpenMemory(640, 480) catch return 0;
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return 0;
     var sf = core.pxCoreSurface(handle.opaque);
     const saved = g.screen;
     g.screen = def.NAV_SCORE;

@@ -136,6 +136,7 @@ fn goldenFight(g: *def.GameState) void {
 }
 
 var empty_px: [1]u8 = [1]u8{0};
+var core_canvas: [640 * 480 * 2]u8 = undefined;
 
 fn assetView(g: *const def.GameState) art.ArtAssets {
     var view = art.emptyAssets();
@@ -150,7 +151,7 @@ fn assetView(g: *const def.GameState) art.ArtAssets {
 
 fn renderIntoView(g: *def.GameState, help_text: []const u8, full: bool,
     view: art.ArtAssets) []const u8 {
-    const handle = core.gfxPxOpenMemory(640, 480) catch return empty_px[0..0];
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return empty_px[0..0];
     var sf = core.pxCoreSurface(handle.opaque);
     art.renderScreen(&sf, g, help_text, full, view);
     return core.gfxPxDump(handle);
@@ -161,7 +162,7 @@ fn renderInto(g: *def.GameState, help_text: []const u8, full: bool) []const u8 {
 }
 
 fn renderWithNotice(g: *def.GameState, notice: []const u8) []const u8 {
-    const handle = core.gfxPxOpenMemory(640, 480) catch return empty_px[0..0];
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return empty_px[0..0];
     var sf = core.pxCoreSurface(handle.opaque);
     art.renderScreen(&sf, g, "", true, assetView(g));
     art.drawNotice(&sf, g, notice);
@@ -895,7 +896,7 @@ var page_c_buf: [640 * 480 * 2]u8 = undefined;
 
 fn renderPageDock(g: *def.GameState, st: *const nav.NavState,
     bg: ?*const core.Sprite) []const u8 {
-    const handle = core.gfxPxOpenMemory(640, 480) catch return empty_px[0..0];
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return empty_px[0..0];
     var sf = core.pxCoreSurface(handle.opaque);
     var sc: render.Screen = undefined;
     nav.drawScreen(g, st, &sc);
@@ -925,7 +926,7 @@ fn pageCellInked(d: []const u8, col: i32, row: i32) bool {
 // Full dark panel with no background: every pixel of a cleared page is the
 // dark page colour (no white terminal).
 fn tPageDarkPanel() bool {
-    const handle = core.gfxPxOpenMemory(640, 480) catch return false;
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return false;
     var sf = core.pxCoreSurface(handle.opaque);
     var sc: render.Screen = undefined;
     render.clear(&sc);
@@ -940,7 +941,7 @@ fn tPageDarkPanel() bool {
 
 // Representative rows preserve every non-space cell; a blank cell stays dark.
 fn tPageTextPreserved() bool {
-    const handle = core.gfxPxOpenMemory(640, 480) catch return false;
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return false;
     var sf = core.pxCoreSurface(handle.opaque);
     var sc: render.Screen = undefined;
     render.clear(&sc);
@@ -999,7 +1000,7 @@ fn tPageGlyphRunCounters() bool {
     if (n == 0 or n > render.COLS * render.ROWS) return false;
 
     const zbg = assets.ensureBackgroundZone(g.exp.zone) orelse return false;
-    const handle = core.gfxPxOpenMemory(640, 480) catch return false;
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return false;
     var sf = core.pxCoreSurface(handle.opaque);
 
     core.pxCoreWorkReset();
@@ -1059,7 +1060,7 @@ fn tPageChecksumPinned() bool {
 
 fn renderPageScreenDump(dst: []u8, sc: *const render.Screen,
     bg: ?*const core.Sprite) bool {
-    const handle = core.gfxPxOpenMemory(640, 480) catch return false;
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return false;
     var sf = core.pxCoreSurface(handle.opaque);
     art.renderPage(&sf, sc, bg);
     return copyDump(dst, core.gfxPxDump(handle));

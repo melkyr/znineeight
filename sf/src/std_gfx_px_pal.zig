@@ -1,9 +1,10 @@
-// std_gfx_px_pal.zig — Z98 std_gfx pixel-tier PAL leaf: 16bpp 565 surface
-// creation/lock/restore, DD present rect, and the banded GDI fallback.
+// std_gfx_px_pal.zig — Z98 std_gfx pixel-tier PAL leaf: 16bpp 565/RGB32
+// surface creation/lock/restore, DD present rect, and the banded GDI fallback.
 //
-// Shared state/COM/vtables and Win32 declarations live in
-// std_gfx_core_pal.zig; this leaf only carries the px helpers. The public
-// names are re-exported by the std_gfx_pal.zig facade.
+// Shared state/COM/vtables, Win32 declarations, and generic surface
+// lost/restore helpers live in std_gfx_core_pal.zig; this leaf only carries
+// pixel-specific helpers and is imported directly by std_gfx_px.zig (never by
+// the cell std_gfx_pal.zig facade).
 
 const core = @import("std_gfx_core_pal.zig");
 const pxcore = @import("std_gfx_px_core.zig");
@@ -269,19 +270,6 @@ pub fn pxLock(surface: *void, out_pixels: **void, out_pitch: *i32) bool {
 pub fn pxUnlock(surface: *void) bool {
     if (isNull(surface)) return false;
     return surfaceVtbl(surface).Unlock(surface, nullVoid()) == S_OK;
-}
-
-pub fn pxRestore(surface: *void) bool {
-    if (isNull(surface)) return false;
-    return surfaceVtbl(surface).Restore(surface) == S_OK;
-}
-
-// IsLost returns DD_OK when the surface is valid and DDERR_SURFACELOST when
-// the driver dropped it. Used to classify a failed Lock without changing the
-// pxLock bool contract.
-pub fn pxIsLost(surface: *void) bool {
-    if (isNull(surface)) return false;
-    return surfaceVtbl(surface).IsLost(surface) == DDERR_SURFACELOST;
 }
 
 pub fn pxPrimaryIs565(primary: *void) bool {

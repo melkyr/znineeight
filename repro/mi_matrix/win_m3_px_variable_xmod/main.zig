@@ -14,6 +14,7 @@
 // an expected_dirs.txt entry.
 const px = @import("std_gfx_px.zig");
 const pal = @import("std_gfx_pal.zig");
+const pxpal = @import("std_gfx_px_pal.zig");
 const io = @import("std_io.zig");
 const os = @import("std_os.zig");
 
@@ -96,7 +97,7 @@ fn run(w: u32, h: u32) void {
     px.gfxPxPresent(g, 0, 0, @intCast(i32, w), @intCast(i32, h));
     report("present", w, h);
 
-    if (!pal.pxGdiPresent565(g.opaque.win, g.opaque.px_surface, 0, 0,
+    if (!pxpal.pxGdiPresent565(g.opaque.win, g.opaque.px_surface, 0, 0,
         @intCast(i32, w), @intCast(i32, h))) {
         @panic("pxGdiPresent565");
     }

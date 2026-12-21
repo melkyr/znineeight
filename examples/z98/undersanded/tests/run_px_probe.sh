@@ -26,6 +26,7 @@ mkdir -p "$OUT"
 cat > "$OUT/px_probe.zig" <<'PROBE_EOF'
 const px = @import("std_gfx_px");
 const pal = @import("std_gfx_pal");
+const pxpal = @import("std_gfx_px_pal");
 const gfx = @import("std_gfx");
 const io = @import("std_io");
 const os = @import("std_os");
@@ -35,7 +36,7 @@ pub fn main() void {
         io.write("PXPROBE open-failed\n");
         return;
     };
-    if (!pal.pxWindowVisible(g.opaque.win)) {
+    if (!pxpal.pxWindowVisible(g.opaque.win)) {
         io.write("PXPROBE visible=0\n");
         px.gfxPxClose(g);
         return;
@@ -61,7 +62,7 @@ pub fn main() void {
         }
     }
     px.gfxPxUnlock(g);
-    if (pal.pxGdiPresent565(g.opaque.win, g.opaque.px_surface, 32, 16, 64, 32)) {
+    if (pxpal.pxGdiPresent565(g.opaque.win, g.opaque.px_surface, 32, 16, 64, 32)) {
         io.write("PXPROBE gdi-present=1\n");
     } else {
         io.write("PXPROBE gdi-present=0\n");

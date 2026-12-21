@@ -106,11 +106,11 @@ pub fn gfxCellRestore(g: *Gfx) bool {
     if (s.mem_only) return true;
     pal.requestPresent(&s.st);
     var ok = true;
-    if (pal.pxIsLost(s.st.primary)) {
-        if (!pal.pxRestore(s.st.primary)) ok = false;
+    if (pal.surfaceIsLost(s.st.primary)) {
+        if (!pal.surfaceRestore(s.st.primary)) ok = false;
     }
-    if (pal.pxIsLost(s.st.back)) {
-        if (!pal.pxRestore(s.st.back)) ok = false;
+    if (pal.surfaceIsLost(s.st.back)) {
+        if (!pal.surfaceRestore(s.st.back)) ok = false;
     }
     bumpPresenterGen(s);
     return ok;

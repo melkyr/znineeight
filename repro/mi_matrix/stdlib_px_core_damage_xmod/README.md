@@ -4,8 +4,8 @@
 
 Provenance: locally authored (no external suite copied). GREEN fixture for
 `sf/src/std_gfx_px_core.zig`: damage clipping/coalesce/32-rect overflow and
-full-repaint arming, presenter info/stats counters and reset, RGB32 fixed
-640x480 memory open/dump/lock layout, pure RGB32 fill/clip/pitch layout with
+full-repaint arming, presenter info/stats counters and reset, RGB32 640x480
+caller-owned-buffer memory open/dump/lock layout, pure RGB32 fill/clip/pitch layout with
 the `0x00RRGGBB` lane, and scaled geometry/nearest-neighbour helpers. Imports
 only `std_gfx_px_core` (plus `std` for output); `std_gfx_px` imports Windows
 PAL and cannot run under host `run_fixtures.sh`. Expected stdout:

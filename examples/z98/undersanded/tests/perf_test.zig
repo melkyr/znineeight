@@ -20,6 +20,7 @@ const core = @import("std_gfx_px_core.zig");
 const perf = @import("../perf.zig");
 
 var fails: usize = 0;
+var core_canvas: [640 * 480 * 2]u8 = undefined;
 
 fn report(name: []const u8, ok: bool) void {
     if (ok) {
@@ -230,7 +231,7 @@ fn renderOk(g: *def.GameState, st: *const nav.NavState, expect: []const u8) bool
 }
 
 fn renderArtOk(g: *def.GameState) bool {
-    const handle = core.gfxPxOpenMemory(640, 480) catch return false;
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return false;
     var sf = core.pxCoreSurface(handle.opaque);
     art.renderScreen(&sf, g, "", true,
         art.emptyAssets());

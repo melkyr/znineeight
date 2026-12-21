@@ -32,6 +32,7 @@ var fails: usize = 0;
 var prefix_buf: [128]u8 = undefined;
 var prefix: []const u8 = prefix_buf[0..0];
 var file_buf: [256 * 1024]u8 = undefined;
+var core_canvas: [640 * 480 * 2]u8 = undefined;
 fn report(name: []const u8, ok: bool) void {
     if (ok) {
         io.write("ok - ");
@@ -436,7 +437,7 @@ fn fnv(data: []const u8) u32 {
     return h;
 }
 fn renderArtHash(g: *def.GameState) u32 {
-    const handle = core.gfxPxOpenMemory(640, 480) catch return 0;
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return 0;
     var sf = core.pxCoreSurface(handle.opaque);
     art.resetFrame();
     art.renderScreen(&sf, g, "", true, art.emptyAssets());

@@ -35,6 +35,7 @@ var fails: usize = 0;
 var arena_buf: [16 * 1024]u8 = undefined;
 var arena: arena_mod.Arena = undefined;
 var empty_px: [1]u8 = [1]u8{0};
+var core_canvas: [640 * 480 * 2]u8 = undefined;
 
 fn report(name: []const u8, ok: bool) void {
     if (ok) {
@@ -139,7 +140,7 @@ fn fullView(a: *const assets.Assets) art.ArtAssets {
 }
 
 fn renderBoatWorld(w: *const def.World, view: art.ArtAssets, ox: i32, oy: i32) []const u8 {
-    const handle = core.gfxPxOpenMemory(640, 480) catch return empty_px[0..0];
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return empty_px[0..0];
     var sf = core.pxCoreSurface(handle.opaque);
     core.pxCoreFill(&sf, 0, 0, def.SCREEN_W, def.SCREEN_H, art.C_BG);
     art.drawBoat(&sf, w, view, ox, oy);
@@ -455,7 +456,7 @@ fn renderScoreArt(w: *def.World, view: art.ArtAssets) []const u8 {
     game.newGame(&g);
     g.world = w.*;
     g.screen = def.NAV_SCORE;
-    const handle = core.gfxPxOpenMemory(640, 480) catch return empty_px[0..0];
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return empty_px[0..0];
     var sf = core.pxCoreSurface(handle.opaque);
     art.resetFrame();
     art.renderScreen(&sf, &g, "", true, view);
@@ -529,7 +530,7 @@ pub fn main() void {
     setBit(&w, 3);
     setBit(&w, 6);
     setBit(&w, 9);
-    const handle = core.gfxPxOpenMemory(640, 480) catch {
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch {
         report("boat_art_checksum_pre_present", false);
         if (fails != 0) os.exit(1);
         return;

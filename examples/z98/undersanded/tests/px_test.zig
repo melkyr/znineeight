@@ -43,6 +43,7 @@ var fails: usize = 0;
 var arena_buf: [64 * 1024]u8 = undefined;
 var arena: arena_mod.Arena = undefined;
 var empty_px: [1]u8 = [1]u8{0};
+var core_canvas: [640 * 480 * 2]u8 = undefined;
 
 fn report(name: []const u8, ok: bool) void {
     if (ok) {
@@ -171,7 +172,7 @@ fn goldenDump() []const u8 {
     var g: def.GameState = undefined;
     goldenFight(&g);
     art.resetFrame();
-    const handle = core.gfxPxOpenMemory(W, H) catch return empty_px[0..0];
+    const handle = core.gfxPxOpenMemory(W, H, core_canvas[0..]) catch return empty_px[0..0];
     var sf = core.pxCoreSurface(handle.opaque);
     art.renderScreen(&sf, &g, "", true, assetView(&g));
     return core.gfxPxDump(handle);
@@ -286,7 +287,7 @@ fn printPerfShape() void {
 fn tSurfaceLostRepaint() bool {
     var g: def.GameState = undefined;
     goldenFight(&g);
-    const handle = core.gfxPxOpenMemory(W, H) catch return false;
+    const handle = core.gfxPxOpenMemory(W, H, core_canvas[0..]) catch return false;
     art.resetFrame();
     var sf = core.pxCoreSurface(handle.opaque);
     art.renderScreen(&sf, &g, "", true, assetView(&g));

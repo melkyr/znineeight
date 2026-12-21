@@ -32,7 +32,7 @@ fn report(name: []const u8, ok: bool) void {
 
 fn openFails(w: u32, h: u32) bool {
     var ok = false;
-    core.gfxPxOpenMemory(w, h) catch |err| {
+    core.gfxPxOpenMemory(w, h, core_canvas[0..]) catch |err| {
         ok = err == error.OpenFailed;
     };
     return ok;
@@ -53,6 +53,7 @@ const T_BYTES: usize = 960;
 const T_WORDS: usize = 240;
 
 var g_refcanvas: [614400]u8 = undefined;
+var core_canvas: [640 * 480 * 2]u8 = undefined;
 
 fn putPix(sf: *const core.Surface, x: i32, y: i32, px: u16) void {
     const off = @intCast(usize, y) * @intCast(usize, sf.pitch) + @intCast(usize, x * 2);
@@ -225,16 +226,16 @@ fn tOpenMemory() bool {
     if (!openFails(641, 200)) return false;
     if (!openFails(320, 481)) return false;
 
-    const g = core.gfxPxOpenMemory(320, 200) catch return false;
+    const g = core.gfxPxOpenMemory(320, 200, core_canvas[0..]) catch return false;
     if (core.gfxPxDump(g).len != 320 * 200 * 2) return false;
 
-    const gmax = core.gfxPxOpenMemory(640, 480) catch return false;
+    const gmax = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return false;
     if (core.gfxPxDump(gmax).len != 640 * 480 * 2) return false;
     return true;
 }
 
 fn tRepaintFlagSemantics() bool {
-    const g = core.gfxPxOpenMemory(8, 2) catch return false;
+    const g = core.gfxPxOpenMemory(8, 2, core_canvas[0..]) catch return false;
     if (core.pxCoreSurfaceLost(g.opaque)) return false;
     if (core.pxCoreNeedsFullRepaint(g.opaque)) return false;
 
@@ -250,7 +251,7 @@ fn tRepaintFlagSemantics() bool {
     if (core.pxCoreNeedsFullRepaint(g.opaque)) return false;
 
     core.pxCoreMarkSurfaceLost(g.opaque);
-    const g2 = core.gfxPxOpenMemory(8, 2) catch return false;
+    const g2 = core.gfxPxOpenMemory(8, 2, core_canvas[0..]) catch return false;
     if (g2 != g) return false;
     if (core.pxCoreSurfaceLost(g.opaque)) return false;
     if (core.pxCoreNeedsFullRepaint(g.opaque)) return false;
@@ -258,7 +259,7 @@ fn tRepaintFlagSemantics() bool {
 }
 
 fn tLutAnchors() bool {
-    const g = core.gfxPxOpenMemory(8, 2) catch return false;
+    const g = core.gfxPxOpenMemory(8, 2, core_canvas[0..]) catch return false;
     const lut: [8]u16 = [8]u16{
         0x0000, 0xF800, 0x07E0, 0x001F, 0xFFFF, 0x8410, 0xF81F, 0x07FF,
     };
@@ -282,7 +283,7 @@ fn tLutAnchors() bool {
 }
 
 fn tKeySkip() bool {
-    const g = core.gfxPxOpenMemory(6, 3) catch return false;
+    const g = core.gfxPxOpenMemory(6, 3, core_canvas[0..]) catch return false;
     const lut: [6]u16 = [6]u16{ 0xF800, 0x07E0, 0x001F, 0xFFFF, 0x8410, 0x1234 };
     const idx: [4]u8 = [4]u8{ 5, 1, 5, 2 };
     const s = core.Sprite{
@@ -529,7 +530,7 @@ fn checksum(data: []const u8) u32 {
 const GOLDEN_320X200: u32 = 0xFB462D0F;
 
 fn tGolden320x200() bool {
-    const g = core.gfxPxOpenMemory(320, 200) catch return false;
+    const g = core.gfxPxOpenMemory(320, 200, core_canvas[0..]) catch return false;
     core.gfxPxFill(g, 0, 0, 320, 200, 0x0020);
     core.gfxPxFill(g, 16, 16, 96, 96, 0x09E0);
     core.gfxPxFill(g, 128, 32, 180, 12, 0x7BEF);
@@ -616,7 +617,7 @@ fn tFillPitchPad() bool {
 }
 
 fn tFill640x480() bool {
-    const g = core.gfxPxOpenMemory(640, 480) catch return false;
+    const g = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return false;
     var sf = core.pxCoreSurface(g.opaque);
     core.pxCoreWorkReset();
     core.pxCoreFill(&sf, 0, 0, 640, 480, 0x0F0F);

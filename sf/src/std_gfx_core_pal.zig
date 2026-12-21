@@ -1015,6 +1015,21 @@ pub fn releaseSurface(p: *void) void {
     }
 }
 
+// Generic DirectDraw surface lost/restore helpers shared by the cell facade
+// (via std_gfx_pal) and the pixel presenter.
+pub fn surfaceRestore(surface: *void) bool {
+    if (isNull(surface)) return false;
+    return surfaceVtbl(surface).Restore(surface) == S_OK;
+}
+
+// IsLost returns DD_OK when the surface is valid and DDERR_SURFACELOST when
+// the driver dropped it. Used to classify a failed Lock without changing the
+// lock bool contract.
+pub fn surfaceIsLost(surface: *void) bool {
+    if (isNull(surface)) return false;
+    return surfaceVtbl(surface).IsLost(surface) == DDERR_SURFACELOST;
+}
+
 fn releaseClipper(p: *void) void {
     if (!isNull(p)) {
         _ = clipperVtbl(p).Release(p);
