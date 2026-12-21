@@ -497,6 +497,16 @@ pub fn themeForFrame(frame: u32) u8 {
     return @intCast(u8, frame % 3);
 }
 
+pub const MOUSE_X0: u32 = 4;
+pub const MOUSE_Y0: u32 = 3;
+pub const MOUSE_SPAN_X: u32 = 40;
+pub const MOUSE_SPAN_Y: u32 = 12;
+
+pub fn mouseMoveCell(frame: u32, x: *u32, y: *u32) void {
+    x.* = MOUSE_X0 + (frame % MOUSE_SPAN_X);
+    y.* = MOUSE_Y0 + ((frame / 5) % MOUSE_SPAN_Y);
+}
+
 pub fn fullStatusText(frame: u32, out: []u8) []const u8 {
     var p: usize = 0;
     if (!appendBytes(out, &p, "status: full f=")) return out[0..0];
@@ -760,7 +770,16 @@ pub fn modelCellOutcome(scenario: Scenario, frames: u32, cells: []ModelCell) Mod
                 out.skips += 1;
             }
         }
-    } else if (scenario == .cell_mouse_move or scenario == .cell_idle) {
+    } else if (scenario == .cell_mouse_move) {
+        modelBase(cells, cols, rows);
+        var mx: u32 = 0;
+        var my: u32 = 0;
+        var f: u32 = 0;
+        while (f < frames) : (f += 1) {
+            mouseMoveCell(f, &mx, &my);
+        }
+        out.skips = frames;
+    } else if (scenario == .cell_idle) {
         modelBase(cells, cols, rows);
         out.skips = frames;
     } else if (scenario == .cell_scroll) {

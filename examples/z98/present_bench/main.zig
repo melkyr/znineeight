@@ -199,6 +199,27 @@ fn paintFullFromModel(g: *gfx.Gfx, cells: []const metrics.ModelCell) void {
     gfx.gfxDrawText(g, 1, 19, metrics.statusBaseText(), 0, 7);
 }
 
+fn dispatchMouseMove(g: *gfx.Gfx, cell_x: u32, cell_y: u32,
+    cw: u32, ch: u32) bool {
+    if (cw == 0 or ch == 0) return false;
+    if (cell_x >= COLS or cell_y >= ROWS) return false;
+    const move_px: u32 = cell_x * cw + cw / 2;
+    const move_py: u32 = cell_y * ch + ch / 2;
+    if (!gfx.gfxTestMouse(g, move_px, move_py)) return false;
+    var ev: gfx.Event = undefined;
+    var saw = false;
+    var guard: u32 = 0;
+    while (guard < 64) : (guard += 1) {
+        if (!gfx.gfxPollEvent(g, &ev)) break;
+        if (ev.kind == .mouse_move) {
+            if (ev.x != cell_x or ev.y != cell_y) return false;
+            if (ev.px != move_px or ev.py != move_py) return false;
+            saw = true;
+        }
+    }
+    return saw;
+}
+
 fn verifyCellGrid(model: []const metrics.ModelCell, g: *gfx.Gfx) bool {
     var expbuf: [1408]u8 = undefined;
     const exp = metrics.modelCellDumpGrid(model, COLS, ROWS, expbuf[0..]) orelse return false;
@@ -268,6 +289,9 @@ fn runCellScenario(sc: metrics.Scenario, opts: *const BenchOpts, out: *metrics.S
         return false;
     }
     gfx.gfxTestWorkReset(g);
+    var cell_cw: u32 = 0;
+    var cell_ch: u32 = 0;
+    gfx.gfxCharSize(g, &cell_cw, &cell_ch);
 
     var presenter: []const u8 = "memory";
     var fallback = false;
@@ -334,8 +358,31 @@ fn runCellScenario(sc: metrics.Scenario, opts: *const BenchOpts, out: *metrics.S
                 }
                 lskips += 1;
             }
-        } else if (sc == .cell_mouse_move or sc == .cell_idle) {
-            // Scripted mouse-move / idle frames carry no visual change.
+        } else if (sc == .cell_mouse_move) {
+            // Deterministic non-drag mouse path over cells; windowed posts the
+            // scripted WM_MOUSEMOVE and dispatches the polled event, while
+            // headless models the same cell path without drawing.
+            var mx: u32 = 0;
+            var my: u32 = 0;
+            metrics.mouseMoveCell(f, &mx, &my);
+            const t0 = time.highRes();
+            var frame_ok = true;
+            if (opts.windowed) {
+                frame_ok = dispatchMouseMove(g, mx, my, cell_cw, cell_ch);
+            }
+            if (frame_ok) frame_ok = gfx.gfxBeginFrame(g);
+            const tp0 = time.highRes();
+            if (frame_ok) frame_ok = gfx.gfxEndFrame(g);
+            const tp1 = time.highRes();
+            paint_us += metrics.ticksToUs(tp0 - t0, freq);
+            present_us += metrics.ticksToUs(tp1 - tp0, freq);
+            if (!frame_ok) {
+                io.write("present_bench: mouse-move frame failed\n");
+                cellCleanup(g, &gpa, raw);
+                return false;
+            }
+            lskips += 1;
+        } else if (sc == .cell_idle) {
             const t0 = time.highRes();
             var frame_ok = gfx.gfxBeginFrame(g);
             const tp0 = time.highRes();

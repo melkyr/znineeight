@@ -95,8 +95,12 @@ flag, and resets work counters before measurement.
 
 - `cell_typing` — one deterministic single-cell edit per frame on row 5 inside
   the 48-cell edit field; changed cells/runs are 1 per frame and always <=20.
-- `cell_mouse_move` — scripted non-drag mouse motion over cells; no draw, zero
-  changed cells/runs/presents (clean skip frames).
+- `cell_mouse_move` — deterministic non-drag cursor path over cells
+  (`present_metrics.mouseMoveCell`). Headless models the same cell path;
+  windowed posts each scripted move through `gfxTestMouse`, polls/dispatches it
+  through `gfxPollEvent`, and verifies the expected `mouse_move` cell/pixel
+  coordinates. No draw; zero changed cells/runs/presents (clean skip frames).
+  Mouse event post/poll/dispatch cost is included in `paint_us`.
 - `cell_scroll` — one upward wheel notch (`dy=-3`, 60x10 region at 2,2) per
   frame with three deterministic exposed lines; verifies the result is
   equivalent to the model full grid (legacy DDraw scroll returns false and the
@@ -123,7 +127,8 @@ documented here:
 
 - **Headless (memory)** — `presenter=memory`, `fallback=0`. `presents` counts
   scripted present submissions to the memory backend (memory `gfxEndFrame` is a
-  no-op; idle/mouse emit 0); `skips` counts idle/mouse clean-skip frames;
+  no-op; idle/mouse emit 0); `skips` counts idle/mouse clean-skip frames
+  (mouse_move still advances the modeled cursor path per frame);
   `runs`/`cells` are the scripted text runs/changed cells; `fills` uses the
   legacy FillRect call weights (clear=1, bg-only fill=1, bordered fg!=bg
   fill=5); glyph fields are 0 because the memory path has no glyph rasterizer

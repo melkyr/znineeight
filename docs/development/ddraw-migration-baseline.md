@@ -16,12 +16,12 @@ Wine evidence only.
   `f6f7fc8adecc6c38802e2acfa04000aa`.
 - Compiler used: `/tmp/ddraw_seed_base/zig1_5_clean` (md5
   `f6f7fc8adecc6c38802e2acfa04000aa`; matches the seed fixed point).
-- Base commit: `d0d1bbacecc031b15006903299070029240fa7e2` (Task E2 working tree
-  changes; commit subject `feat(common): add presentation metrics and baseline
-  benchmark`).
+- Base commit: `d0d1bbacecc031b15006903299070029240fa7e2` (Task E2 commits
+  `feat(common): add presentation metrics and baseline benchmark` and
+  `fix(common): address E2 metrics review findings`).
 - Saved preliminary bench artifact (ignored via `/lin_bin/`):
   - `lin_bin/ddraw_stop/baseline/bin/present_bench.exe`
-    (sha256 `8ebcd979abfa29002d1c10351deba173bef154b1f8945158f1ce0533b0e5efce`,
+    (sha256 `940cfa39006981c0730e2f4dd28db9c46b03e324cd920d79b54e4cedb3b82280`,
     PE32 i386 no-CRT, `check_win9x_imports.sh 9x` PASS; imports GDI32/KERNEL32/
     USER32, no DDRAW/MSVCRT).
   - `lin_bin/ddraw_stop/baseline/manifest.txt` (label/seed/fixed point/compiler/
@@ -67,14 +67,14 @@ Observed lines (one run; timings vary, `hardware=host-linux-wine-headless`,
 `frames=30`; memory path is deterministic for counts/hashes):
 
 ```text
-PRESENT_METRIC	version=2	mode=legacy	scenario=cell_typing	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=30	runs=30	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=0	present_us=0	total_us=16	mem_bytes=3840
-PRESENT_METRIC	version=2	mode=legacy	scenario=cell_mouse_move	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=0	runs=0	presents=0	skips=30	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=0	present_us=0	total_us=10	mem_bytes=3840
-PRESENT_METRIC	version=2	mode=legacy	scenario=cell_scroll	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=5400	runs=90	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=90	scroll_us=180	paint_us=152	present_us=0	total_us=1091	mem_bytes=3840
-PRESENT_METRIC	version=2	mode=legacy	scenario=cell_full	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=38400	runs=360	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=330	scroll_us=0	paint_us=397	present_us=0	total_us=904	mem_bytes=3840
-PRESENT_METRIC	version=2	mode=legacy	scenario=cell_theme	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=38400	runs=360	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=330	scroll_us=0	paint_us=395	present_us=0	total_us=875	mem_bytes=3840
+PRESENT_METRIC	version=2	mode=legacy	scenario=cell_typing	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=30	runs=30	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=0	present_us=0	total_us=20	mem_bytes=3840
+PRESENT_METRIC	version=2	mode=legacy	scenario=cell_mouse_move	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=0	runs=0	presents=0	skips=30	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=0	present_us=0	total_us=14	mem_bytes=3840
+PRESENT_METRIC	version=2	mode=legacy	scenario=cell_scroll	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=5400	runs=90	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=90	scroll_us=253	paint_us=221	present_us=0	total_us=1491	mem_bytes=3840
+PRESENT_METRIC	version=2	mode=legacy	scenario=cell_full	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=38400	runs=360	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=330	scroll_us=0	paint_us=452	present_us=0	total_us=1005	mem_bytes=3840
+PRESENT_METRIC	version=2	mode=legacy	scenario=cell_theme	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=38400	runs=360	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=330	scroll_us=0	paint_us=393	present_us=0	total_us=877	mem_bytes=3840
 PRESENT_METRIC	version=2	mode=legacy	scenario=cell_idle	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=0	runs=0	presents=0	skips=30	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=0	present_us=0	total_us=10	mem_bytes=3840
-PRESENT_METRIC	version=2	mode=legacy	scenario=pixel_pan	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=0	runs=0	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=54263	present_us=0	total_us=54290	mem_bytes=77312
-PRESENT_METRIC	version=2	mode=legacy	scenario=pixel_scale	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=0	runs=0	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=75464	present_us=0	total_us=75493	mem_bytes=77312
+PRESENT_METRIC	version=2	mode=legacy	scenario=pixel_pan	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=0	runs=0	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=53885	present_us=0	total_us=53909	mem_bytes=77312
+PRESENT_METRIC	version=2	mode=legacy	scenario=pixel_scale	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=0	runs=0	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=75622	present_us=0	total_us=75648	mem_bytes=77312
 ```
 
 Deterministic `--verify` model hashes at `frames=30` (pinned in
@@ -102,14 +102,14 @@ active). Cell `runs`/`fills`/`glyph_misses` come from `gfxTestWork` after prime
 reset (`glyph_hits=0` legacy default). Host observed lines:
 
 ```text
-PRESENT_METRIC	version=2	mode=legacy	scenario=cell_typing	app=present_bench	hardware=host-linux-wine-windowed	presenter=glyph	fallback=0	cells=30	runs=30	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=30	fills=0	scroll_us=0	paint_us=542	present_us=1474	total_us=2054	mem_bytes=3840
-PRESENT_METRIC	version=2	mode=legacy	scenario=cell_mouse_move	app=present_bench	hardware=host-linux-wine-windowed	presenter=glyph	fallback=0	cells=0	runs=0	presents=0	skips=30	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=307	present_us=31	total_us=369	mem_bytes=3840
-PRESENT_METRIC	version=2	mode=legacy	scenario=cell_scroll	app=present_bench	hardware=host-linux-wine-windowed	presenter=glyph	fallback=0	cells=38400	runs=360	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=360	fills=330	scroll_us=0	paint_us=80353	present_us=1843	total_us=83094	mem_bytes=3840
-PRESENT_METRIC	version=2	mode=legacy	scenario=cell_full	app=present_bench	hardware=host-linux-wine-windowed	presenter=glyph	fallback=0	cells=38400	runs=360	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=360	fills=330	scroll_us=0	paint_us=78812	present_us=1755	total_us=81156	mem_bytes=3840
-PRESENT_METRIC	version=2	mode=legacy	scenario=cell_theme	app=present_bench	hardware=host-linux-wine-windowed	presenter=glyph	fallback=0	cells=38400	runs=360	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=360	fills=330	scroll_us=0	paint_us=645993	present_us=2730	total_us=649314	mem_bytes=3840
-PRESENT_METRIC	version=2	mode=legacy	scenario=cell_idle	app=present_bench	hardware=host-linux-wine-windowed	presenter=glyph	fallback=0	cells=0	runs=0	presents=0	skips=30	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=319	present_us=32	total_us=385	mem_bytes=3840
-PRESENT_METRIC	version=2	mode=legacy	scenario=pixel_pan	app=present_bench	hardware=host-linux-wine-windowed	presenter=gdi	fallback=1	cells=0	runs=0	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=60514	present_us=45205	total_us=105756	mem_bytes=77312
-PRESENT_METRIC	version=2	mode=legacy	scenario=pixel_scale	app=present_bench	hardware=host-linux-wine-windowed	presenter=gdi	fallback=1	cells=0	runs=0	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=85217	present_us=45113	total_us=130373	mem_bytes=77312
+PRESENT_METRIC	version=2	mode=legacy	scenario=cell_typing	app=present_bench	hardware=host-linux-wine-windowed	presenter=glyph	fallback=0	cells=30	runs=30	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=30	fills=0	scroll_us=0	paint_us=537	present_us=1599	total_us=2171	mem_bytes=3840
+PRESENT_METRIC	version=2	mode=legacy	scenario=cell_mouse_move	app=present_bench	hardware=host-linux-wine-windowed	presenter=glyph	fallback=0	cells=0	runs=0	presents=0	skips=30	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=3034	present_us=60	total_us=3133	mem_bytes=3840
+PRESENT_METRIC	version=2	mode=legacy	scenario=cell_scroll	app=present_bench	hardware=host-linux-wine-windowed	presenter=glyph	fallback=0	cells=38400	runs=360	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=360	fills=330	scroll_us=0	paint_us=80461	present_us=1956	total_us=83308	mem_bytes=3840
+PRESENT_METRIC	version=2	mode=legacy	scenario=cell_full	app=present_bench	hardware=host-linux-wine-windowed	presenter=glyph	fallback=0	cells=38400	runs=360	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=360	fills=330	scroll_us=0	paint_us=78920	present_us=1898	total_us=81399	mem_bytes=3840
+PRESENT_METRIC	version=2	mode=legacy	scenario=cell_theme	app=present_bench	hardware=host-linux-wine-windowed	presenter=glyph	fallback=0	cells=38400	runs=360	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=360	fills=330	scroll_us=0	paint_us=650347	present_us=2430	total_us=653396	mem_bytes=3840
+PRESENT_METRIC	version=2	mode=legacy	scenario=cell_idle	app=present_bench	hardware=host-linux-wine-windowed	presenter=glyph	fallback=0	cells=0	runs=0	presents=0	skips=30	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=322	present_us=31	total_us=382	mem_bytes=3840
+PRESENT_METRIC	version=2	mode=legacy	scenario=pixel_pan	app=present_bench	hardware=host-linux-wine-windowed	presenter=gdi	fallback=1	cells=0	runs=0	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=60671	present_us=46203	total_us=106913	mem_bytes=77312
+PRESENT_METRIC	version=2	mode=legacy	scenario=pixel_scale	app=present_bench	hardware=host-linux-wine-windowed	presenter=gdi	fallback=1	cells=0	runs=0	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=85774	present_us=45348	total_us=131160	mem_bytes=77312
 ```
 
 Host memory note: `mem_bytes` is the measured local `std_gpa.Gpa` high-water
@@ -137,6 +137,11 @@ Authoritative windowed target run (real display/backend; not under Wine):
 ```bat
 bin\present_bench.exe --mode legacy --scenario all --windowed --frames 30 --verify
 ```
+
+The baseline `manifest.txt` records the Win98 target command form
+(`set PRESENT_HARDWARE=win98-p4-dd7 & bin\present_bench.exe ...`), not a Linux
+`wine` command; host Wine evidence commands are listed separately in comments
+with host-only `PRESENT_HARDWARE=host-linux-wine-*` ids.
 
 Individual scenario runs use the same command with
 `--scenario <cell_typing|cell_mouse_move|cell_scroll|cell_full|cell_theme|cell_idle|pixel_pan|pixel_scale>`

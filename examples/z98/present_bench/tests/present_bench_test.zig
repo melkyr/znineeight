@@ -296,6 +296,38 @@ fn outcomeEq(a: *const metrics.ModelOutcome, b: *const metrics.ModelOutcome) boo
         a.fills == b.fills and a.hash == b.hash;
 }
 
+fn testMouseMotion() void {
+    var prev_x: u32 = 0;
+    var prev_y: u32 = 0;
+    var moved: u32 = 0;
+    var in_grid = true;
+    var first_x: u32 = 0;
+    var first_y: u32 = 0;
+    var last_x: u32 = 0;
+    var last_y: u32 = 0;
+    var i: u32 = 0;
+    while (i < 30) : (i += 1) {
+        var x: u32 = 0;
+        var y: u32 = 0;
+        metrics.mouseMoveCell(i, &x, &y);
+        if (x >= metrics.MODEL_COLS or y >= metrics.MODEL_ROWS) in_grid = false;
+        if (i == 0) {
+            first_x = x;
+            first_y = y;
+        } else if (x != prev_x or y != prev_y) {
+            moved += 1;
+        }
+        prev_x = x;
+        prev_y = y;
+        last_x = x;
+        last_y = y;
+    }
+    ck("mouse_motion_in_grid", in_grid);
+    ck("mouse_motion_moves", moved == 29);
+    ck("mouse_motion_path", first_x == 4 and first_y == 3 and
+        last_x == 33 and last_y == 8);
+}
+
 fn testModelOutcomes() void {
     const cell_sc = [_]metrics.Scenario{
         .cell_typing, .cell_mouse_move, .cell_scroll,
@@ -355,6 +387,7 @@ fn testModelOutcomes() void {
 fn run() void {
     testFormatParse();
     testScenarios();
+    testMouseMotion();
     testModelOutcomes();
     if (g_fail != 0) {
         std.io.write("present_bench_test FAIL\n");
