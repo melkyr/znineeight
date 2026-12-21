@@ -17,7 +17,7 @@
 
 const std = @import("std");
 const backend = @import("backend.zig");
-const ddraw = @import("std_ddraw");
+const ddraw_pal = @import("std_ddraw_pal.zig");
 const dinput = @import("std_dinput");
 const dsound = @import("std_dsound");
 const input_config = @import("../input_config.zig");
@@ -35,7 +35,7 @@ extern "stdcall" fn timeBeginPeriod(uPeriod: u32) u32;
 extern "stdcall" fn timeEndPeriod(uPeriod: u32) u32;
 
 const Win32State = struct {
-    ddraw: *ddraw.Ddraw,
+    ddraw: ddraw_pal.State,
     dinput: *dinput.Dinput,
     dsound: ?*dsound.Dsound,
     timer_started: bool,
@@ -60,25 +60,25 @@ fn win32Open(state: *void, width: u32, height: u32, scale: u32) bool {
     if (width != FRAME_W or height != FRAME_H) return false;
     if (scale < 1 or scale > 4) return false;
 
-    const d = ddraw.ddrawOpen("z9gb", width, height, scale) catch {
+    const drc = ddraw_pal.open("z9gb", width, height, scale, &s.ddraw);
+    if (drc != 0) {
         std.io.write("z9gb: DirectDraw7 open failed; install the DirectX 6+ runtime (IDirectDraw7)\n");
         return false;
-    };
-    const window = ddraw.ddrawWindow(d);
+    }
+    const window = ddraw_pal.window(&s.ddraw);
     const di = dinput.dinputOpen(window) catch {
-        ddraw.ddrawClose(d);
+        ddraw_pal.close(&s.ddraw);
         return false;
     };
     var ds: ?*dsound.Dsound = null;
     if (g_audio_enabled) {
         ds = dsound.dsoundOpen(window, AUDIO_RATE, AUDIO_CHANNELS) catch {
             dinput.dinputClose(di);
-            ddraw.ddrawClose(d);
+            ddraw_pal.close(&s.ddraw);
             return false;
         };
     }
 
-    s.ddraw = d;
     s.dinput = di;
     s.dsound = ds;
     g_timer_ok = timeBeginPeriod(TIMER_PERIOD_MS) == 0;
@@ -112,7 +112,9 @@ fn win32Open(state: *void, width: u32, height: u32, scale: u32) bool {
 fn win32Present(state: *void, frame: []const u32) void {
     var s = @ptrCast(*Win32State, state);
     if (!g_opened) return;
-    _ = ddraw.ddrawPresent(s.ddraw, frame);
+    const need: usize = @intCast(usize, s.ddraw.src_w) * @intCast(usize, s.ddraw.src_h);
+    if (frame.len < need) return;
+    _ = ddraw_pal.present(&s.ddraw, frame, s.ddraw.scale);
 }
 
 fn buttonsToBits(b: *const dinput.Buttons) u8 {
@@ -135,8 +137,8 @@ fn win32Poll(state: *void, input: *backend.InputState) bool {
     if (!g_opened) return false;
 
     var consumed: bool = false;
-    var ev: ddraw.DdrawEvent = undefined;
-    while (ddraw.ddrawPoll(s.ddraw, &ev)) {
+    var ev: ddraw_pal.Event = undefined;
+    while (ddraw_pal.poll(&s.ddraw, &ev)) {
         consumed = true;
         if (ev.close) input.quit = true;
     }
@@ -191,7 +193,7 @@ fn win32Close(state: *void) void {
     if (s.dsound) |d| dsound.dsoundClose(d);
     s.dsound = null;
     dinput.dinputClose(s.dinput);
-    ddraw.ddrawClose(s.ddraw);
+    ddraw_pal.close(&s.ddraw);
     if (s.timer_started) _ = timeEndPeriod(TIMER_PERIOD_MS);
     g_timer_ok = false;
     g_opened = false;
@@ -216,6 +218,20 @@ pub fn platformTimerOk() bool {
 
 pub fn platformSetAudioEnabled(enabled: bool) void {
     g_audio_enabled = enabled;
+}
+
+// Legacy presenter mapping for the raw DirectDraw7 pixel path: schema v2 has
+// no dedicated ddraw PresenterKind, so per the E2 legacy pixel default this
+// path reports presenter=gdi. fallback reflects the actual std_ddraw_pal
+// software nearest-neighbour staging path (staging_tried) rather than a
+// hardcoded value.
+pub fn platformPresenterKind() []const u8 {
+    return "gdi";
+}
+
+pub fn platformFallbackActive() bool {
+    if (!g_opened) return false;
+    return g_state.ddraw.staging_tried;
 }
 
 pub fn platformInputBackendKind() u8 {

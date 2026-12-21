@@ -111,7 +111,37 @@ if run_headless z9gb bin/z9gb.exe --headless --rom data/minimal.gb --scale 1 \
     --frames 60 --present-bench --mode legacy --scenario pixel_scale --verify \
     --fb-out "$TMP/z9gb.fb"; then
     check_line_set z9gb "$TMP/z9gb.log" z9gb "scenario=pixel_scale"
+    if awk -F'\t' '$5=="app=z9gb" && $7=="presenter=memory" && $8=="fallback=0" {ok=1} END{exit ok?0:1}' "$TMP/z9gb.log"; then
+        pass_case "z9gb headless presenter=memory fallback=0"
+    else
+        fail_case "z9gb headless presenter/fallback not memory/0"
+    fi
     [ -s "$TMP/z9gb.fb" ] && pass_case "z9gb framebuffer written" || fail_case "z9gb framebuffer missing"
+fi
+
+# z9gb windowed production path: legacy raw DirectDraw7 mapping must report
+# presenter=gdi (documented schema-legacy mapping) and fallback must come from
+# the actual std_ddraw_pal software staging query (legal values 0/1; host Wine
+# Blt-stretch path normally reports 0).
+if ( cd "$DIR" && PRESENT_HARDWARE=host-linux-wine-windowed \
+    timeout 180 xvfb-run -a -s "-screen 0 1024x768x24" \
+    wine "$DIR/bin/z9gb.exe" --windowed --rom data/minimal.gb --scale 4 \
+    --frames 60 --present-bench --mode legacy --scenario pixel_scale \
+    --verify --fb-out "$TMP/z9gb_w4.fb" ) >"$TMP/z9gb_windowed.log" 2>&1; then
+    pass_case "z9gb windowed command exited 0"
+    check_line_set z9gb_windowed "$TMP/z9gb_windowed.log" z9gb "scenario=pixel_scale"
+    if awk -F'\t' '
+        $5=="app=z9gb" && $7=="presenter=gdi" && ($8=="fallback=0" || $8=="fallback=1") {ok=1}
+        END { exit ok ? 0 : 1 }' "$TMP/z9gb_windowed.log"; then
+        pass_case "z9gb windowed presenter=gdi + honest fallback flag"
+    else
+        fail_case "z9gb windowed presenter/fallback fields invalid"
+        grep '^PRESENT_METRIC' "$TMP/z9gb_windowed.log" | sed 's/^/       /'
+    fi
+    [ -s "$TMP/z9gb_w4.fb" ] && pass_case "z9gb windowed framebuffer written" || fail_case "z9gb windowed framebuffer missing"
+else
+    fail_case "z9gb windowed command failed"
+    tail -20 "$TMP/z9gb_windowed.log" | sed 's/^/       /'
 fi
 
 # undersanded production windowed entry (data/assets beside under.exe).

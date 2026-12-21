@@ -729,14 +729,21 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             if (v.len != 0) hw = v;
         }
         var presenter: []const u8 = "memory";
-        if (windowed) presenter = "gdi";
+        var fallback = false;
+        if (windowed) {
+            presenter = "gdi";
+            if (@isWindows()) {
+                presenter = selected_impl.platformPresenterKind();
+                fallback = selected_impl.platformFallbackActive();
+            }
+        }
         var sample = metrics.Sample{
             .mode = bench_mode,
             .scenario = "pixel_scale",
             .app = "z9gb",
             .hardware = hw,
             .presenter = presenter,
-            .fallback = false,
+            .fallback = fallback,
             .cells = 0,
             .runs = 0,
             .presents = bench_presents,

@@ -30,14 +30,14 @@ fi
 LABEL="$1"
 ZIG_ARG="$2"
 OUT="$3"
-FIXED_POINT="f6f7fc8adecc6c38802e2acfa04000aa"
-V183_ARCHIVE_MD5="87cc316158d6f5c59240387a04c43cda"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
 CHECK="$ROOT/scripts/win32_cross/check_win9x_imports.sh"
 KIT_SCRIPT="$ROOT/scripts/win32_cross/prepare_p5_all_kit.sh"
+SEED_CHANGELOG="$ROOT/release/seed/CHANGELOG.md"
+SEED_ARCHIVE="$ROOT/release/seed/zig1-seed.tgz"
 
 fail() {
     echo "PREPARE_DDRAW_STOP_PACKAGE FAIL: $1" >&2
@@ -57,7 +57,7 @@ esac
 ZIG="$(cd "$(dirname "$ZIG_ARG")" && pwd)/$(basename "$ZIG_ARG")"
 [ -x "$ZIG" ] || fail "compiler path not executable: $ZIG"
 
-for tool in md5sum sha256sum git i686-w64-mingw32-gcc i686-w64-mingw32-objdump file awk; do
+for tool in md5sum sha256sum git i686-w64-mingw32-gcc i686-w64-mingw32-objdump file awk grep; do
     command -v "$tool" >/dev/null 2>&1 || fail "required host tool missing: $tool"
 done
 
@@ -65,8 +65,43 @@ if [ -d "$OUT" ] && [ -n "$(ls -A "$OUT" 2>/dev/null)" ]; then
     fail "output directory exists and is not empty (refusing to overwrite): $OUT"
 fi
 
+# Verify actual seed provenance from the rotation changelog: archive checksum,
+# compiler fixed point, and the compiler's adjacent lib manifest checksum/count.
+# The label must match the latest recorded seed; shared fails closed until seed
+# v184 is actually rotated (no fabricated v184 provenance).
+[ -f "$SEED_CHANGELOG" ] || fail "seed changelog missing: $SEED_CHANGELOG"
+[ -f "$SEED_ARCHIVE" ] || fail "seed archive missing: $SEED_ARCHIVE"
+LATEST_SEED="$(grep -m1 -oE 'seed v[0-9]+' "$SEED_CHANGELOG" | awk '{print $2}')"
+LATEST_FIXED_POINT="$(grep -m1 '^| fixed point |' "$SEED_CHANGELOG" | grep -oE '[0-9a-f]{32}' | head -1)"
+LATEST_LIB_MD5="$(grep -m1 '^| lib manifest |' "$SEED_CHANGELOG" | grep -oE '[0-9a-f]{32}' | head -1)"
+LATEST_LIB_COUNT="$(grep -m1 '^| lib manifest |' "$SEED_CHANGELOG" | grep -oE '[0-9]+ std files' | grep -oE '[0-9]+' | head -1)"
+LATEST_ARCHIVE_MD5="$(grep -m1 '^| archive md5 |' "$SEED_CHANGELOG" | grep -oE '[0-9a-f]{32}' | head -1)"
+[ -n "$LATEST_SEED" ] || fail "cannot parse latest seed label from $SEED_CHANGELOG"
+[ -n "$LATEST_FIXED_POINT" ] || fail "cannot parse latest fixed point from $SEED_CHANGELOG"
+[ -n "$LATEST_LIB_MD5" ] || fail "cannot parse latest lib manifest md5 from $SEED_CHANGELOG"
+[ -n "$LATEST_LIB_COUNT" ] || fail "cannot parse latest lib file count from $SEED_CHANGELOG"
+[ -n "$LATEST_ARCHIVE_MD5" ] || fail "cannot parse latest archive md5 from $SEED_CHANGELOG"
+if [ "$LATEST_SEED" != "$SEED" ]; then
+    fail "label=$LABEL requires seed $SEED but latest rotated seed is $LATEST_SEED; refusing to build/label unverified seed (v184 must be rotated first)"
+fi
+FIXED_POINT="$LATEST_FIXED_POINT"
 ZIG_MD5="$(md5sum "$ZIG" | awk '{print $1}')"
-[ "$ZIG_MD5" = "$FIXED_POINT" ] || fail "compiler fixed-point mismatch: md5=$ZIG_MD5 want=$FIXED_POINT"
+[ "$ZIG_MD5" = "$FIXED_POINT" ] || fail "compiler fixed-point mismatch: md5=$ZIG_MD5 want=$FIXED_POINT (seed $SEED)"
+ZIG_DIR="$(dirname "$ZIG")"
+LIB_DIR="$ZIG_DIR/lib"
+[ -d "$LIB_DIR" ] || fail "compiler lib directory missing: $LIB_DIR (seed $SEED verification requires adjacent lib/)"
+LIB_COUNT="$(cd "$LIB_DIR" && ls -1 std*.zig 2>/dev/null | LC_ALL=C sort | wc -l | tr -d ' ')"
+[ "$LIB_COUNT" -gt 0 ] || fail "compiler lib directory has no std*.zig files: $LIB_DIR"
+[ "$LIB_COUNT" = "$LATEST_LIB_COUNT" ] || fail "seed $SEED lib file count mismatch: got $LIB_COUNT want $LATEST_LIB_COUNT"
+LIB_MANIFEST_MD5="$(cd "$LIB_DIR" && ls -1 std*.zig | LC_ALL=C sort | xargs md5sum | md5sum | awk '{print $1}')"
+[ "$LIB_MANIFEST_MD5" = "$LATEST_LIB_MD5" ] || fail "seed $SEED lib manifest mismatch: got $LIB_MANIFEST_MD5 want $LATEST_LIB_MD5 (compiler/lib not from labeled seed)"
+ARCHIVE_MD5="$(md5sum "$SEED_ARCHIVE" | awk '{print $1}')"
+[ "$ARCHIVE_MD5" = "$LATEST_ARCHIVE_MD5" ] || fail "seed $SEED archive md5 mismatch: got $ARCHIVE_MD5 want $LATEST_ARCHIVE_MD5"
+if [ "$SEED" = "v183" ]; then
+    SEED_DESC="seed v183 (P5M5 post-audit stdlib batch)"
+else
+    SEED_DESC="seed $SEED (rotated shared CPU stdlib)"
+fi
 
 HEAD_SHA="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null)" || fail "git HEAD unavailable"
 [ -n "$HEAD_SHA" ] || fail "empty git HEAD"
@@ -122,7 +157,8 @@ cp "$ROOT/examples/z98/z98view/tests/fixtures/img_big.png" "$OUT/fixtures/img_bi
 
 # Full 20-app kit into kit/ (kit script removes/rebuilds KIT itself).
 echo "== build kit =="
-if ! ZIG="$ZIG" KIT="$OUT/kit" bash "$KIT_SCRIPT" >"$SCRATCH/logs/kit.log" 2>&1; then
+if ! KIT_SEED_LABEL="$SEED" KIT_SEED_DESC="$SEED_DESC" ZIG="$ZIG" KIT="$OUT/kit" \
+    bash "$KIT_SCRIPT" >"$SCRATCH/logs/kit.log" 2>&1; then
     tail -60 "$SCRATCH/logs/kit.log" >&2
     fail "kit build failed"
 fi
@@ -130,6 +166,10 @@ rm -rf "$OUT/kit/.build" || fail "remove kit build scratch"
 [ -f "$OUT/kit/manifest.txt" ] || fail "kit manifest missing"
 [ -f "$OUT/kit/README.txt" ] || fail "kit README missing"
 [ -f "$OUT/kit/cookbook.md" ] || fail "kit cookbook missing"
+grep -Fq "Compiler: $SEED_DESC fixed point" "$OUT/kit/README.txt" \
+    || fail "kit README seed label mismatch (want '$SEED_DESC')"
+grep -Fq "$SEED_DESC" "$OUT/kit/src/README.txt" \
+    || fail "kit src README seed label mismatch (want '$SEED_DESC')"
 KIT_ROWS="$(awk -F'|' '!/^#/ && NF >= 6 {n++} END{print n+0}' "$OUT/kit/manifest.txt")"
 [ "$KIT_ROWS" -eq 20 ] || fail "kit manifest app count=$KIT_ROWS (want 20)"
 
@@ -164,11 +204,7 @@ MAN_TMP="$SCRATCH/manifest.txt"
     echo "label=$LABEL"
     echo "seed=$SEED"
     echo "fixed_point=$FIXED_POINT"
-    if [ "$SEED" = "v183" ]; then
-        echo "compiler=$ZIG (md5 $ZIG_MD5; fixed point verified; seed v183 archive md5 $V183_ARCHIVE_MD5)"
-    else
-        echo "compiler=$ZIG (md5 $ZIG_MD5; fixed point verified; seed $SEED rotated lib)"
-    fi
+    echo "compiler=$ZIG (md5 $ZIG_MD5; fixed point verified; seed $SEED archive md5 $ARCHIVE_MD5; lib manifest md5 $LIB_MANIFEST_MD5 ($LIB_COUNT std files); verified against release/seed/CHANGELOG.md)"
     echo "source_head=$HEAD_SHA"
     echo "# sha256 over every file except manifest.txt, relative path sorted"
     ( cd "$OUT" && find . -type f ! -path './manifest.txt' -printf '%P\n' | LC_ALL=C sort ) \

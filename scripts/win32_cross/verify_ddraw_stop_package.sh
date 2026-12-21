@@ -33,10 +33,22 @@ check_file() {
 }
 
 # Header fields.
+MAN_LABEL="$(grep -m1 '^label=' "$MAN" | cut -d= -f2-)"
+MAN_SEED="$(grep -m1 '^seed=' "$MAN" | cut -d= -f2-)"
 grep -q '^label=\(baseline\|shared\)$' "$MAN" && pass_case "manifest label" || fail_case "manifest label"
 grep -q '^seed=\(v183\|v184\)$' "$MAN" && pass_case "manifest seed" || fail_case "manifest seed"
+if { [ "$MAN_LABEL" = "baseline" ] && [ "$MAN_SEED" = "v183" ]; } || \
+   { [ "$MAN_LABEL" = "shared" ] && [ "$MAN_SEED" = "v184" ]; }; then
+    pass_case "manifest label/seed pairing ($MAN_LABEL/$MAN_SEED)"
+else
+    fail_case "manifest label/seed pairing mismatch ($MAN_LABEL/$MAN_SEED)"
+fi
 grep -q '^fixed_point=f6f7fc8adecc6c38802e2acfa04000aa$' "$MAN" && pass_case "manifest fixed_point" || fail_case "manifest fixed_point"
-grep -q '^compiler=.' "$MAN" && pass_case "manifest compiler" || fail_case "manifest compiler"
+if grep -q "^compiler=.*md5 .*fixed point verified.*seed $MAN_SEED archive md5 [0-9a-f][0-9a-f]*; lib manifest md5 [0-9a-f][0-9a-f]*.*verified against release/seed/CHANGELOG.md" "$MAN"; then
+    pass_case "manifest compiler seed/lib/archive provenance verified"
+else
+    fail_case "manifest compiler seed/lib/archive provenance missing or unverified"
+fi
 grep -q '^source_head=[0-9a-f]\{40\}' "$MAN" && pass_case "manifest source_head" || fail_case "manifest source_head"
 grep -q '^kit_manifest=kit/manifest.txt$' "$MAN" && pass_case "manifest kit_manifest ref" || fail_case "manifest kit_manifest ref"
 
