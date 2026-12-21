@@ -11,6 +11,8 @@
 // observation is @panic-guarded, so a contract drift aborts the fixture.
 const std = @import("std");
 const std_arena = @import("std_arena.zig");
+const std_cell = @import("std_cell.zig");
+const std_present = @import("std_present.zig");
 const std_ui = @import("std_ui.zig");
 
 const RectRec = struct { x: i32, y: i32, w: i32, h: i32, fg: u8, bg: u8 };
@@ -49,6 +51,71 @@ var g_rect_n: u32 = 0;
 var g_rect_rec: [16]RectRec = undefined;
 var g_clip: [1024]u8 = undefined;
 var g_clip_len: u32 = 0;
+
+var g_sink_scroll: u32 = 0;
+var g_sink_present: u32 = 0;
+var g_sink_run_count: u32 = 0;
+var g_sink_run_cells: u32 = 0;
+var g_sink_rect_count: u32 = 0;
+var g_sink_last_dy: i32 = 0;
+var g_sink_diff_ok: bool = true;
+var g_sink_scroll_ok: bool = true;
+var g_sink_present_ok: bool = true;
+var g_sink_pre_front: u8 = 0;
+var g_sink_pre_back: u8 = 0;
+
+fn resetSink() void {
+    g_sink_scroll = 0;
+    g_sink_present = 0;
+    g_sink_run_count = 0;
+    g_sink_run_cells = 0;
+    g_sink_rect_count = 0;
+    g_sink_last_dy = 0;
+    g_sink_diff_ok = true;
+    g_sink_scroll_ok = true;
+    g_sink_present_ok = true;
+    g_sink_pre_front = 0;
+    g_sink_pre_back = 0;
+}
+
+fn sinkRun(ctx: *void, run: *const std_cell.Run) bool {
+    _ = ctx;
+    g_sink_run_count += 1;
+    g_sink_run_cells += @intCast(u32, run.len);
+    return true;
+}
+
+fn sinkRect(ctx: *void, rect: *const std_cell.Rect) bool {
+    _ = ctx;
+    _ = rect;
+    g_sink_rect_count += 1;
+    return true;
+}
+
+fn memScroll(ctx: *void, surface: *std_cell.Surface, x: i32, y: i32, w: i32, h: i32, dy: i32) bool {
+    _ = ctx;
+    g_sink_scroll += 1;
+    g_sink_last_dy = dy;
+    if (!g_sink_scroll_ok) {
+        std_cell.surfaceInvalidate(surface, x, y, w, h);
+        return false;
+    }
+    return std_cell.surfaceScroll(surface, x, y, w, h, dy, 0);
+}
+
+fn memPresent(ctx: *void, surface: *std_cell.Surface) bool {
+    _ = ctx;
+    g_sink_present += 1;
+    g_sink_pre_front = surface.front[5].ch;
+    g_sink_pre_back = surface.back[5].ch;
+    const diff_sink = std_cell.DiffSink{
+        .ctx = nullVoid(),
+        .run_fn = sinkRun,
+        .rect_fn = sinkRect,
+    };
+    g_sink_diff_ok = std_cell.surfaceDiffEmit(surface, &diff_sink);
+    return g_sink_present_ok;
+}
 
 fn resetCounters() void {
     g_metrics = 0;
@@ -643,7 +710,7 @@ pub fn main() void {
     t_one = g_draw;
     ck(g_draw == 1 and g_draw_cells == 1);
     ck(g_begin == 1 and g_end == 1);
-    ck(g_ui.front[5].ch == 'X');
+    ck(g_ui.front[5].ch == 'X' and g_ui.back[5].ch == 'X');
     resetCounters();
     ck(!std_ui.uiDraw(&g_ui, 3));
     ck(g_begin == 0 and g_end == 0 and g_draw == 0);
@@ -700,6 +767,8 @@ pub fn main() void {
     ck(g_ui.front[200].ch == 5);
     ck(g_ui.front[300].ch == 9);
     ck(g_ui.front[400].ch == 0);
+    ck(g_ui.back[0].ch == 0 and g_ui.back[100].ch == 1);
+    ck(g_ui.back[200].ch == 5 and g_ui.back[300].ch == 9);
     if (g_ui.front[100].ch == 1 and g_ui.front[200].ch == 5 and
         g_ui.front[300].ch == 9) t_shift = 1;
     ck(g_ui.scroll_w == 0 and g_ui.scroll_h == 0 and g_ui.scroll_dy == 0);
@@ -1660,6 +1729,118 @@ pub fn main() void {
     ck(g_ui.states[0].text_len == 1030);
     ck(!std_ui.uiCutSelection(&g_ui));
     ck(g_ui.states[0].text_len == 1030);
+
+    // --- Shared std_cell surface view and uiDrawShared path ---
+    var sh_view: std_cell.Surface = undefined;
+    std_ui.uiInit(&g_ui, bk, &g_arena, panels[0..0]);
+    g_ui.cols = 4;
+    g_ui.rows = 4;
+    g_ui.dirty_all = true;
+    std_ui.uiSurfaceView(&g_ui, &sh_view);
+    ck(sh_view.cols == 4 and sh_view.rows == 4);
+    ck(sh_view.front.len == 16 and sh_view.back.len == 16);
+    ck(sh_view.force_all and sh_view.force_count == 0 and sh_view.generation == 0);
+    sh_view.back[2] = std_cell.Cell{ .ch = 'Q', .fg = 2, .bg = 1, .attr = 0 };
+    ck(g_ui.back[2].ch == 'Q');
+    const sh_alias: std_cell.Cell = std_ui.Cell{ .ch = 'Z', .fg = 1, .bg = 2, .attr = 0 };
+    g_ui.front[4] = sh_alias;
+    ck(g_ui.front[4].ch == 'Z');
+
+    const sh_sink = std_present.CellSink{
+        .ctx = nullVoid(),
+        .scroll_fn = memScroll,
+        .present_fn = memPresent,
+    };
+
+    std_ui.uiInit(&g_ui, bk, &g_arena, panels[0..0]);
+    g_ui.back[5] = std_ui.Cell{ .ch = 'X', .fg = 2, .bg = 1, .attr = 0 };
+    resetSink();
+    ck(std_ui.uiDrawShared(&g_ui, 50, &sh_sink));
+    ck(g_sink_scroll == 0 and g_sink_present == 1);
+    ck(g_sink_diff_ok and g_sink_run_count == 1 and g_sink_run_cells == 1);
+    ck(g_sink_rect_count == 0);
+    ck(g_sink_pre_front == 0 and g_sink_pre_back == 'X');
+    ck(g_ui.front[5].ch == 'X' and g_ui.back[5].ch == 'X');
+    ck(!g_ui.dirty_all and g_ui.drawn and g_ui.now_ms == 50);
+    var sh_dump: [64]u8 = undefined;
+    var sh_tok: [64]u8 = undefined;
+    const sh_dump_n = std_ui.uiDumpCells(&g_ui, sh_dump[0..]);
+    var sh_has_x = false;
+    var sh_di: usize = 0;
+    while (sh_di < sh_dump_n) : (sh_di += 1) {
+        if (sh_dump[sh_di] == 'X') sh_has_x = true;
+    }
+    ck(sh_has_x);
+    const sh_tok_n = std_ui.uiDumpTokens(&g_ui, sh_tok[0..]);
+    ck(sh_tok_n > 0);
+
+    resetSink();
+    ck(std_ui.uiDrawShared(&g_ui, 51, &sh_sink));
+    ck(g_sink_scroll == 0 and g_sink_present == 1);
+    ck(g_sink_diff_ok and g_sink_run_count == 0 and g_sink_run_cells == 0);
+    ck(g_sink_rect_count == 0);
+    ck(g_ui.now_ms == 51 and g_ui.drawn and !g_ui.dirty_all);
+
+    var sh_y: usize = 0;
+    var sh_x: usize = 0;
+    std_ui.uiInit(&g_ui, bk, &g_arena, panels[0..0]);
+    sh_y = 0;
+    while (sh_y < 4) : (sh_y += 1) {
+        sh_x = 0;
+        while (sh_x < 4) : (sh_x += 1) {
+            const sh_v: u8 = @intCast(u8, 1 + sh_y * 4 + sh_x);
+            const sh_c = std_ui.Cell{ .ch = sh_v, .fg = 2, .bg = 1, .attr = 0 };
+            g_ui.front[sh_y * 100 + sh_x] = sh_c;
+            g_ui.back[sh_y * 100 + sh_x] = sh_c;
+        }
+    }
+    resetSink();
+    ck(std_ui.uiDrawShared(&g_ui, 60, &sh_sink));
+    ck(g_sink_present == 1 and g_sink_run_cells == 0);
+    resetSink();
+    std_ui.uiSetScroll(&g_ui, 0, 0, 4, 4, 1);
+    ck(std_ui.uiDrawShared(&g_ui, 61, &sh_sink));
+    ck(g_sink_scroll == 1 and g_sink_last_dy == 1 and g_sink_present == 1);
+    ck(g_sink_diff_ok and g_sink_rect_count == 1 and g_sink_run_cells == 4);
+    ck(g_ui.front[0].ch == 0 and g_ui.front[100].ch == 1);
+    ck(g_ui.front[200].ch == 5 and g_ui.front[300].ch == 9);
+    ck(g_ui.front[400].ch == 0);
+    ck(g_ui.back[0].ch == 0 and g_ui.back[100].ch == 1 and g_ui.back[300].ch == 9);
+    ck(g_ui.scroll_w == 0 and g_ui.scroll_h == 0 and g_ui.scroll_dy == 0);
+    ck(!g_ui.dirty_all and g_ui.drawn and g_ui.now_ms == 61);
+
+    std_ui.uiInit(&g_ui, bk, &g_arena, panels[0..0]);
+    sh_y = 0;
+    while (sh_y < 4) : (sh_y += 1) {
+        sh_x = 0;
+        while (sh_x < 4) : (sh_x += 1) {
+            const sh_v: u8 = @intCast(u8, 1 + sh_y * 4 + sh_x);
+            const sh_c = std_ui.Cell{ .ch = sh_v, .fg = 2, .bg = 1, .attr = 0 };
+            g_ui.front[sh_y * 100 + sh_x] = sh_c;
+            g_ui.back[sh_y * 100 + sh_x] = sh_c;
+        }
+    }
+    resetSink();
+    ck(std_ui.uiDrawShared(&g_ui, 70, &sh_sink));
+    resetSink();
+    g_sink_scroll_ok = false;
+    std_ui.uiSetScroll(&g_ui, 0, 0, 4, 4, 1);
+    ck(std_ui.uiDrawShared(&g_ui, 71, &sh_sink));
+    ck(g_sink_scroll == 1 and g_sink_last_dy == 1 and g_sink_present == 1);
+    ck(g_sink_diff_ok and g_sink_rect_count == 1 and g_sink_run_cells == 16);
+    ck(g_ui.front[0].ch == 1 and g_ui.front[100].ch == 5 and g_ui.front[400].ch == 0);
+    ck(g_ui.back[0].ch == 1 and g_ui.back[100].ch == 5 and g_ui.back[400].ch == 0);
+
+    std_ui.uiInit(&g_ui, bk, &g_arena, panels[0..0]);
+    g_ui.cols = 4;
+    g_ui.rows = 4;
+    resetSink();
+    std_ui.uiThemeChanged(&g_ui);
+    ck(g_ui.dirty_all);
+    ck(std_ui.uiDrawShared(&g_ui, 80, &sh_sink));
+    ck(g_sink_present == 1 and g_sink_diff_ok);
+    ck(g_sink_rect_count == 1 and g_sink_run_count == 4 and g_sink_run_cells == 16);
+    ck(!g_ui.dirty_all and g_ui.drawn and g_ui.now_ms == 80);
 
     std.io.print("ui cell=");
     std.io.printInt(@intCast(i32, @sizeOf(std_ui.Cell)));

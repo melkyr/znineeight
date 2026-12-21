@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Modules** | `std_ui`, `std_ui_keys` |
+| **Modules** | `std_ui`, `std_ui_keys` (uses `std_cell`, `std_present`) |
 | **Layers** | **GUI** (outside L0–L6) — cell-native widgets, layout, focus, input, and a front/back dirty diff |
 | **Import (by path)** | `const std_ui = @import("std_ui");` / `const std_ui_keys = @import("std_ui_keys");` |
 | **Platform** | Any target; renderer-agnostic through the `UiBackend` seam |
@@ -16,6 +16,12 @@ It never touches GDI, DirectDraw, or Win32: widgets paint semantic-token cells
 into an internal back buffer and the app-common adapter (`UiBackend`) presents
 the changed runs. The app declares widgets and handles commands; it does not
 compute layout or hit-testing.
+
+`Cell` is an alias of `std_cell.Cell` (same four-byte field layout). The diff,
+run coalescing, scroll ghost shift, fill helper, and cell/token dumps use
+`std_cell` views and helpers over the `Ui` front/back buffers. The legacy
+`std_ui` blank convention is preserved: untouched or exposed-scroll cells keep
+`ch=0, fg=0, bg=0, attr=0` rather than being normalized to `' '`.
 
 All state is fixed and inline: at most 64 widgets, 64 widget states, and a
 100×40 front/back grid bounded by `UI_MAX_CELLS` (4000 cells). There is no
@@ -70,8 +76,23 @@ pub fn main() void {
   without calling the backend: the frame is one full redraw, never a backend
   scroll plus a full redraw. Returns whether anything was emitted. Steady state
   never clears.
+- `uiSurfaceView(ui, out)` — bind `out: *std_cell.Surface` to the current
+  `cols`×`rows` slice of `ui.front`/`ui.back` (semantic-token cells). The view
+  carries `dirty_all` as `force_all`, zero generation, and cleared forced rects;
+  it aliases the `Ui` buffers without allocating or adding fields.
+- `uiDrawShared(ui, now_ms, sink) bool` — shared retained-surface draw path for
+  `std_present.CellSink`. Consumes one queued scroll first: when `dirty_all` is
+  clear and scroll geometry is valid, `sink.scroll_fn(ctx, surface, x, y, w, h,
+  dy)` owns the single array/backend shift or invalidation (`std_ui` performs no
+  own shift). Paints the new frame into `back`, keeps exposed scroll rows on the
+  legacy `ch=0` blank convention, calls `sink.present_fn(ctx, surface)` with the
+  semantic-token view (the adapter converts to its palette shadow), commits
+  `back` to `front`, and clears `dirty_all`/sets `drawn`. Returns the
+  `present_fn` result. Dumps and token output continue to read the same
+  semantic front buffers.
 - `uiDumpCells(ui, out)` / `uiDumpTokens(ui, out)` — headless cell and token
-  dumps. `uiDumpTree(ui, out)` — one line per widget.
+  dumps over the semantic front grid. `uiDumpTree(ui, out)` — one line per
+  widget.
 - `uiReplay(ui, events)` — call `uiHandle` for each event in order; equivalent
   to direct calls.
 - `uiResetDirty(ui)` — clear `dirty_all`.
@@ -317,9 +338,13 @@ original UTF-8 bytes; clipping is not storage.
 
 - The backend is synchronous; `metrics`, `rect`, `draw`, `scroll`, `begin`,
   `end`, `clip_set`, `clip_get`, and `title` are plain function fields.
-- Scroll-before-draw calls `UiBackend.scroll` once per delta. On success both
-  `front` and `back` ghosts are shifted before the renderer paints; on failure
-  nothing shifts and the requested rectangle is force-diffed.
+- Scroll-before-draw calls `UiBackend.scroll` once per delta on the legacy path.
+  On success `std_cell.surfaceScroll` shifts both `front` and `back` ghosts
+  once before the renderer paints, then std_ui restores the exposed band to
+  `ch=0` blanks; on failure nothing shifts and the requested rectangle is
+  force-diffed. `uiDrawShared` delegates both the backend shift and the single
+  surface shift (or invalidation) to `CellSink.scroll_fn` and never shifts the
+  arrays itself.
 - Panel chrome is cell-first: the frame/gutter tokens live in the front grid.
   The thin `UiBackend.rect` strips are a full-redraw adapter hint emitted after
   the cell pass, never a substitute for the cells (a full-rect fill before the
