@@ -7,6 +7,7 @@
 #   win_m4a_qr_window_xmod   (expected.txt/expected.rc golden)
 #   win_m4d_gfx_scroll_xmod  (expected.txt/expected.rc golden; preserves
 #                             `ddraw scroll false ok`)
+#   win_m5_px_shared_xmod    (no golden; asserts RGB32/damage/scaled tags)
 #
 # Env (required): ZIG compiler, OUT scratch dir. The repo root is resolved from
 # this script's path. The changed sf/src cell/presenter/gfx modules are copied
@@ -186,6 +187,29 @@ if build_fixture win_m4d_gfx_scroll_xmod "$M4D/main.zig" "-luser32 -lgdi32"; the
     compare_golden win_m4d_gfx_scroll_xmod "$M4D" || true
     grep -qx 'ddraw scroll false ok' "$OUT/win_m4d_gfx_scroll_xmod.out" \
         || fail_case "win_m4d_gfx_scroll_xmod preserves ddraw scroll false ok"
+fi
+
+# --- win_m5_px_shared_xmod --------------------------------------------------
+M5="repro/mi_matrix/win_m5_px_shared_xmod"
+echo "== win_m5_px_shared_xmod =="
+if build_fixture win_m5_px_shared_xmod "$M5/main.zig" "-luser32 -lgdi32"; then
+    run_fixture win_m5_px_shared_xmod
+    RUN_RC=$?
+    if [ "$RUN_RC" -eq 0 ]; then
+        pass_case "win_m5_px_shared_xmod exit 0"
+    else
+        fail_case "win_m5_px_shared_xmod exit 0 (rc=$RUN_RC; see $OUT/win_m5_px_shared_xmod.out)"
+    fi
+    M5_OK=1
+    for tag in "memory ok" "windowed ok" "scaled ok" "gdi readback ok" "ok"; do
+        grep -qx "pxshared $tag" "$OUT/win_m5_px_shared_xmod.out" || M5_OK=0
+    done
+    if [ "$M5_OK" -eq 1 ]; then
+        pass_case "win_m5_px_shared_xmod RGB32/damage/scaled tags"
+    else
+        fail_case "win_m5_px_shared_xmod output mismatch (see $OUT/win_m5_px_shared_xmod.out)"
+        sed 's/^/       /' "$OUT/win_m5_px_shared_xmod.out" | tail -30
+    fi
 fi
 
 finish

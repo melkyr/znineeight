@@ -166,6 +166,10 @@ pub fn pxCreate565(dd7: *void, w: u32, h: u32) *void {
     return px_pal.pxCreate565(dd7, w, h);
 }
 
+pub fn pxCreateRgb32(dd7: *void, w: u32, h: u32) *void {
+    return px_pal.pxCreateRgb32(dd7, w, h);
+}
+
 pub fn pxRelease(p: *void) void {
     px_pal.pxRelease(p);
 }
@@ -190,12 +194,24 @@ pub fn pxPrimaryIs565(primary: *void) bool {
     return px_pal.pxPrimaryIs565(primary);
 }
 
+pub fn pxPrimaryIsRgb32(primary: *void) bool {
+    return px_pal.pxPrimaryIsRgb32(primary);
+}
+
 pub fn pxPresentRect(primary: *void, hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) u32 {
     return px_pal.pxPresentRect(primary, hwnd, src, x, y, w, h);
 }
 
 pub fn pxGdiPresent565(hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) bool {
     return px_pal.pxGdiPresent565(hwnd, src, x, y, w, h);
+}
+
+pub fn pxGdiPresentRgb32(hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) bool {
+    return px_pal.pxGdiPresentRgb32(hwnd, src, x, y, w, h);
+}
+
+pub fn pxGdiPresentRgb32Scaled(hwnd: *void, src: *void, scale: u32) bool {
+    return px_pal.pxGdiPresentRgb32Scaled(hwnd, src, scale);
 }
 
 pub fn guiProcess() bool {

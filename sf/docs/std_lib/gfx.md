@@ -318,6 +318,57 @@ pub fn gfxCellSink(g: *Gfx, out: *std_present.CellSink) void;
   `Z98_GFX_PRESENTER=auto|gdi|glyph|memory|d3d7` selects the preferred cell
   presenter for tests with transparent fallback.
 
+### Shared pixel presenter, RGB32 and pre-D3D7 scaling (Task C5)
+
+The pixel tier (`std_gfx_px` over pure `std_gfx_px_core`) shares the fixed
+640×480 memory canvas / 1600×1200 windowed view limits and keeps every existing
+565, attach/standalone, restore/full-repaint and dump behavior. Additive APIs:
+
+```zig
+pub const PixelFormat = enum(u8) { rgb565, rgb32 };
+pub fn gfxPxPresenterInfo(g: *Gfx) std_present.PresenterInfo;
+pub fn gfxPxPresenterStats(g: *Gfx, out: *std_present.PresenterStats) void;
+pub fn gfxPxDamage(g: *Gfx, x: i32, y: i32, w: i32, h: i32) void;
+pub fn gfxPxWindowHandle(g: *Gfx) *void;
+pub fn gfxPxOpenRgb32Memory(w: u32, h: u32) PxError!*Gfx;
+pub fn gfxPxOpenRgb32(title: []const u8, w: u32, h: u32) PxError!*Gfx;
+pub fn gfxPxRgb32Lock(g: *Gfx) ?[]u32;
+pub fn gfxPxRgb32Unlock(g: *Gfx) void;
+pub fn gfxPxPresentScaled(g: *Gfx, scale: u8, filter: u8) bool;
+```
+
+- **`gfxPxPresenterInfo`/`gfxPxPresenterStats`** consume the shared
+  `std_present` contract. Memory/headless reports `memory`; windowed pre-D3D7
+  pixel presentation reports `gdi` (DD7 software-blit or banded GDI fallback)
+  with all caps false; `d3d7` is unavailable until Phase D. Stats reset on
+  open and track `presents`, `forced_presents` (full-repaint armed),
+  `pixel_rects`, and the other shared counters; `present_ticks` stays 0.
+- **`gfxPxDamage`** clips to the surface, records up to 32 touching-coalesced
+  damage rects, and a 33rd disjoint rect arms `gfxPxNeedsFullRepaint` (full
+  repaint) while clearing the list. Pending damage is consumed by the next
+  successful present.
+- **`gfxPxWindowHandle`** returns the native HWND for attached or standalone
+  pixel windows (for DInput/DSound), or null/0 in memory mode.
+- **RGB32** memory and windowed surfaces use the 32-bit `0x00RRGGBB` lane
+  (little-endian B,G,R,0 memory bytes, matching the existing ddraw pixel path).
+  `gfxPxRgb32Lock` returns a tight `u32` slice (or null for a non-RGB32
+  surface/closed handle); `gfxPxRgb32Unlock` releases it. `gfxPxDump` returns
+  the raw memory bytes (2 per pixel for 565, 4 for RGB32) and stays empty for
+  windowed surfaces. Restore recreates the offscreen in the same format.
+- **`gfxPxPresentScaled(g, scale, filter)`** supports RGB32 scale 1..4 with
+  `filter = 0` (nearest). Other scales or a non-zero filter (bilinear is
+  reserved for the Phase D D3D7 presenter) return `false`. Memory mode records
+  the present in stats; windowed mode expands through the pure core nearest
+  scaler into a cached same-format DD7 software staging offscreen then 1:1
+  `Blt`s to the primary, and falls back transparently to the banded CPU/GDI
+  nearest path (clipped to the client) on failure. Existing 565 `gfxPxPresent`/
+  `gfxPxPresentRects` paths, `Z98_GFX_FORCE_DDRAW`/`Z98_GFX_FORCE_TEXT_FALLBACK`
+  environment behavior and DirectDraw scroll compatibility are unchanged.
+- Host coverage: `repro/mi_matrix/stdlib_px_core_damage_xmod` imports only the
+  pure `std_gfx_px_core`; Windows evidence: `win_m5_px_shared_xmod` via
+  `scripts/stdlib/run_present_backend_fixtures.sh` alongside the retained
+  `win_m3`/`win_m4a`/`win_m4d` fixtures.
+
 ### Events
 
 **`gfxPollEvent(g, ev) bool`** — pump + dequeue one event. `WM_KEYDOWN` with a
