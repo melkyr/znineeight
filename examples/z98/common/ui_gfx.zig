@@ -12,12 +12,18 @@
 
 const gfx = @import("std_gfx.zig");
 const std_ui = @import("std_ui.zig");
+const std_cell = @import("std_cell.zig");
+const std_present = @import("std_present.zig");
+const std_gpa = @import("std_gpa.zig");
 const arena_mod = @import("std_arena.zig");
 const text_fold = @import("text_fold.zig");
 const ui_geom = @import("ui_geom.zig");
 const ui_settings = @import("ui_settings.zig");
 
 const CLIP_MAX: usize = 16384;
+pub const UI_MAX_CELLS: usize = std_ui.UI_MAX_CELLS;
+
+var g_empty_cells: [1]std_cell.Cell = undefined;
 
 // Theme/grid persistence file. Every app stores it in its writable working
 // directory so a run from the install (or a test case directory) keeps its own
@@ -113,7 +119,45 @@ pub const Adapter = struct {
     clip_buf: [CLIP_MAX]u8,
     clear_pending: bool,
     clear_count: u32,
+    shadow: std_cell.Surface,
+    shadow_active: bool,
+    shadow_drawn: bool,
+    gfx_sink: std_present.CellSink,
+    gpa: std_gpa.Gpa,
+    front_ptr: ?[*]u8,
+    back_ptr: ?[*]u8,
 };
+
+fn resetShadowView(a: *Adapter) void {
+    a.shadow.cols = 0;
+    a.shadow.rows = 0;
+    a.shadow.front = g_empty_cells[0..0];
+    a.shadow.back = g_empty_cells[0..0];
+    a.shadow.generation = 0;
+    a.shadow.force_all = false;
+    a.shadow.force_count = 0;
+    var i: usize = 0;
+    while (i < std_cell.FORCE_MAX_RECTS) : (i += 1) {
+        a.shadow.force_rects[i] = std_cell.Rect{ .x = 0, .y = 0, .w = 0, .h = 0 };
+    }
+}
+
+fn gridDims(g: *gfx.Gfx, cols: *u16, rows: *u16) void {
+    var bw: u32 = 0;
+    var bh: u32 = 0;
+    var cw: u32 = 0;
+    var ch: u32 = 0;
+    gfx.gfxBufferSize(g, &bw, &bh);
+    gfx.gfxCharSize(g, &cw, &ch);
+    var c: u32 = 0;
+    var r: u32 = 0;
+    if (cw != 0) c = bw / cw;
+    if (ch != 0) r = bh / ch;
+    if (c > std_ui.RESIZE_MAX_COLS) c = std_ui.RESIZE_MAX_COLS;
+    if (r > std_ui.RESIZE_MAX_ROWS) r = std_ui.RESIZE_MAX_ROWS;
+    cols.* = @intCast(u16, c);
+    rows.* = @intCast(u16, r);
+}
 
 pub fn init(adapter: *Adapter, g: *gfx.Gfx) void {
     adapter.g = g;
@@ -125,6 +169,77 @@ pub fn init(adapter: *Adapter, g: *gfx.Gfx) void {
     adapter.theme = gfx.gfxGetTheme(g);
     _ = gfx.gfxSetTheme(g, .solarized);
     adapter.theme = gfx.gfxGetTheme(g);
+    adapter.shadow_active = false;
+    adapter.shadow_drawn = false;
+    adapter.front_ptr = null;
+    adapter.back_ptr = null;
+    resetShadowView(adapter);
+    gfx.gfxCellSink(g, &adapter.gfx_sink);
+    adapter.gpa = std_gpa.gpaInit(std_gpa.gpaConfigTarget32()) catch return;
+    const bytes: usize = UI_MAX_CELLS * @sizeOf(std_cell.Cell);
+    const fp = std_gpa.gpaAlloc(&adapter.gpa, bytes, 8) orelse {
+        std_gpa.gpaDeinit(&adapter.gpa);
+        return;
+    };
+    const bp = std_gpa.gpaAlloc(&adapter.gpa, bytes, 8) orelse {
+        _ = std_gpa.gpaFree(&adapter.gpa, fp);
+        std_gpa.gpaDeinit(&adapter.gpa);
+        return;
+    };
+    adapter.front_ptr = fp;
+    adapter.back_ptr = bp;
+    const fcells = @ptrCast([*]std_cell.Cell, fp)[0..UI_MAX_CELLS];
+    const bcells = @ptrCast([*]std_cell.Cell, bp)[0..UI_MAX_CELLS];
+    adapter.shadow.front = fcells;
+    adapter.shadow.back = bcells;
+    adapter.shadow_active = true;
+}
+
+pub fn close(adapter: *Adapter) void {
+    if (!adapter.shadow_active) return;
+    if (adapter.front_ptr) |fp| {
+        _ = std_gpa.gpaFree(&adapter.gpa, fp);
+        adapter.front_ptr = null;
+    }
+    if (adapter.back_ptr) |bp| {
+        _ = std_gpa.gpaFree(&adapter.gpa, bp);
+        adapter.back_ptr = null;
+    }
+    std_gpa.gpaDeinit(&adapter.gpa);
+    resetShadowView(adapter);
+    adapter.shadow_active = false;
+    adapter.shadow_drawn = false;
+}
+
+fn ensureShadow(a: *Adapter, want_cols: u16, want_rows: u16) bool {
+    if (!a.shadow_active) return false;
+    var tc: u16 = want_cols;
+    var tr: u16 = want_rows;
+    const max_cols: u16 = @intCast(u16, std_ui.RESIZE_MAX_COLS);
+    const max_rows: u16 = @intCast(u16, std_ui.RESIZE_MAX_ROWS);
+    if (tc > max_cols) tc = max_cols;
+    if (tr > max_rows) tr = max_rows;
+    var gc: u16 = 0;
+    var gr: u16 = 0;
+    gridDims(a.g, &gc, &gr);
+    if (gc != 0 and tc > gc) tc = gc;
+    if (gr != 0 and tr > gr) tr = gr;
+    if (tc == 0 or tr == 0) return false;
+    const need: usize = @intCast(usize, tc) * @intCast(usize, tr);
+    if (need > UI_MAX_CELLS) return false;
+    if (a.shadow.cols == tc and a.shadow.rows == tr and
+        a.shadow.front.len >= need and a.shadow.back.len >= need)
+    {
+        return true;
+    }
+    if (a.front_ptr == null or a.back_ptr == null) return false;
+    const fp = a.front_ptr orelse return false;
+    const bp = a.back_ptr orelse return false;
+    const fcells = @ptrCast([*]std_cell.Cell, fp)[0..UI_MAX_CELLS];
+    const bcells = @ptrCast([*]std_cell.Cell, bp)[0..UI_MAX_CELLS];
+    if (!std_cell.surfaceInit(&a.shadow, fcells, bcells, tc, tr)) return false;
+    gfx.gfxInvalidateAll(a.g);
+    return true;
 }
 
 // Semantic token 0..15 -> std_gfx palette 0..15 for `theme`. Solarized and dark
@@ -151,50 +266,124 @@ fn metrics(ctx: *void, w: *u32, h: *u32) void {
     gfx.gfxCharSize(a.g, w, h);
 }
 
-fn begin(ctx: *void) bool {
+fn ensureLegacyShadow(a: *Adapter) bool {
+    var gc: u16 = 0;
+    var gr: u16 = 0;
+    gridDims(a.g, &gc, &gr);
+    if (gc == 0 or gr == 0) return false;
+    return ensureShadow(a, gc, gr);
+}
+
+fn clearShadow(a: *Adapter) void {
+    const surface = tokenToPalette(a.theme, @intCast(u8, @enumToInt(std_ui.ThemeToken.surface))) orelse 0;
+    std_cell.surfaceClear(&a.shadow, surface);
+    std_cell.surfaceInvalidateAll(&a.shadow);
+    gfx.gfxInvalidateAll(a.g);
+}
+
+fn sharedPresent(ctx: *void, semantic: *std_cell.Surface) bool {
     const a = adapterOf(ctx);
-    if (!gfx.gfxBeginFrame(a.g)) return false;
+    if (!ensureShadow(a, semantic.cols, semantic.rows)) return false;
+    if (!a.shadow_drawn) {
+        a.shadow_drawn = true;
+        gfx.gfxInvalidateAll(a.g);
+    }
     if (a.clear_pending) {
         a.clear_pending = false;
-        const surface = tokenToPalette(a.theme, @intCast(u8, @enumToInt(std_ui.ThemeToken.surface))) orelse 0;
-        // gfxClear fills the whole client-sized back surface (including any
-        // sub-cell/capped-grid remainder), not just the logical grid.
-        gfx.gfxClear(a.g, surface);
         a.clear_count += 1;
+        gfx.gfxInvalidateAll(a.g);
+    }
+    const scols: usize = @intCast(usize, semantic.cols);
+    const dcols: usize = @intCast(usize, a.shadow.cols);
+    const drows: usize = @intCast(usize, a.shadow.rows);
+    var y: usize = 0;
+    while (y < drows) : (y += 1) {
+        const srow: usize = y * scols;
+        const drow: usize = y * dcols;
+        var x: usize = 0;
+        while (x < dcols) : (x += 1) {
+            const c = semantic.back[srow + x];
+            const fg = tokenToPalette(a.theme, c.fg);
+            const bg = tokenToPalette(a.theme, c.bg);
+            if (fg) |f| {
+                if (bg) |b| {
+                    var ch: u8 = c.ch;
+                    if (ch == 0) ch = ' ';
+                    if (ch < 32 or ch > 126) ch = '?';
+                    a.shadow.back[drow + x] = std_cell.Cell{ .ch = ch, .fg = f, .bg = b, .attr = 0 };
+                }
+            }
+        }
+    }
+    return a.gfx_sink.present_fn(a.gfx_sink.ctx, &a.shadow);
+}
+
+fn sharedScroll(ctx: *void, semantic: *std_cell.Surface,
+    x: i32, y: i32, w: i32, h: i32, dy: i32) bool {
+    const a = adapterOf(ctx);
+    if (!ensureShadow(a, semantic.cols, semantic.rows)) return false;
+    if (x < 0 or y < 0 or w <= 0 or h <= 0) return false;
+    if (a.gfx_sink.scroll_fn(a.gfx_sink.ctx, semantic, x, y, w, h, dy)) {
+        _ = std_cell.surfaceScroll(&a.shadow, x, y, w, h, dy, 0);
+        return true;
+    }
+    std_cell.surfaceInvalidate(&a.shadow, x, y, w, h);
+    return false;
+}
+
+fn begin(ctx: *void) bool {
+    const a = adapterOf(ctx);
+    if (!ensureLegacyShadow(a)) return false;
+    if (a.clear_pending) {
+        a.clear_pending = false;
+        a.clear_count += 1;
+        clearShadow(a);
     }
     return true;
 }
 
 fn end(ctx: *void) bool {
     const a = adapterOf(ctx);
-    return gfx.gfxEndFrame(a.g);
+    if (!ensureLegacyShadow(a)) return false;
+    a.shadow_drawn = true;
+    return a.gfx_sink.present_fn(a.gfx_sink.ctx, &a.shadow);
 }
 
 fn rect(ctx: *void, x: i32, y: i32, w: i32, h: i32, fg_token: u8, bg_token: u8) void {
     const a = adapterOf(ctx);
     if (x < 0 or y < 0 or w <= 0 or h <= 0) return;
+    if (!ensureLegacyShadow(a)) return;
     const fg = tokenToPalette(a.theme, fg_token) orelse return;
     const bg = tokenToPalette(a.theme, bg_token) orelse return;
-    gfx.gfxFillRect(a.g, @intCast(u32, x), @intCast(u32, y), @intCast(u32, w), @intCast(u32, h), fg, bg);
+    std_cell.surfaceFillRect(&a.shadow, x, y, w, h, fg, bg);
 }
 
 fn draw(ctx: *void, x: u32, y: u32, cells: []const std_ui.Cell) void {
     const a = adapterOf(ctx);
+    if (!ensureLegacyShadow(a)) return;
+    const cols: usize = @intCast(usize, a.shadow.cols);
+    const rows: usize = @intCast(usize, a.shadow.rows);
+    const yi: usize = @intCast(usize, y);
+    if (yi >= rows) return;
     var i: usize = 0;
     while (i < cells.len) : (i += 1) {
         const cell = cells[i];
+        const xi: usize = @intCast(usize, x) + i;
+        if (xi >= cols) continue;
         const fg = tokenToPalette(a.theme, cell.fg) orelse continue;
         const bg = tokenToPalette(a.theme, cell.bg) orelse continue;
-        var one: [1]u8 = undefined;
-        one[0] = if (cell.ch == 0) ' ' else cell.ch;
-        gfx.gfxDrawText(a.g, x + @intCast(u32, i), y, one[0..], fg, bg);
+        var ch: u8 = cell.ch;
+        if (ch == 0) ch = ' ';
+        if (ch < 32 or ch > 126) ch = '?';
+        a.shadow.back[yi * cols + xi] = std_cell.Cell{ .ch = ch, .fg = fg, .bg = bg, .attr = 0 };
     }
 }
 
 fn scroll(ctx: *void, x: i32, y: i32, w: i32, h: i32, dy: i32) bool {
     const a = adapterOf(ctx);
     if (x < 0 or y < 0 or w <= 0 or h <= 0) return false;
-    return gfx.gfxScroll(a.g, @intCast(u32, x), @intCast(u32, y), @intCast(u32, w), @intCast(u32, h), dy);
+    if (!ensureLegacyShadow(a)) return false;
+    return a.gfx_sink.scroll_fn(a.gfx_sink.ctx, &a.shadow, x, y, w, h, dy);
 }
 
 fn clipSet(ctx: *void, s: []const u8) bool {
@@ -228,13 +417,21 @@ pub fn backend(adapter: *Adapter) std_ui.UiBackend {
     };
 }
 
-// std_ui.uiDraw with full-surface clearing on the frames that repaint every
-// cell: the first frame and any dirty_all frame (resize/theme/layout reset).
-// That paints a capped-grid or non-exact-client remainder instead of leaving
-// stale pixels; incremental frames keep their normal diff-only emission.
+fn adapterSink(adapter: *Adapter) std_present.CellSink {
+    return std_present.CellSink{
+        .ctx = @ptrCast(*void, adapter),
+        .scroll_fn = sharedScroll,
+        .present_fn = sharedPresent,
+    };
+}
+
+// Shared retained-surface draw path: the adapter maps the semantic Ui back
+// grid into its palette shadow and presents through std_gfx's CellSink. The
+// Ui semantic front stays untouched for token/screen dumps.
 pub fn drawFrame(adapter: *Adapter, ui: *std_ui.Ui, now_ms: u32) bool {
     if (!ui.drawn or ui.dirty_all) adapter.clear_pending = true;
-    return std_ui.uiDraw(ui, now_ms);
+    const sink = adapterSink(adapter);
+    return std_ui.uiDrawShared(ui, now_ms, &sink);
 }
 
 pub fn requestClear(adapter: *Adapter) void {
@@ -248,6 +445,7 @@ pub fn requestClear(adapter: *Adapter) void {
 pub fn setTheme(adapter: *Adapter, ui: *std_ui.Ui, theme: gfx.Theme) bool {
     if (!gfx.gfxSetTheme(adapter.g, theme)) return false;
     adapter.theme = gfx.gfxGetTheme(adapter.g);
+    gfx.gfxInvalidateAll(adapter.g);
     std_ui.uiThemeChanged(ui);
     return true;
 }

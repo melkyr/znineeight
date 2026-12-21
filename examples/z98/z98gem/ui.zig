@@ -1311,5 +1311,6 @@ pub fn openMemory(cols: u32, rows: u32) bool {
 }
 
 pub fn closeDisplay() void {
+    ui_gfx.close(&g_adapter);
     gfx.gfxClose(g_gfx);
 }

@@ -428,6 +428,7 @@ fn runUi() i32 {
         _ = ui_gfx.drawFrame(&adapter, &g_reader_state.ui, time_mod.ticksMs());
     }
     prodImportCleanup(&g_prodimp);
+    ui_gfx.close(&adapter);
     gfx.gfxClose(gptr);
     _ = std.gpa.gpaFree(&g_gpa, work_ptr);
     return EXIT_OK;

@@ -259,6 +259,7 @@ fn runCommander(factory: *http.TransportFactory, cred_path: []const u8) i32 {
             app_ui.prepareLayout(st);
             _ = ui_gfx.drawFrame(&adapter, &st.ui, time_mod.ticksMs());
         }
+        ui_gfx.close(&adapter);
         gfx.gfxClose(gptr);
         return 0;
     } else {

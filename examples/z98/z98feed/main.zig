@@ -449,6 +449,7 @@ fn runReader() i32 {
         ui.prepareLayout(&g_reader_state);
         _ = ui_gfx.drawFrame(&adapter, &g_reader_state.ui, time_mod.ticksMs());
     }
+    ui_gfx.close(&adapter);
     gfx.gfxClose(gptr);
     resident.close(r);
     cleanupWork();
