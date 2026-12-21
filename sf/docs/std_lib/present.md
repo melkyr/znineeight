@@ -1,0 +1,223 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
+# Present — `std_present`
+
+| | |
+|---|---|
+| **Modules** | `std_present` |
+| **Layers** | `L5` — pure shared presenter contract, fallback selection, glyph-cache slot math, and cell sink |
+| **Import (by path)** | `const std_present = @import("std_present.zig");` |
+
+## Module overview
+
+`std_present` is the pure value-contract module shared by the cell and pixel
+presenters. It owns no platform state, no allocation, no globals, and no
+backend calls. Callers own presenter instances, glyph-cache storage, and
+`CellSink` callback targets.
+
+`PresenterKind` enumerates `memory`, `glyph`, `gdi`, and `d3d7` in that order.
+The availability mask used by `choosePresenter` uses independent bits
+`1=memory`, `2=gdi`, `4=glyph`, `8=d3d7`. Fallback moves only toward safer
+presenters: `d3d7 -> glyph -> gdi -> memory`, `glyph -> gdi -> memory`, and
+`gdi -> memory`. `memory` is the unconditional final fallback and selection
+never upgrades past the preferred kind.
+
+Glyph-cache keys are `(ch, fg, bg)` with ASCII `ch` in `32..126` and palette
+indices `fg`/`bg` in `0..15`. Out-of-domain characters normalize to `'?'` and
+palette bytes are masked to their low nibble before hashing. `glyphSlot` maps
+the compact palette key deterministically into `GLYPH_CACHE_SLOTS` direct-mapped
+slots. `GLYPH_CACHE_BYTES` is `GLYPH_CACHE_SLOTS * GLYPH_ENTRY_BYTES` (2 MiB).
+
+## Quick start
+
+```zig
+const std = @import("std");
+const std_present = @import("std_present.zig");
+
+pub fn main() void {
+    const kind = std_present.choosePresenter(.d3d7, 1 | 2);
+    const name = std_present.presenterName(kind);
+    const slot = std_present.glyphSlot('A', 15, 0);
+
+    var stats: std_present.PresenterStats = undefined;
+    std_present.PresenterStatsReset(&stats);
+    std.io.write(name);
+    std.io.write("\n");
+    std.io.printInt(@intCast(i32, slot));
+}
+```
+
+## API
+
+### `PresenterKind`
+
+**Purpose** — identifies the selected shared presenter family.
+
+**Signature** — `pub const PresenterKind = enum(u8) { memory, glyph, gdi, d3d7 };`
+
+**Gotchas** — enum ordinals are declaration order `memory=0, glyph=1, gdi=2,
+d3d7=3`. Availability mask bits use a different order (`1=memory`, `2=gdi`,
+`4=glyph`, `8=d3d7`); use `presenterName` or `choosePresenter` rather than
+confusing the two.
+
+### `PresenterCaps`
+
+**Purpose** — reports optional presenter capabilities.
+
+**Signature** — `pub const PresenterCaps = struct { hardware_scroll: bool, hardware_scale: bool, glyph_cache: bool };`
+
+**Gotchas** — capabilities are descriptive only; correctness must not depend on
+any hardware feature being available.
+
+### `PresenterInfo`
+
+**Purpose** — bundles the active presenter kind, capabilities, and stable name.
+
+**Signature** — `pub const PresenterInfo = struct { kind: PresenterKind, caps: PresenterCaps, name: []const u8 };`
+
+**Gotchas** — `name` is the stable string returned by `presenterName` for
+`kind`; it is not caller-allocated.
+
+### `PresenterStats`
+
+**Purpose** — presenter work and timing counters shared across cell and pixel
+backends.
+
+**Signature** — `pub const PresenterStats = struct { presents: u32, clean_skips: u32, forced_presents: u32, changed_cells: u32, cell_runs: u32, glyph_blits: u32, glyph_cache_hits: u32, glyph_cache_misses: u32, fill_calls: u32, scroll_calls: u32, scroll_ok: u32, pixel_rects: u32, present_ticks: u64 };`
+
+**Gotchas** — all counters are `u32` except `present_ticks`, a `u64` tick
+accumulator matching `std_time.highRes`. Reset with `PresenterStatsReset`
+before measuring a window. Legacy `GfxWork` fields mirror these counters as
+documented in the shared presentation spec.
+
+### `GLYPH_CACHE_SLOTS`
+
+**Purpose** — fixed glyph-cache slot count.
+
+**Signature** — `pub const GLYPH_CACHE_SLOTS: usize = 8192;`
+
+**Gotchas** — pinned contract value; `glyphSlot` always returns a value in
+`0..GLYPH_CACHE_SLOTS-1`.
+
+### `GLYPH_ENTRY_BYTES`
+
+**Purpose** — maximum bytes per precomposed glyph-cache entry.
+
+**Signature** — `pub const GLYPH_ENTRY_BYTES: usize = 256;`
+
+**Gotchas** — 8x16 pixels at 16 bits per pixel; presenter fallback applies when
+glyph metrics exceed the cache entry budget.
+
+### `GLYPH_CACHE_BYTES`
+
+**Purpose** — total byte size of the full glyph cache.
+
+**Signature** — `pub const GLYPH_CACHE_BYTES: usize = 2097152;`
+
+**Gotchas** — equals `GLYPH_CACHE_SLOTS * GLYPH_ENTRY_BYTES` (2 MiB).
+
+### `CellSink`
+
+**Purpose** — callback contract used by `std_ui.uiDrawShared` and adapters to
+present or scroll a retained `std_cell.Surface`.
+
+**Signature** — `pub const CellSink = struct { ctx: *void, scroll_fn: fn (*void, *std_cell.Surface, i32, i32, i32, i32, i32) bool, present_fn: fn (*void, *std_cell.Surface) bool };`
+
+**Gotchas** — `scroll_fn` takes `(ctx, surface, x, y, w, h, dy)` and owns the
+single backend shift plus surface scroll (or invalidation on failure).
+`present_fn` takes `(ctx, surface)`. Callbacks are synchronous; `false` reports
+failure to the caller. `ctx` is opaque caller-owned state.
+
+### `presenterName`
+
+**Purpose** — returns the stable lowercase name for a presenter kind.
+
+**When to use** — CLI/env selector output, presenter info, and benchmarks.
+
+**Signature** — `pub fn presenterName(kind: PresenterKind) []const u8`
+
+**Parameters**
+- `kind` — presenter kind to name.
+
+**Returns** — `"memory"`, `"glyph"`, `"gdi"`, or `"d3d7"` as a static
+`[]const u8`.
+
+**Errors** — none.
+
+**Gotchas** — names match enum member spellings and `Z98_GFX_PRESENTER`
+selector values.
+
+### `choosePresenter`
+
+**Purpose** — selects the preferred presenter if available, otherwise follows
+the documented fallback chain.
+
+**When to use** — startup selection and runtime fallback decisions.
+
+**Signature** — `pub fn choosePresenter(preferred: PresenterKind, available_mask: u8) PresenterKind`
+
+**Parameters**
+- `preferred` — highest-priority presenter to try.
+- `available_mask` — availability bits `1=memory`, `2=gdi`, `4=glyph`,
+  `8=d3d7`; other bits are ignored.
+
+**Returns** — `preferred` when its bit is set (or always `.memory` when
+`preferred` is `.memory`); otherwise `d3d7 -> glyph -> gdi -> memory`,
+`glyph -> gdi -> memory`, or `gdi -> memory`. Never upgrades beyond
+`preferred`.
+
+**Errors** — none.
+
+**Gotchas** — `.memory` is returned even if mask bit `1` is clear, because
+memory is the unconditional final fallback. Mask bit order differs from the
+`PresenterKind` enum ordinal order.
+
+### `glyphSlot`
+
+**Purpose** — computes the deterministic direct-mapped glyph-cache slot for a
+palette-key cell.
+
+**When to use** — glyph-cache hit/miss lookup and precompose placement.
+
+**Signature** — `pub fn glyphSlot(ch: u8, fg: u8, bg: u8) usize`
+
+**Parameters**
+- `ch` — ASCII character in `32..126`; values outside that domain normalize to
+  `'?'` (ASCII 63).
+- `fg` — foreground palette index; low nibble (`0..15`) is used.
+- `bg` — background palette index; low nibble (`0..15`) is used.
+
+**Returns** — deterministic slot index in `0..GLYPH_CACHE_SLOTS-1` (`0..8191`).
+
+**Errors** — none.
+
+**Gotchas** — the key is `((ch - 32) * 256 + fg * 16 + bg)` after
+normalization, folded by a 32-bit multiplicative mix taking the top 13 bits.
+Out-of-domain inputs are normalized rather than rejected; same normalized key
+always yields the same slot in fast and safe modes.
+
+### `PresenterStatsReset`
+
+**Purpose** — zeroes every field of a `PresenterStats` record.
+
+**When to use** — before a measured frame window, fixture run, or presenter
+reopen.
+
+**Signature** — `pub fn PresenterStatsReset(stats: *PresenterStats) void`
+
+**Parameters**
+- `stats` — record to clear in place.
+
+**Returns** — nothing.
+
+**Errors** — none.
+
+**Gotchas** — clears all thirteen counters, including `present_ticks`.
+
+## See also
+
+- [`cell.md`](cell.md) — `std_cell` retained cell surface referenced by
+  `CellSink`.
+- [`gfx.md`](gfx.md) — `std_gfx` cell presenter and glyph cache consumer.
+- [`ui.md`](ui.md) — `std_ui` shared draw path consumer.
+- [`STD_README.MD`](../../../STD_README.MD) — curated std-lib index.
