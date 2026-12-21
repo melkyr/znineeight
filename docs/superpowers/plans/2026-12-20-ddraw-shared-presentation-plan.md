@@ -156,8 +156,8 @@
 ### Task C5: Shared pixel presenter, additive RGB32 and pre-D3D7 CPU scaling
 
 **Files:**
-- Modify: `sf/src/std_gfx_px.zig`, `std_gfx_px_core.zig`, `std_gfx_px_pal.zig`, `sf/docs/std_lib/gfx.md`
-- Test: host pure fixture `repro/mi_matrix/stdlib_px_core_damage_xmod/` (new; pin; imports only `std_gfx_px_core` because `std_gfx_px` imports Windows PAL and cannot run under host `run_fixtures.sh`), Windows cross fixture `repro/mi_matrix/win_m5_px_shared_xmod/` + NOTES (runner in `run_present_backend_fixtures.sh`, no expected_dirs pin), `win_m3_px_variable_xmod` via runner, `win_m4a_qr_window_xmod` via runner, `examples/z98/z98view/tests/tier_view.sh`, `examples/z98/undersanded/tests/perf_test.zig`/`px_test.zig`, z9gb source compatibility tests.
+- Modify: `sf/src/std_gfx_px.zig`, `std_gfx_px_core.zig`, `std_gfx_px_pal.zig`, `std_gfx.zig`, `std_gfx_pal.zig`, `std_gfx_core_pal.zig`, `sf/docs/std_lib/gfx.md`
+- Test: host pure fixture `repro/mi_matrix/stdlib_px_core_damage_xmod/` (new; pin; imports only `std_gfx_px_core` because `std_gfx_px` imports Windows PAL and cannot run under host `run_fixtures.sh`), Windows cross fixture `repro/mi_matrix/win_m5_px_shared_xmod/` + NOTES (runner in `run_present_backend_fixtures.sh`, no expected_dirs pin), `win_m3_px_variable_xmod` via runner, `win_m4a_qr_window_xmod` via runner, `examples/z98/z98view/tests/tier_view.sh`, `examples/z98/undersanded/tests/perf_test.zig`/`px_test.zig`, z9gb source compatibility tests. Operator-ratified C5 correction (Option A): generic DDraw surface helpers live in core PAL; cell facade must not import px PAL/core; pure px core owns no canvas/heap; wrapper owns lazy GPA/caller-owned memory backing; no PRE_BSS rebaseline.
 
 **Interfaces:**
 - Consumes: existing `Surface`/`PxRect`/565/memory/GDI/DD7-software paths; `std_present` stats/info; `PixelFormat = enum(u8){ rgb565, rgb32 }`.
