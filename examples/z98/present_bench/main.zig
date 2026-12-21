@@ -1,15 +1,18 @@
 // present_bench/main.zig — schema-v2 presentation metrics benchmark harness.
 //
-// Legacy (seed v183) baseline path only: drives the production std_gfx cell
-// APIs and std_gfx_px pixel APIs with deterministic scripted scenarios, then
-// emits one PRESENT_METRIC schema-v2 line per scenario. Shared mode is
-// intentionally not implemented until C6. Headless uses the legacy memory
-// backends (deterministic counts/hashes); windowed uses the real window/present
-// path when a display/backend exists. --verify checks scripted content hashes
-// and scenario invariants.
+// Legacy (seed v183) baseline path drives the legacy std_gfx cell APIs and
+// std_gfx_px pixel APIs with deterministic scripted scenarios and emits one
+// PRESENT_METRIC schema-v2 line per scenario. Shared mode drives the shared
+// cell surface/presenter (std_cell/std_present/gfxPresentCells/gfxScrollCells)
+// and shared RGB32 pixel presenter with the same keys, scenario names, and
+// order. Headless uses the memory backends (deterministic counts/hashes);
+// windowed uses the real window/present path when a display/backend exists.
+// --verify checks scripted content hashes and scenario invariants.
 
 const gfx = @import("std_gfx.zig");
 const px = @import("std_gfx_px.zig");
+const scell = @import("std_cell.zig");
+const present = @import("std_present.zig");
 const time = @import("std_time.zig");
 const gpa_mod = @import("std_gpa.zig");
 const io = @import("std_io.zig");
@@ -58,6 +61,28 @@ fn failUsage(msg: []const u8) void {
 fn validPresenter(s: []const u8) bool {
     return cli.eq(s, "auto") or cli.eq(s, "gdi") or cli.eq(s, "glyph") or
         cli.eq(s, "memory") or cli.eq(s, "d3d7");
+}
+
+// Shared mode honors a non-auto --presenter by setting the documented
+// std_gfx startup selector before opening the cell Gfx. Kernel32 is already a
+// Win9x target import (no new DLL dependency); headless always stays memory.
+extern "stdcall" fn SetEnvironmentVariableA(name: [*]const u8, value: [*]const u8) i32;
+
+fn copyCStr(src: []const u8, dst: []u8) void {
+    var n: usize = src.len;
+    if (n >= dst.len) n = dst.len - 1;
+    var i: usize = 0;
+    while (i < n) : (i += 1) dst[i] = src[i];
+    dst[n] = 0;
+}
+
+fn setGfxPresenterEnv(kind: []const u8) void {
+    var name: [32]u8 = undefined;
+    copyCStr("Z98_GFX_PRESENTER", name[0..]);
+    var val: [16]u8 = undefined;
+    copyCStr(kind, val[0..]);
+    _ = SetEnvironmentVariableA(@ptrCast([*]const u8, &name[0]),
+        @ptrCast([*]const u8, &val[0]));
 }
 
 fn failGpa() gpa_mod.Gpa {
@@ -684,6 +709,545 @@ fn runPixelScenario(sc: metrics.Scenario, opts: *const BenchOpts, out: *metrics.
     return true;
 }
 
+// --- Shared cell scenarios (std_cell + shared std_gfx presenter) -----------
+
+fn sharedCellWorkspaceCleanup(gpa: *gpa_mod.Gpa, raw_model: [*]u8,
+    raw_front: [*]u8, raw_back: [*]u8) void {
+    _ = gpa_mod.gpaFree(gpa, raw_model);
+    _ = gpa_mod.gpaFree(gpa, raw_front);
+    _ = gpa_mod.gpaFree(gpa, raw_back);
+    gpa_mod.gpaDeinit(gpa);
+}
+
+fn sharedCellCleanup(g: *gfx.Gfx, gpa: *gpa_mod.Gpa, raw_model: [*]u8,
+    raw_front: [*]u8, raw_back: [*]u8) void {
+    gfx.gfxClose(g);
+    sharedCellWorkspaceCleanup(gpa, raw_model, raw_front, raw_back);
+}
+
+fn sharedPaintBase(surface: *scell.Surface) void {
+    scell.surfaceClear(surface, 0);
+    scell.surfaceFillRect(surface, 0, 0, @intCast(i32, COLS), 1, 0, 1);
+    scell.surfaceDrawText(surface, 1, 0, metrics.headerText(), 0, 1);
+    var row: u32 = 2;
+    while (row <= 11) : (row += 1) {
+        scell.surfaceDrawText(surface, 2, @intCast(i32, row),
+            metrics.docLine(row), 7, 0);
+    }
+    scell.surfaceFillRect(surface, 0, 19, @intCast(i32, COLS), 1, 0, 7);
+    scell.surfaceDrawText(surface, 1, 19, metrics.statusBaseText(), 0, 7);
+}
+
+fn sharedPaintFullFrame(surface: *scell.Surface, frame: u32) void {
+    scell.surfaceClear(surface, 0);
+    scell.surfaceFillRect(surface, 0, 0, @intCast(i32, COLS), 1, 0, 1);
+    scell.surfaceDrawText(surface, 1, 0, metrics.headerText(), 0, 1);
+    var row: u32 = 2;
+    while (row <= 11) : (row += 1) {
+        scell.surfaceDrawText(surface, 2, @intCast(i32, row),
+            metrics.docLine(row), 7, 0);
+    }
+    scell.surfaceFillRect(surface, 0, 19, @intCast(i32, COLS), 1, 0, 7);
+    var sbuf: [80]u8 = undefined;
+    const st = metrics.fullStatusText(frame, sbuf[0..]);
+    scell.surfaceDrawText(surface, 1, 19, st, 0, 7);
+}
+
+fn sharedPaintScrollExposed(surface: *scell.Surface, frame: u32) void {
+    var slot: u32 = 0;
+    while (slot < metrics.SCROLL_DY) : (slot += 1) {
+        var lbuf: [80]u8 = undefined;
+        const line = metrics.scrollLineText(frame, slot, lbuf[0..]);
+        const row = metrics.SCROLL_Y + metrics.SCROLL_H -
+            metrics.SCROLL_DY + slot;
+        scell.surfaceFillRect(surface, @intCast(i32, metrics.SCROLL_X),
+            @intCast(i32, row), @intCast(i32, metrics.SCROLL_W), 1, 0, 0);
+        scell.surfaceDrawText(surface, @intCast(i32, metrics.SCROLL_X),
+            @intCast(i32, row), line, 14, 0);
+    }
+}
+
+fn sharedPaintModelScrollRect(surface: *scell.Surface,
+    cells: []const metrics.ModelCell) void {
+    const y1: u32 = metrics.SCROLL_Y + metrics.SCROLL_H;
+    const x1: u32 = metrics.SCROLL_X + metrics.SCROLL_W;
+    const cols: u32 = @intCast(u32, surface.cols);
+    var yy: u32 = metrics.SCROLL_Y;
+    while (yy < y1) : (yy += 1) {
+        var xx: u32 = metrics.SCROLL_X;
+        while (xx < x1) : (xx += 1) {
+            const mi: usize = @intCast(usize, yy * COLS + xx);
+            const si: usize = @intCast(usize, yy * cols + xx);
+            if (mi < cells.len and si < surface.back.len) {
+                surface.back[si] = scell.Cell{
+                    .ch = cells[mi].ch,
+                    .fg = cells[mi].fg,
+                    .bg = cells[mi].bg,
+                    .attr = 0,
+                };
+            }
+        }
+    }
+}
+
+fn verifySharedCellGrid(model: []const metrics.ModelCell,
+    surface: *scell.Surface, g: *gfx.Gfx) bool {
+    var expbuf: [1408]u8 = undefined;
+    const exp = metrics.modelCellDumpGrid(model, COLS, ROWS, expbuf[0..]) orelse return false;
+    var actbuf: [1408]u8 = undefined;
+    const n = scell.surfaceDumpCells(surface, actbuf[0..]);
+    const act = actbuf[0..n];
+    if (!sameBytes(exp, act)) return false;
+    if (metrics.hashBytes(exp) != metrics.hashBytes(act)) return false;
+    const gact = gfx.gfxDumpGrid(g);
+    if (!sameBytes(exp, gact)) return false;
+    return metrics.hashBytes(exp) == metrics.hashBytes(gact);
+}
+
+fn sharedCellPresenter(g: *gfx.Gfx, windowed: bool,
+    presenter: *[]const u8, fallback: *bool) void {
+    const info = gfx.gfxPresenterInfo(g);
+    presenter.* = info.name;
+    if (windowed) {
+        const st = gfx.gfxNativeState(g);
+        fallback.* = @ptrToInt(st.primary) == 0;
+    } else {
+        fallback.* = false;
+    }
+}
+
+fn runSharedCellScenario(sc: metrics.Scenario, opts: *const BenchOpts,
+    out: *metrics.Sample) bool {
+    const cfg = gpa_mod.gpaConfigTarget32();
+    var gpa = gpa_mod.gpaInit(cfg) catch failGpa();
+    const raw_model = allocOrFail(&gpa, CELL_N * @sizeOf(metrics.ModelCell));
+    const model = @ptrCast([*]metrics.ModelCell, raw_model)[0..CELL_N];
+    metrics.modelBase(model, COLS, ROWS);
+    const raw_front = allocOrFail(&gpa, CELL_N * @sizeOf(scell.Cell));
+    const raw_back = allocOrFail(&gpa, CELL_N * @sizeOf(scell.Cell));
+    const front = @ptrCast([*]scell.Cell, raw_front)[0..CELL_N];
+    const back = @ptrCast([*]scell.Cell, raw_back)[0..CELL_N];
+    var surface: scell.Surface = undefined;
+    if (!scell.surfaceInit(&surface, front, back,
+        @intCast(u16, COLS), @intCast(u16, ROWS))) {
+        io.write("present_bench: surfaceInit failed\n");
+        sharedCellWorkspaceCleanup(&gpa, raw_model, raw_front, raw_back);
+        return false;
+    }
+    const mem_bytes = gpaHighWater(&gpa);
+
+    if (opts.windowed and !cli.eq(opts.presenter, "auto")) {
+        setGfxPresenterEnv(opts.presenter);
+    }
+
+    var g: *gfx.Gfx = undefined;
+    if (opts.windowed) {
+        g = gfx.gfxOpen("z98 present_bench shared cell", COLS, ROWS) catch {
+            io.write("present_bench: shared gfxOpen failed\n");
+            sharedCellWorkspaceCleanup(&gpa, raw_model, raw_front, raw_back);
+            return false;
+        };
+    } else {
+        g = gfx.gfxOpenMemory(COLS, ROWS) catch {
+            io.write("present_bench: shared gfxOpenMemory failed\n");
+            sharedCellWorkspaceCleanup(&gpa, raw_model, raw_front, raw_back);
+            return false;
+        };
+    }
+
+    // Drain startup/focus events; prime through the shared CellSink and
+    // consume the first-present flag, then reset presenter counters.
+    var ev: gfx.Event = undefined;
+    while (gfx.gfxPollEvent(g, &ev)) {}
+    var sink: present.CellSink = undefined;
+    gfx.gfxCellSink(g, &sink);
+    sharedPaintBase(&surface);
+    scell.surfaceInvalidateAll(&surface);
+    if (!sink.present_fn(sink.ctx, &surface)) {
+        io.write("present_bench: shared priming present failed\n");
+        sharedCellCleanup(g, &gpa, raw_model, raw_front, raw_back);
+        return false;
+    }
+    gfx.gfxTestWorkReset(g);
+    var cell_cw: u32 = 0;
+    var cell_ch: u32 = 0;
+    gfx.gfxCharSize(g, &cell_cw, &cell_ch);
+
+    var presenter: []const u8 = "memory";
+    var fallback = false;
+    sharedCellPresenter(g, opts.windowed, &presenter, &fallback);
+
+    var sample = initSample(opts, sc, presenter, fallback);
+    sample.mem_bytes = mem_bytes;
+
+    const freq = time.highResFreq();
+    const total_start = time.highRes();
+    var scroll_us: u64 = 0;
+    var paint_us: u64 = 0;
+    var present_us: u64 = 0;
+
+    var f: u32 = 0;
+    while (f < opts.frames) : (f += 1) {
+        if (sc == .cell_typing) {
+            const changed = metrics.modelTypingFrame(model, COLS, ROWS, f);
+            if (changed) {
+                const col = metrics.typingCol(f);
+                const ch = metrics.typingChar(f);
+                var one: [1]u8 = undefined;
+                one[0] = ch;
+                const t0 = time.highRes();
+                scell.surfaceDrawText(&surface, @intCast(i32, col),
+                    @intCast(i32, metrics.EDIT_ROW), one[0..], 14, 0);
+                const t1 = time.highRes();
+                paint_us += metrics.ticksToUs(t1 - t0, freq);
+                const tp0 = time.highRes();
+                const ok = sink.present_fn(sink.ctx, &surface);
+                const tp1 = time.highRes();
+                present_us += metrics.ticksToUs(tp1 - tp0, freq);
+                if (!ok) {
+                    io.write("present_bench: shared typing present failed\n");
+                    sharedCellCleanup(g, &gpa, raw_model, raw_front, raw_back);
+                    return false;
+                }
+            } else {
+                const tp0 = time.highRes();
+                const ok = sink.present_fn(sink.ctx, &surface);
+                const tp1 = time.highRes();
+                present_us += metrics.ticksToUs(tp1 - tp0, freq);
+                if (!ok) {
+                    io.write("present_bench: shared typing skip failed\n");
+                    sharedCellCleanup(g, &gpa, raw_model, raw_front, raw_back);
+                    return false;
+                }
+            }
+        } else if (sc == .cell_mouse_move) {
+            var mx: u32 = 0;
+            var my: u32 = 0;
+            metrics.mouseMoveCell(f, &mx, &my);
+            const t0 = time.highRes();
+            var ok = true;
+            if (opts.windowed) {
+                ok = dispatchMouseMove(g, mx, my, cell_cw, cell_ch);
+            }
+            const t1 = time.highRes();
+            paint_us += metrics.ticksToUs(t1 - t0, freq);
+            if (!ok) {
+                io.write("present_bench: shared mouse-move dispatch failed\n");
+                sharedCellCleanup(g, &gpa, raw_model, raw_front, raw_back);
+                return false;
+            }
+            const tp0 = time.highRes();
+            ok = sink.present_fn(sink.ctx, &surface);
+            const tp1 = time.highRes();
+            present_us += metrics.ticksToUs(tp1 - tp0, freq);
+            if (!ok) {
+                io.write("present_bench: shared mouse-move present failed\n");
+                sharedCellCleanup(g, &gpa, raw_model, raw_front, raw_back);
+                return false;
+            }
+        } else if (sc == .cell_idle) {
+            const tp0 = time.highRes();
+            const ok = sink.present_fn(sink.ctx, &surface);
+            const tp1 = time.highRes();
+            present_us += metrics.ticksToUs(tp1 - tp0, freq);
+            if (!ok) {
+                io.write("present_bench: shared idle present failed\n");
+                sharedCellCleanup(g, &gpa, raw_model, raw_front, raw_back);
+                return false;
+            }
+        } else if (sc == .cell_scroll) {
+            metrics.modelScrollFrame(model, COLS, ROWS, f);
+            const ts0 = time.highRes();
+            const scrolled = sink.scroll_fn(sink.ctx, &surface,
+                @intCast(i32, metrics.SCROLL_X), @intCast(i32, metrics.SCROLL_Y),
+                @intCast(i32, metrics.SCROLL_W), @intCast(i32, metrics.SCROLL_H),
+                -@intCast(i32, metrics.SCROLL_DY));
+            const ts1 = time.highRes();
+            scroll_us += metrics.ticksToUs(ts1 - ts0, freq);
+            const t0 = time.highRes();
+            if (scrolled) {
+                sharedPaintScrollExposed(&surface, f);
+            } else {
+                sharedPaintBase(&surface);
+                sharedPaintModelScrollRect(&surface, model);
+            }
+            const t1 = time.highRes();
+            paint_us += metrics.ticksToUs(t1 - t0, freq);
+            const tp0 = time.highRes();
+            const ok = sink.present_fn(sink.ctx, &surface);
+            const tp1 = time.highRes();
+            present_us += metrics.ticksToUs(tp1 - tp0, freq);
+            if (!ok) {
+                io.write("present_bench: shared scroll present failed\n");
+                sharedCellCleanup(g, &gpa, raw_model, raw_front, raw_back);
+                return false;
+            }
+        } else if (sc == .cell_full) {
+            metrics.modelFullFrame(model, COLS, ROWS, f);
+            const t0 = time.highRes();
+            sharedPaintFullFrame(&surface, f);
+            scell.surfaceInvalidateAll(&surface);
+            const t1 = time.highRes();
+            paint_us += metrics.ticksToUs(t1 - t0, freq);
+            const tp0 = time.highRes();
+            const ok = sink.present_fn(sink.ctx, &surface);
+            const tp1 = time.highRes();
+            present_us += metrics.ticksToUs(tp1 - tp0, freq);
+            if (!ok) {
+                io.write("present_bench: shared full present failed\n");
+                sharedCellCleanup(g, &gpa, raw_model, raw_front, raw_back);
+                return false;
+            }
+        } else if (sc == .cell_theme) {
+            metrics.modelBase(model, COLS, ROWS);
+            const theme_code = metrics.themeForFrame(f);
+            const t0 = time.highRes();
+            var ok = gfx.gfxSetTheme(g, gfxThemeFromCode(theme_code));
+            if (ok) sharedPaintBase(&surface);
+            const t1 = time.highRes();
+            paint_us += metrics.ticksToUs(t1 - t0, freq);
+            if (!ok) {
+                io.write("present_bench: shared theme paint failed\n");
+                sharedCellCleanup(g, &gpa, raw_model, raw_front, raw_back);
+                return false;
+            }
+            const tp0 = time.highRes();
+            ok = sink.present_fn(sink.ctx, &surface);
+            const tp1 = time.highRes();
+            present_us += metrics.ticksToUs(tp1 - tp0, freq);
+            if (!ok) {
+                io.write("present_bench: shared theme present failed\n");
+                sharedCellCleanup(g, &gpa, raw_model, raw_front, raw_back);
+                return false;
+            }
+        }
+    }
+    const total_end = time.highRes();
+    sample.total_us = metrics.ticksToUs(total_end - total_start, freq);
+
+    if (opts.verify) {
+        if (!verifySharedCellGrid(model, &surface, g)) {
+            io.write("present_bench: VERIFY FAIL scenario=");
+            io.write(metrics.scenarioName(sc));
+            io.write("\n");
+            sharedCellCleanup(g, &gpa, raw_model, raw_front, raw_back);
+            return false;
+        }
+    }
+
+    var pst: present.PresenterStats = undefined;
+    gfx.gfxPresenterStats(g, &pst);
+    sample.cells = pst.changed_cells;
+    sample.runs = pst.cell_runs;
+    sample.presents = pst.presents;
+    sample.skips = pst.clean_skips;
+    sample.glyph_blits = pst.glyph_blits;
+    sample.glyph_hits = pst.glyph_cache_hits;
+    sample.glyph_misses = pst.glyph_cache_misses;
+    sample.fills = pst.fill_calls;
+    sample.scroll_us = scroll_us;
+    sample.paint_us = paint_us;
+    sample.present_us = present_us;
+
+    sharedCellCleanup(g, &gpa, raw_model, raw_front, raw_back);
+    out.* = sample;
+    return true;
+}
+
+// --- Shared pixel scenarios (RGB32 + shared damage/stats/scaled present) ---
+
+fn rgb32From565(c: u16) u32 {
+    const r5: u32 = @intCast(u32, (c >> 11) & 31);
+    const g6: u32 = @intCast(u32, (c >> 5) & 63);
+    const b5: u32 = @intCast(u32, c & 31);
+    const r8: u32 = (r5 << 3) | (r5 >> 2);
+    const g8: u32 = (g6 << 2) | (g6 >> 4);
+    const b8: u32 = (b5 << 3) | (b5 >> 2);
+    return (r8 << 16) | (g8 << 8) | b8;
+}
+
+fn rgb565FromRgb32(v: u32) u16 {
+    const r8: u32 = (v >> 16) & 255;
+    const g8: u32 = (v >> 8) & 255;
+    const b8: u32 = v & 255;
+    const r5: u32 = r8 >> 3;
+    const g6: u32 = g8 >> 2;
+    const b5: u32 = b8 >> 3;
+    return @intCast(u16, (r5 << 11) | (g6 << 5) | b5);
+}
+
+fn hashPixel565(color: u16, h_in: u32) u32 {
+    var h = h_in;
+    h = (h ^ @intCast(u32, color & 255)) *% 16777619;
+    h = (h ^ @intCast(u32, (color >> 8) & 255)) *% 16777619;
+    return h;
+}
+
+fn sharedPixelWorkspaceCleanup(gpa: *gpa_mod.Gpa, raw_lut: [*]u8) void {
+    _ = gpa_mod.gpaFree(gpa, raw_lut);
+    gpa_mod.gpaDeinit(gpa);
+}
+
+fn sharedPixelCleanup(pgx: *px.Gfx, gpa: *gpa_mod.Gpa,
+    raw_lut: [*]u8) void {
+    px.gfxPxClose(pgx);
+    sharedPixelWorkspaceCleanup(gpa, raw_lut);
+}
+
+fn sharedPixelVerify(sc: metrics.Scenario, frames: u32,
+    pgx: *px.Gfx) bool {
+    const dump = px.gfxPxDump(pgx);
+    const need: usize = @intCast(usize, PX_W * PX_H * 4);
+    if (dump.len != need) return false;
+    const expected = metrics.modelPixelOutcome(sc, frames);
+
+    var last_scale: u32 = 1;
+    var last_ox: u32 = 0;
+    var last_oy: u32 = 0;
+    if (sc == .pixel_scale and frames > 0) {
+        metrics.pixelScaleParams(frames - 1, &last_scale, &last_ox, &last_oy);
+    }
+    _ = last_ox;
+    _ = last_oy;
+
+    var h: u32 = 2166136261;
+    var y: u32 = 0;
+    while (y < PX_H) : (y += 1) {
+        var x: u32 = 0;
+        while (x < PX_W) : (x += 1) {
+            var sx: u32 = x;
+            var sy: u32 = y;
+            if (sc == .pixel_scale) {
+                sx = x / last_scale;
+                sy = y / last_scale;
+            }
+            const off: usize = @intCast(usize, (sy * PX_W + sx) * 4);
+            const v: u32 = @intCast(u32, dump[off]) |
+                (@intCast(u32, dump[off + 1]) << 8) |
+                (@intCast(u32, dump[off + 2]) << 16) |
+                (@intCast(u32, dump[off + 3]) << 24);
+            h = hashPixel565(rgb565FromRgb32(v), h);
+        }
+    }
+    return h == expected.hash;
+}
+
+fn runSharedPixelScenario(sc: metrics.Scenario, opts: *const BenchOpts,
+    out: *metrics.Sample) bool {
+    const cfg = gpa_mod.gpaConfigTarget32();
+    var gpa = gpa_mod.gpaInit(cfg) catch failGpa();
+    const lut_n: usize = 256;
+    const raw_lut = allocOrFail(&gpa, lut_n * @sizeOf(u32));
+    const lut32: [*]u32 = @ptrCast([*]u32, raw_lut);
+    var k: u32 = 0;
+    while (k < 256) : (k += 1) {
+        lut32[@intCast(usize, k)] =
+            rgb32From565(metrics.pixelLutColor(@intCast(u8, k & 15)));
+    }
+    const mem_bytes = gpaHighWater(&gpa);
+
+    var pgx: *px.Gfx = undefined;
+    if (opts.windowed) {
+        pgx = px.gfxPxOpenRgb32("z98 present_bench shared px", PX_W, PX_H) catch {
+            io.write("present_bench: shared gfxPxOpenRgb32 failed\n");
+            sharedPixelWorkspaceCleanup(&gpa, raw_lut);
+            return false;
+        };
+    } else {
+        pgx = px.gfxPxOpenRgb32Memory(PX_W, PX_H) catch {
+            io.write("present_bench: shared gfxPxOpenRgb32Memory failed\n");
+            sharedPixelWorkspaceCleanup(&gpa, raw_lut);
+            return false;
+        };
+    }
+
+    const info = px.gfxPxPresenterInfo(pgx);
+    var px_fallback = false;
+    if (opts.windowed) px_fallback = pgx.opaque.fallback;
+    var sample = initSample(opts, sc, info.name, px_fallback);
+    sample.mem_bytes = mem_bytes;
+
+    const freq = time.highResFreq();
+    const total_start = time.highRes();
+    var paint_us: u64 = 0;
+    var present_us: u64 = 0;
+
+    var frame: u32 = 0;
+    while (frame < opts.frames) : (frame += 1) {
+        var scale: u32 = 1;
+        var ox: u32 = 0;
+        var oy: u32 = 0;
+        if (sc == .pixel_pan) {
+            metrics.pixelPanOffsets(frame, &ox, &oy);
+        } else {
+            metrics.pixelScaleParams(frame, &scale, &ox, &oy);
+        }
+
+        const paint_start = time.highRes();
+        const lock_opt = px.gfxPxRgb32Lock(pgx);
+        if (lock_opt) |slice0| {
+            var slice = slice0;
+            var y: u32 = 0;
+            while (y < PX_H) : (y += 1) {
+                var x: u32 = 0;
+                while (x < PX_W) : (x += 1) {
+                    const idx: usize = @intCast(usize,
+                        metrics.pixelImageIndex(ox + x, oy + y));
+                    slice[@intCast(usize, y * PX_W + x)] = lut32[idx];
+                }
+            }
+            px.gfxPxDamage(pgx, 0, 0, @intCast(i32, PX_W), @intCast(i32, PX_H));
+            px.gfxPxRgb32Unlock(pgx);
+        } else {
+            io.write("present_bench: shared gfxPxRgb32Lock failed\n");
+            sharedPixelCleanup(pgx, &gpa, raw_lut);
+            return false;
+        }
+        const paint_end = time.highRes();
+        paint_us += metrics.ticksToUs(paint_end - paint_start, freq);
+
+        const present_start = time.highRes();
+        var present_ok = false;
+        if (sc == .pixel_pan) {
+            present_ok = px.gfxPxPresentScaled(pgx, 1, 0);
+        } else {
+            present_ok = px.gfxPxPresentScaled(pgx,
+                @intCast(u8, scale), 0);
+        }
+        const present_end = time.highRes();
+        present_us += metrics.ticksToUs(present_end - present_start, freq);
+        if (!present_ok) {
+            io.write("present_bench: shared gfxPxPresentScaled failed\n");
+            sharedPixelCleanup(pgx, &gpa, raw_lut);
+            return false;
+        }
+    }
+    const total_end = time.highRes();
+    sample.total_us = metrics.ticksToUs(total_end - total_start, freq);
+    sample.paint_us = paint_us;
+    sample.present_us = present_us;
+
+    var pst: present.PresenterStats = undefined;
+    px.gfxPxPresenterStats(pgx, &pst);
+    sample.presents = pst.presents;
+    sample.skips = pst.clean_skips;
+    if (opts.windowed) sample.fallback = pgx.opaque.fallback;
+
+    if (opts.verify and !opts.windowed) {
+        if (!sharedPixelVerify(sc, opts.frames, pgx)) {
+            io.write("present_bench: VERIFY FAIL scenario=");
+            io.write(metrics.scenarioName(sc));
+            io.write("\n");
+            sharedPixelCleanup(pgx, &gpa, raw_lut);
+            return false;
+        }
+    }
+
+    sharedPixelCleanup(pgx, &gpa, raw_lut);
+    out.* = sample;
+    return true;
+}
+
 fn verifySample(sc: metrics.Scenario, s: *const metrics.Sample) bool {
     if (sc == .cell_mouse_move or sc == .cell_idle) {
         return s.presents == 0 and s.cells == 0 and s.runs == 0 and s.skips > 0;
@@ -754,12 +1318,6 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     const n = metrics.expandScenario(scenario_s, &scenarios);
     if (n == 0) failUsage("unknown --scenario (use a scenario name or all)");
 
-    if (cli.eq(mode_s, "shared")) {
-        io.write("present_bench: shared mode not implemented until C6\n");
-        os.exit(2);
-        return;
-    }
-
     var hw: []const u8 = "unspecified";
     if (os.env("PRESENT_HARDWARE")) |v| {
         if (v.len != 0) hw = v;
@@ -779,10 +1337,19 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         const sc = scenarios[idx];
         var sample: metrics.Sample = undefined;
         var ok = false;
+        const shared = cli.eq(mode_s, "shared");
         if (metrics.scenarioIsCell(sc)) {
-            ok = runCellScenario(sc, &opts, &sample);
+            if (shared) {
+                ok = runSharedCellScenario(sc, &opts, &sample);
+            } else {
+                ok = runCellScenario(sc, &opts, &sample);
+            }
         } else {
-            ok = runPixelScenario(sc, &opts, &sample);
+            if (shared) {
+                ok = runSharedPixelScenario(sc, &opts, &sample);
+            } else {
+                ok = runPixelScenario(sc, &opts, &sample);
+            }
         }
         if (!ok) {
             io.write("present_bench: scenario failed: ");

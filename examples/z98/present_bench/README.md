@@ -1,9 +1,15 @@
-# present_bench — schema v2 presentation metrics harness (Task E2)
+# present_bench — schema v2 presentation metrics harness (E2 legacy + C6 shared)
 
-Legacy (seed v183) baseline harness for the DDraw shared-presentation plan.
-It emits one schema-v2 `PRESENT_METRIC` TSV line per scenario using the legacy
-`std_gfx` cell APIs and `std_gfx_px` pixel APIs. Shared mode is intentionally
-not implemented until Task C6.
+Benchmark harness for the DDraw shared-presentation plan. It emits one
+schema-v2 `PRESENT_METRIC` TSV line per scenario with the same keys, scenario
+names, and order in both modes:
+
+- `--mode legacy` — baseline (seed v183 era) legacy `std_gfx` cell APIs and
+  `std_gfx_px` pixel APIs, preserved unchanged for baseline/post comparison.
+- `--mode shared` — shared `std_cell` retained surface/`std_present` contract
+  through `gfxCellSink`/`gfxPresentCells`/`gfxScrollCells`/`gfxPresenterInfo`/
+  `gfxPresenterStats` and the shared RGB32 pixel presenter with
+  `gfxPxPresenterInfo`/`gfxPxPresenterStats`/`gfxPxDamage`/`gfxPxPresentScaled`.
 
 ## Files
 
@@ -11,16 +17,17 @@ not implemented until Task C6.
   `formatLine`/`parseLine`, exact scenario names/order/expansion, timing
   conversion, FNV-1a hashing, and deterministic scenario models shared with the
   host tests.
-- `examples/z98/present_bench/main.zig` — legacy benchmark executable (Windows
-  no-CRT cross target; runs on Win9x or host Wine).
+- `examples/z98/present_bench/main.zig` — legacy+shared benchmark executable
+  (Windows no-CRT cross target; runs on Win9x or host Wine).
 - `examples/z98/present_bench/tests/present_bench_test.zig` — native host pure
-  tests (format/parse roundtrip, malformed rejection, scenario order, pinned
-  model hashes/counts, idle zero presents).
+  tests (format/parse roundtrip including shared lines/glyph/memory fields,
+  malformed rejection, scenario order, pinned model hashes/counts, idle zero
+  presents).
 - `scripts/stdlib/run_present_metrics.sh` — one-command native test + Win9x
-  cross build/import gate + host Wine run.
-- `docs/development/ddraw-migration-baseline.md` — recorded host baseline and
-  operator run commands (no Win98 hardware values claimed until the operator
-  runs the saved baseline executable).
+  cross build/import gate + host Wine run for legacy or shared mode.
+- `docs/development/ddraw-migration-baseline.md` — recorded host baseline,
+  preliminary post-substrate shared host metrics, and operator run commands
+  (no Win98 hardware values claimed until the operator runs on target).
 
 ## Usage
 
@@ -32,18 +39,28 @@ present_bench [--mode legacy|shared] [--scenario <name|all>] [--frames N]
 Defaults: `--mode legacy`, `--scenario all`, `--frames 30`, `--headless`,
 no `--verify`, `--presenter auto`.
 
-- `--mode shared` prints `present_bench: shared mode not implemented until C6`
-  and exits 2 (pre-C6 behavior).
+- `--mode shared` runs the shared cell/pixel scenarios and reports the actual
+  presenter selected by `std_gfx`/`std_gfx_px`; there is no shared-mode stub.
 - `--scenario` accepts the concrete names below or `all`; `all` expands in the
   canonical order and concrete lines never use the `all` name.
 - `--frames N` must be a positive decimal integer.
-- `--headless` and `--windowed` are mutually exclusive.
+- `--headless` and `--windowed` are mutually exclusive. Headless always uses
+  the memory backends; windowed opens the real window/present path.
 - `--verify` compares the production memory dump against the deterministic
   model hash and enforces scenario invariants; mismatches are hard failures.
-- `--presenter auto|gdi|glyph|memory|d3d7` is accepted and validated for CLI
-  parity with C6. Legacy mode does not override backend selection; it reports
-  the actual legacy path documented below. Shared mode will honor the selector
-  in C6.
+  Shared cell mode verifies both `std_cell.surfaceDumpCells` and the committed
+  `gfxDumpGrid` mirror against the legacy model dump/hash. Shared headless
+  pixel mode verifies RGB32 content converted back to 565 against the same
+  legacy model hash (`pixel_scale` verifies the shared source surface through
+  the nearest scale mapping clipped to the 240x120 viewport).
+- `--presenter auto|gdi|glyph|memory|d3d7` is accepted and validated in both
+  modes. Legacy mode does not override backend selection; it reports the actual
+  legacy path documented below. Shared windowed cell mode honors a non-`auto`
+  value by setting `Z98_GFX_PRESENTER` before `gfxOpen`, then reports the
+  actual `gfxPresenterInfo` kind/name (unavailable D3D7 falls back through
+  `std_present.choosePresenter` pre-Phase-D; headless stays `memory`). Shared
+  pixel mode reports `gfxPxPresenterInfo`/state fallback (memory headless, GDI
+  windowed pre-D3D7; no D3D7 kind is reported).
 - `PRESENT_HARDWARE` env sets the schema `hardware=` id (default
   `unspecified`). Operator target runs use e.g.
   `PRESENT_HARDWARE=win98-p4-dd7`.
@@ -72,19 +89,31 @@ PRESENT_METRIC	version=2	mode=<legacy|shared>	scenario=<name>	app=<id>	hardware=
 ## Script
 
 ```sh
-ZIG=/path/to/seed-built/zig1_5_clean OUT=/tmp/present_metrics \
+ZIG=/path/to/refreshed/zig1_5_clean OUT=/tmp/present_metrics \
   bash scripts/stdlib/run_present_metrics.sh legacy --headless
-ZIG=/path/to/seed-built/zig1_5_clean OUT=/tmp/present_metrics \
+ZIG=/path/to/refreshed/zig1_5_clean OUT=/tmp/present_metrics \
   bash scripts/stdlib/run_present_metrics.sh legacy --windowed
+ZIG=/path/to/refreshed/zig1_5_clean OUT=/tmp/present_metrics \
+  bash scripts/stdlib/run_present_metrics.sh shared --headless
+ZIG=/path/to/refreshed/zig1_5_clean OUT=/tmp/present_metrics \
+  bash scripts/stdlib/run_present_metrics.sh shared --windowed
 ```
+
+`--headless` needs only host `wine`. `--windowed` additionally needs
+`xvfb-run` and `wineboot` and initializes an isolated Win32 Wine prefix (or
+`WINEPREFIX` if supplied).
 
 The script builds and runs the native pure tests, cross-builds
 `present_bench.exe` through `scripts/win32_cross/cross_nocrt.sh` (Win9x no-CRT
 `-osw`, `-luser32 -lgdi32`, default `EXTRA_CFLAGS=-O2`), runs
 `check_win9x_imports.sh 9x`, then runs all eight scenarios with `--verify`
 under Wine (Xvfb for `--windowed`) and writes lines to `<OUT>/metrics.txt`.
-Env: `ZIG`, `OUT` required; `FRAMES` (default 30); `PRESENT_HARDWARE`;
-`WINEPREFIX` (default isolated cache prefix); `EXTRA_CFLAGS`.
+Both modes validate exact 21-field schema-v2 order/scenario order/invariants;
+shared mode additionally asserts all v2 keys, active non-zero cells/runs/
+presents, idle/mouse zero presents, non-zero `mem_bytes`, headless glyph zeros,
+and windowed glyph presenter activity. Env: `ZIG`, `OUT` required; `FRAMES`
+(default 30); `PRESENT_HARDWARE`; `WINEPREFIX` (default isolated cache prefix);
+`EXTRA_CFLAGS`.
 
 ## Scenario definitions (locked for E2/E3/C6)
 
@@ -95,6 +124,8 @@ flag, and resets work counters before measurement.
 
 - `cell_typing` — one deterministic single-cell edit per frame on row 5 inside
   the 48-cell edit field; changed cells/runs are 1 per frame and always <=20.
+  Shared mode paints the edit through `std_cell.surfaceDrawText` and presents
+  the retained surface diff (one changed cell/run per frame).
 - `cell_mouse_move` — deterministic non-drag cursor path over cells
   (`present_metrics.mouseMoveCell`). Headless models the same cell path;
   windowed posts each scripted move through `gfxTestMouse`, polls/dispatches it
@@ -103,22 +134,35 @@ flag, and resets work counters before measurement.
   Mouse event post/poll/dispatch cost is included in `paint_us`.
 - `cell_scroll` — one upward wheel notch (`dy=-3`, 60x10 region at 2,2) per
   frame with three deterministic exposed lines; verifies the result is
-  equivalent to the model full grid (legacy DDraw scroll returns false and the
-  harness repaints the full model grid, matching std_ui's fallback rule).
+  equivalent to the model full grid. Legacy DDraw scroll returns false and the
+  harness repaints the full model grid, matching std_ui's fallback rule.
+  Shared mode calls the `CellSink`/`gfxScrollCells` single-owner scroll; memory
+  succeeds and forces only the exposed band, while DDraw returns false and the
+  harness repaints the model scroll rect without shifting the surface.
 - `cell_full` — full 64x20 clear + header + 10 document rows + status repaint
-  each frame with a changing `status: full f=<frame>` line.
+  each frame with a changing `status: full f=<frame>` line. Shared mode paints
+  the full surface and force-invalidates all cells each frame so the presenter
+  sees full-frame run load rather than only retained-diff changes.
 - `cell_theme` — full repaint each frame while cycling `white`, `solarized`,
-  `dark` (frame `% 3`); the grid/dump is theme-independent.
-- `cell_idle` — idle begin/end frames with no draw; zero presents/changed cells.
-- `pixel_pan` — 240x120 legacy 565 viewport over a deterministic 320x240
-  indexed source sprite via `gfxPxBlitPart` with scripted pan offsets; each
-  frame locks, blits the viewport, unlocks, and presents 1:1.
+  `dark` (frame `% 3`); the grid/dump is theme-independent. Shared mode calls
+  `gfxSetTheme`, whose presenter-generation bump force-invalidates the retained
+  surface.
+- `cell_idle` — idle present frames with no draw; zero presents/changed cells
+  and clean-skip `skips` frames (both modes).
+- `pixel_pan` — 240x120 viewport over a deterministic 320x240 indexed source
+  with scripted pan offsets. Legacy locks/blits the 565 surface via
+  `gfxPxBlitPart` then 1:1 presents. Shared mode locks the RGB32 surface,
+  writes `0x00RRGGBB`-expanded palette pixels, records `gfxPxDamage`, unlocks,
+  and calls `gfxPxPresentScaled(g,1,0)` (nearest identity). Headless `--verify`
+  converts RGB32 back to 565 and compares the legacy model pan hash.
 - `pixel_scale` — nearest-neighbor scale 1..4 (cycling by frame) of a
-  deterministic source region into the locked 240x120 legacy 565 surface, then
-  1:1 present. Legacy has no scaled-present API before C5/C6; the harness
-  performs the deterministic CPU expansion and uses the production legacy
-  lock/unlock/present path. Shared mode replaces this with
-  `gfxPxPresentScaled` in C6.
+  deterministic source region into the 240x120 viewport. Legacy performs the
+  deterministic CPU expansion into the locked 565 surface then 1:1 presents.
+  Shared mode fills the RGB32 surface with the unscaled source viewport at the
+  scripted offset, then uses `gfxPxPresentScaled(g,scale,0)` (nearest CPU/GDI/
+  DD7-software path); the 240x120 viewport clip of the scaled output matches
+  the legacy nearest result. Headless `--verify` checks that scaled mapping
+  hash against the legacy model hash.
 
 ## Honest legacy reporting
 
@@ -152,18 +196,61 @@ documented here:
   Cell fields and glyph/fill counts are 0; pixel work is measured in `paint_us`
   and `present_us`.
 
+## Honest shared reporting
+
+Shared mode has no fabricated counters; all fields come from the shared
+presenter state or the deterministic model:
+
+- **Presenter/fallback** — `presenter` is `gfxPresenterInfo(g).name` for cell
+  scenarios (memory/headless or glyph/gdi windowed pre-Phase-D) and
+  `gfxPxPresenterInfo(g).name` for pixel scenarios (memory/headless or gdi
+  windowed pre-Phase-D). Cell `fallback` is `1` when windowed has no DDraw
+  primary (`gfxNativeState(g).primary` null), else `0`; pixel `fallback` is the
+  actual `GfxState.fallback` flag published by the shared pixel presenter after
+  bind/run (0 headless). No D3D7 kind is reported before Phase D.
+- **Cell counts** — `cells`=`PresenterStats.changed_cells`,
+  `runs`=`PresenterStats.cell_runs`, `presents`=`PresenterStats.presents`,
+  `skips`=`PresenterStats.clean_skips`, `fills`=`PresenterStats.fill_calls`,
+  `glyph_blits`=`PresenterStats.glyph_blits`,
+  `glyph_hits`=`PresenterStats.glyph_cache_hits`,
+  `glyph_misses`=`PresenterStats.glyph_cache_misses`. Counts are retained-diff/
+  presenter results and can differ from legacy scripted weights (for example
+  memory shared counts run fills; windowed DDraw `cell_scroll` force-invalidates
+  the requested rect and reports the fallback repaint run count). Memory mode
+  has no glyph rasterizer/cache, so glyph fields are zero; windowed glyph
+  presenter reports actual cache hits/misses/blits (and remains zero when a
+  forced GDI/fallback presenter has no glyph path).
+- **Pixel counts** — `presents`=`PresenterStats.presents` from
+  `gfxPxPresenterStats`; `skips`, cell fields, fills and glyph fields are zero.
+  Both shared pixel scenarios call `gfxPxDamage` each frame and present through
+  the RGB32/scaled API, so memory and windowed report non-zero presents from
+  the shared stats (no manual scripted present count).
+- **Glyph cache implementation** — the windowed cell presenter owns a lazy
+  4 MiB `std_gpa.Gpa` glyph cache (8192 slots × 512 B precomposed 32bpp BGRX
+  entries, plus lazy tag state under the same owner) allocated on first
+  windowed shared present and freed on cell `gfxClose`; it is not in the
+  harness-local `Gpa` below. `Z98_GFX_NO_GLYPH_CACHE=1` or metrics >8x16 use
+  the existing atlas/run fallback and change the reported glyph counters/caps.
+
 ## Metrics and memory definitions
 
-- `scroll_us`: summed time in `gfxScroll` calls (0 otherwise).
-- `paint_us`: begin-frame + draw/fill/scroll-exposed/full repaint time; for
-  pixels, lock + blit/scale + unlock time.
-- `present_us`: `gfxEndFrame` or `gfxPxPresent` time.
+- `scroll_us`: summed time in legacy `gfxScroll` or shared
+  `CellSink.scroll_fn`/`gfxScrollCells` calls (0 otherwise).
+- `paint_us`: legacy begin-frame + draw/fill/scroll-exposed/full repaint time,
+  or shared surface paint/theme/scroll-exposed/fallback repaint time; for
+  pixels, lock + paint/blit/scale-expansion + unlock time. Shared mouse-move
+  windowed event post/poll/dispatch cost is included in `paint_us`.
+- `present_us`: legacy `gfxEndFrame`/`gfxPxPresent`, or shared
+  `gfxPresentCells`/`gfxPxPresentScaled`/clean-skip present time.
 - `total_us`: whole measured scenario loop (includes scripted model updates).
-- `mem_bytes`: high-water live bytes requested from the local
-  `std_gpa.Gpa` (`gpaConfigTarget32`, `gpaStats` small+medium+large) for the
-  harness model workspace: 3840 B for cell model cells; 77312 B for the pixel
-  image index + LUT. It intentionally excludes legacy `std_gfx`/`std_gfx_px`
-  static BSS surfaces/atlases; report BSS/RSS separately at STOP.
+- `mem_bytes`: live bytes requested from the local `std_gpa.Gpa`
+  (`gpaConfigTarget32`, `gpaStats` small+medium+large) for the harness
+  workspace. Legacy cell 3840 B (model cells); legacy pixel 77312 B (image
+  index + LUT). Shared cell 14080 B at 64x20 (3840 B model + 5120 B front +
+  5120 B back `std_cell.Cell` surfaces); shared pixel 1024 B (256-entry RGB32
+  lookup table). It intentionally excludes legacy/shared static BSS surfaces/
+  atlases/fixed pixel canvases and the cell-owned lazy 4 MiB glyph cache;
+  report BSS/RSS and presenter-owned cache separately at STOP.
 
 Headless timings/counts are determinism evidence only, never Win98 STOP
 performance or memory claims. Windowed target commands must run on the

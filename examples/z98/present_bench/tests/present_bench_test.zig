@@ -113,6 +113,9 @@ fn baseSample() metrics.Sample {
 const EXPECTED_BASE_LINE: []const u8 =
     "PRESENT_METRIC\tversion=2\tmode=legacy\tscenario=cell_typing\tapp=present_bench\thardware=host-test\tpresenter=memory\tfallback=0\tcells=12\truns=3\tpresents=4\tskips=5\tglyph_blits=6\tglyph_hits=7\tglyph_misses=8\tfills=9\tscroll_us=10\tpaint_us=11\tpresent_us=12\ttotal_us=13\tmem_bytes=14";
 
+const EXPECTED_SHARED_LINE: []const u8 =
+    "PRESENT_METRIC\tversion=2\tmode=shared\tscenario=cell_typing\tapp=present_bench\thardware=host-test\tpresenter=glyph\tfallback=0\tcells=12\truns=3\tpresents=4\tskips=5\tglyph_blits=6\tglyph_hits=7\tglyph_misses=8\tfills=9\tscroll_us=10\tpaint_us=11\tpresent_us=12\ttotal_us=13\tmem_bytes=14";
+
 fn testFormatParse() void {
     var base_buf: [1024]u8 = undefined;
     var buf: [1024]u8 = undefined;
@@ -239,6 +242,73 @@ fn testFormatParse() void {
     const n = copyBytes(nbuf[0..], line);
     nbuf[n] = '\n';
     ck("reject_trailing_nl", !metrics.parseLine(nbuf[0 .. n + 1], &p));
+}
+
+fn testSharedSchema() void {
+    var s = baseSample();
+    s.mode = "shared";
+    s.presenter = "glyph";
+    var buf: [1024]u8 = undefined;
+    const line = metrics.formatLine(&s, buf[0..]) orelse {
+        ck("shared_format_line", false);
+        return;
+    };
+    ck("shared_exact_v2_line", eq(line, EXPECTED_SHARED_LINE));
+
+    var p: metrics.Sample = undefined;
+    ck("shared_parse_roundtrip", metrics.parseLine(line, &p) and sampleEq(&s, &p));
+    ck("shared_glyph_fields_present",
+        findSub(line, "\tglyph_blits=6\t") != null and
+        findSub(line, "\tglyph_hits=7\t") != null and
+        findSub(line, "\tglyph_misses=8\t") != null);
+    ck("shared_memory_field_present", findSub(line, "\tmem_bytes=14") != null);
+
+    const names = [_][]const u8{
+        "cell_typing", "cell_mouse_move", "cell_scroll", "cell_full",
+        "cell_theme", "cell_idle", "pixel_pan", "pixel_scale",
+    };
+    var lbuf: [1024]u8 = undefined;
+    var i: usize = 0;
+    while (i < 8) : (i += 1) {
+        s = baseSample();
+        s.mode = "shared";
+        s.scenario = names[i];
+        if (i >= 6) {
+            s.cells = 0;
+            s.runs = 0;
+            s.fills = 0;
+            s.skips = 0;
+            s.glyph_blits = 0;
+            s.glyph_hits = 0;
+            s.glyph_misses = 0;
+        } else if (i == 1 or i == 5) {
+            s.cells = 0;
+            s.runs = 0;
+            s.presents = 0;
+            s.skips = 30;
+            s.fills = 0;
+        }
+        const l2 = metrics.formatLine(&s, lbuf[0..]) orelse {
+            ck("shared_scenario_format", false);
+            continue;
+        };
+        var p2: metrics.Sample = undefined;
+        const ok = metrics.parseLine(l2, &p2) and eq(p2.mode, "shared")
+            and eq(p2.scenario, names[i]);
+        ck("shared_scenario_roundtrip", ok);
+    }
+
+    var mb: [1024]u8 = undefined;
+    if (mutate(line, "\tglyph_hits=7", "", mb[0..])) |m| {
+        ck("shared_reject_missing_glyph", !metrics.parseLine(m, &p));
+    } else {
+        ck("shared_reject_missing_glyph", false);
+    }
+    if (mutate(line, "mem_bytes=14", "mem_bytes=", mb[0..])) |m| {
+        ck("shared_reject_missing_memory", !metrics.parseLine(m, &p));
+    } else {
+        ck("shared_reject_missing_memory", false);
+    }
 }
 
 fn testScenarios() void {
@@ -386,6 +456,7 @@ fn testModelOutcomes() void {
 
 fn run() void {
     testFormatParse();
+    testSharedSchema();
     testScenarios();
     testMouseMotion();
     testModelOutcomes();

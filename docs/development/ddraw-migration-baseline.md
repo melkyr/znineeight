@@ -156,6 +156,84 @@ requested bytes for the harness model workspace (3840 B cell model; 77312 B
 pixel image+LUT), not legacy static BSS surfaces/atlases. Report BSS/RSS
 separately at STOP; host RSS includes Wine/loader overhead and is caveated.
 
+## Preliminary host post-substrate shared metrics (Task C6, NOT STOP)
+
+These are **Linux-hosted Wine evidence only**, recorded after the shared CPU
+cell/pixel substrate (C1–C5) and C6 shared benchmark mode. They are not Win98/
+Pentium 4/DirectDraw7 STOP numbers and do not replace the frozen baseline
+package; operator target runs remain mandatory. The baseline package under
+`lin_bin/ddraw_stop/baseline/` was not overwritten.
+
+- Compiler: refreshed scratch build from seed v183 with current repo stdlib:
+  `bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/ddraw_c6_final`
+  -> `hop1 == hop2 == f6f7fc8adecc6c38802e2acfa04000aa`; used
+  `/tmp/ddraw_c6_final/zig1_5_clean`.
+- Commands (both modes; shared script additionally validates shared v2 keys/
+  scenarios/invariants, active non-zero counts, idle/mouse zero presents,
+  glyph/memory fields, and `--verify` model-hash equivalence):
+
+```sh
+ZIG=/tmp/ddraw_c6_final/zig1_5_clean OUT=/tmp/c6_final_legacy_headless \
+  bash scripts/stdlib/run_present_metrics.sh legacy --headless
+ZIG=/tmp/ddraw_c6_final/zig1_5_clean OUT=/tmp/c6_final_legacy_windowed \
+  bash scripts/stdlib/run_present_metrics.sh legacy --windowed
+ZIG=/tmp/ddraw_c6_final/zig1_5_clean OUT=/tmp/c6_final_shared_headless \
+  bash scripts/stdlib/run_present_metrics.sh shared --headless
+ZIG=/tmp/ddraw_c6_final/zig1_5_clean OUT=/tmp/c6_final_shared_windowed \
+  bash scripts/stdlib/run_present_metrics.sh shared --windowed
+```
+
+All four runs passed (`legacy` 9/9 script checks retained; `shared` 12/12
+script checks) with the no-CRT Win9x cross build/import gate (`c=31`, GDI32/
+KERNEL32/USER32 only) and `--verify` content/hash equivalence. Shared cell
+mode verified both `std_cell.surfaceDumpCells` and the committed `gfxDumpGrid`
+mirror against the pinned legacy model hashes; shared headless pixel mode
+verified RGB32-to-565 model hashes for `pixel_pan` and the scaled viewport
+mapping for `pixel_scale`.
+
+Shared host headless lines (`hardware=host-linux-wine-headless`, `frames=30`;
+one run; timings vary; memory path counts/hashes deterministic):
+
+```text
+PRESENT_METRIC	version=2	mode=shared	scenario=cell_typing	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=30	runs=30	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=30	scroll_us=0	paint_us=0	present_us=1719	total_us=1754	mem_bytes=14080
+PRESENT_METRIC	version=2	mode=shared	scenario=cell_mouse_move	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=0	runs=0	presents=0	skips=30	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=0	present_us=1575	total_us=1610	mem_bytes=14080
+PRESENT_METRIC	version=2	mode=shared	scenario=cell_scroll	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=5400	runs=180	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=180	scroll_us=1394	paint_us=210	present_us=2253	total_us=4620	mem_bytes=14080
+PRESENT_METRIC	version=2	mode=shared	scenario=cell_full	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=38400	runs=1200	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=1200	scroll_us=0	paint_us=600	present_us=1728	total_us=2825	mem_bytes=14080
+PRESENT_METRIC	version=2	mode=shared	scenario=cell_theme	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=38400	runs=1200	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=1200	scroll_us=0	paint_us=570	present_us=1720	total_us=2803	mem_bytes=14080
+PRESENT_METRIC	version=2	mode=shared	scenario=cell_idle	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=0	runs=0	presents=0	skips=30	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=0	present_us=1599	total_us=1615	mem_bytes=14080
+PRESENT_METRIC	version=2	mode=shared	scenario=pixel_pan	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=0	runs=0	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=37320	present_us=0	total_us=37347	mem_bytes=1024
+PRESENT_METRIC	version=2	mode=shared	scenario=pixel_scale	app=present_bench	hardware=host-linux-wine-headless	presenter=memory	fallback=0	cells=0	runs=0	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=37295	present_us=0	total_us=37324	mem_bytes=1024
+```
+
+Shared host Wine/Xvfb windowed lines (`hardware=host-linux-wine-windowed`,
+`frames=30`; one host run; not Win98/P4/DD7 STOP data; cell presenter=glyph
+fallback=0 via host DDraw software path, pixel presenter=gdi fallback=0 for
+the host 32bpp RGB32 primary):
+
+```text
+PRESENT_METRIC	version=2	mode=shared	scenario=cell_typing	app=present_bench	hardware=host-linux-wine-windowed	presenter=glyph	fallback=0	cells=30	runs=30	presents=30	skips=0	glyph_blits=30	glyph_hits=0	glyph_misses=30	fills=30	scroll_us=0	paint_us=0	present_us=3964	total_us=3994	mem_bytes=14080
+PRESENT_METRIC	version=2	mode=shared	scenario=cell_mouse_move	app=present_bench	hardware=host-linux-wine-windowed	presenter=glyph	fallback=0	cells=0	runs=0	presents=0	skips=30	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=2376	present_us=2023	total_us=4439	mem_bytes=14080
+PRESENT_METRIC	version=2	mode=shared	scenario=cell_scroll	app=present_bench	hardware=host-linux-wine-windowed	presenter=glyph	fallback=0	cells=18000	runs=588	presents=30	skips=0	glyph_blits=18000	glyph_hits=17976	glyph_misses=24	fills=588	scroll_us=0	paint_us=1150	present_us=50289	total_us=52300	mem_bytes=14080
+PRESENT_METRIC	version=2	mode=shared	scenario=cell_full	app=present_bench	hardware=host-linux-wine-windowed	presenter=glyph	fallback=0	cells=38400	runs=1200	presents=30	skips=0	glyph_blits=38400	glyph_hits=38387	glyph_misses=13	fills=1200	scroll_us=0	paint_us=714	present_us=101421	total_us=102712	mem_bytes=14080
+PRESENT_METRIC	version=2	mode=shared	scenario=cell_theme	app=present_bench	hardware=host-linux-wine-windowed	presenter=glyph	fallback=0	cells=38400	runs=1200	presents=30	skips=0	glyph_blits=38400	glyph_hits=35610	glyph_misses=2790	fills=1200	scroll_us=0	paint_us=570487	present_us=114276	total_us=685341	mem_bytes=14080
+PRESENT_METRIC	version=2	mode=shared	scenario=cell_idle	app=present_bench	hardware=host-linux-wine-windowed	presenter=glyph	fallback=0	cells=0	runs=0	presents=0	skips=30	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=0	present_us=1988	total_us=2001	mem_bytes=14080
+PRESENT_METRIC	version=2	mode=shared	scenario=pixel_pan	app=present_bench	hardware=host-linux-wine-windowed	presenter=gdi	fallback=0	cells=0	runs=0	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=42072	present_us=20072	total_us=62182	mem_bytes=1024
+PRESENT_METRIC	version=2	mode=shared	scenario=pixel_scale	app=present_bench	hardware=host-linux-wine-windowed	presenter=gdi	fallback=0	cells=0	runs=0	presents=30	skips=0	glyph_blits=0	glyph_hits=0	glyph_misses=0	fills=0	scroll_us=0	paint_us=42136	present_us=144615	total_us=186794	mem_bytes=1024
+```
+
+Shared memory/cache note: shared cell `mem_bytes=14080` is the local harness
+`std_gpa.Gpa` workspace (3840 B model + 5120 B front + 5120 B back `std_cell`
+surfaces); shared pixel `mem_bytes=1024` is the local RGB32 lookup table.
+These exclude static BSS/atlases/fixed pixel canvas and the cell-Gfx-owned lazy
+4 MiB GPA glyph cache (8192 slots × 512 B precomposed 32bpp BGRX entries plus
+lazy tag state under the same owner, allocated on first windowed shared
+present and freed on close, per the C4 Option B ruling). Shared counts are
+retained-diff/presenter results (e.g. shared memory `cell_scroll` counts 180
+runs/fills vs legacy scripted 90; windowed DDraw scroll fallback reports the
+forced model rect) and are not expected to match legacy scripted weights
+except where the model verdicts/hashes match. Report BSS/RSS/arena+GPA and the
+4 MiB glyph cache separately at STOP.
+
 ## Operator run commands (Win98/Pentium 4/DirectDraw7 target)
 
 Run every command from the baseline package root (`<out_dir>`, for example

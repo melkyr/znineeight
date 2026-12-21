@@ -4,7 +4,7 @@
 #
 # Usage:
 #   ZIG=<seed-built zig1_5_clean> OUT=<scratch dir> \
-#     bash scripts/stdlib/run_present_metrics.sh legacy [--windowed|--headless]
+#     bash scripts/stdlib/run_present_metrics.sh <legacy|shared> [--windowed|--headless]
 #
 # Runs:
 #   1. native host pure tests for present_metrics schema/parser/model
@@ -14,15 +14,18 @@
 #   3. host Wine run of all schema-v2 scenarios in the requested mode with
 #      --verify, writing metrics lines to <OUT>/metrics.txt.
 #
+# Shared mode validates the same schema-v2 keys/scenario order plus
+# non-vacuous active counts, idle/mouse zero presents, memory and glyph fields,
+# and --verify content/hash equivalence against the shared scenario model.
+#
 # Env: ZIG, OUT (required); FRAMES (default 30); PRESENT_HARDWARE (passed to the
 # harness; default host-linux-wine-<mode>); WINEPREFIX (default isolated cache
 # prefix for windowed runs); EXTRA_CFLAGS (default -O2 for the target build).
-# Shared mode is not implemented until C6.
 
 set -u
 
 usage() {
-    echo "usage: ZIG=<zig1> OUT=<scratch dir> bash scripts/stdlib/run_present_metrics.sh legacy [--windowed|--headless]" >&2
+    echo "usage: ZIG=<zig1> OUT=<scratch dir> bash scripts/stdlib/run_present_metrics.sh <legacy|shared> [--windowed|--headless]" >&2
 }
 
 if [ -z "${ZIG:-}" ] || [ -z "${OUT:-}" ]; then
@@ -47,8 +50,8 @@ while [ "$#" -gt 0 ]; do
     shift
 done
 
-if [ "$MODE" != "legacy" ]; then
-    echo "error: only legacy mode is supported before C6 (got '$MODE')" >&2
+if [ "$MODE" != "legacy" ] && [ "$MODE" != "shared" ]; then
+    echo "error: --mode must be legacy or shared (got '$MODE')" >&2
     exit 2
 fi
 
@@ -155,12 +158,12 @@ else
 fi
 
 # --- 3. host Wine run of all scenarios ------------------------------------
-echo "== (3) host Wine legacy scenarios ($RUNMODE) =="
+echo "== (3) host Wine $MODE scenarios ($RUNMODE) =="
 HARDWARE="${PRESENT_HARDWARE:-host-linux-wine-$RUNMODE}"
 LOG="$OUT/$RUNMODE.log"
 if [ "$RUNMODE" = "headless" ]; then
     ( cd "$OUT/run" && PRESENT_HARDWARE="$HARDWARE" \
-        timeout 180 wine "$EXE" --mode legacy --scenario all \
+        timeout 180 wine "$EXE" --mode "$MODE" --scenario all \
         --headless --frames "$FRAMES" --verify ) >"$LOG" 2>&1
     RUN_RC=$?
 else
@@ -179,12 +182,12 @@ else
     mkdir -p "$OUT/runwin"
     ( cd "$OUT/runwin" && PRESENT_HARDWARE="$HARDWARE" \
         timeout 180 xvfb-run -a -s "-screen 0 1024x768x24" \
-        wine "$EXE" --mode legacy --scenario all \
+        wine "$EXE" --mode "$MODE" --scenario all \
         --windowed --frames "$FRAMES" --verify ) >"$LOG" 2>&1
     RUN_RC=$?
 fi
 if [ "$RUN_RC" -eq 0 ]; then
-    pass_case "present_bench --mode legacy --scenario all --$RUNMODE --frames $FRAMES --verify"
+    pass_case "present_bench --mode $MODE --scenario all --$RUNMODE --frames $FRAMES --verify"
 else
     fail_case "present_bench run failed (rc=$RUN_RC; see $LOG)"
     sed 's/^/       /' "$LOG" | tail -40
@@ -215,9 +218,9 @@ if [ "$GOT_SC" = "$EXPECTED_SC" ]; then
 else
     fail_case "scenario order mismatch (got: $(printf '%s' "$GOT_SC" | tr '\n' ' '))"
 fi
-if awk -F'\t' '
+if awk -F'\t' -v mode="$MODE" '
     NF != 21 { bad = 1 }
-    $1 != "PRESENT_METRIC" || $2 != "version=2" || $3 != "mode=legacy" || $5 != "app=present_bench" { bad = 1 }
+    $1 != "PRESENT_METRIC" || $2 != "version=2" || $3 != "mode=" mode || $5 != "app=present_bench" { bad = 1 }
     $4 == "scenario=cell_idle" || $4 == "scenario=cell_mouse_move" {
         if ($9 != "cells=0" || $10 != "runs=0" || $11 != "presents=0") bad = 1
     }
@@ -232,6 +235,59 @@ if awk -F'\t' '
     pass_case "schema field order + scenario invariants"
 else
     fail_case "schema field order/invariants failed (see $OUT/metrics.txt)"
+fi
+if [ "$MODE" = "shared" ]; then
+    if awk -F'\t' '
+        NF != 21 { bad = 1 }
+        $1 != "PRESENT_METRIC" || $2 != "version=2" || $3 != "mode=shared" || $5 != "app=present_bench" { bad = 1 }
+        $4 !~ /^scenario=/ || $6 !~ /^hardware=/ || $7 !~ /^presenter=/ || $8 !~ /^fallback=/ { bad = 1 }
+        $9 !~ /^cells=/ || $10 !~ /^runs=/ || $11 !~ /^presents=/ || $12 !~ /^skips=/ { bad = 1 }
+        $13 !~ /^glyph_blits=/ || $14 !~ /^glyph_hits=/ || $15 !~ /^glyph_misses=/ || $16 !~ /^fills=/ { bad = 1 }
+        $17 !~ /^scroll_us=/ || $18 !~ /^paint_us=/ || $19 !~ /^present_us=/ || $20 !~ /^total_us=/ { bad = 1 }
+        $21 !~ /^mem_bytes=[1-9]/ { bad = 1 }
+        $4 == "scenario=cell_idle" || $4 == "scenario=cell_mouse_move" {
+            if ($9 != "cells=0" || $10 != "runs=0" || $11 != "presents=0" || $12 == "skips=0") bad = 1
+        }
+        $4 == "scenario=cell_typing" || $4 == "scenario=cell_scroll" || $4 == "scenario=cell_full" || $4 == "scenario=cell_theme" {
+            if ($9 == "cells=0" || $10 == "runs=0" || $11 == "presents=0") bad = 1
+        }
+        $4 == "scenario=pixel_pan" || $4 == "scenario=pixel_scale" {
+            if ($11 == "presents=0") bad = 1
+        }
+        END { exit bad ? 1 : 0 }
+    ' "$OUT/metrics.txt"; then
+        pass_case "shared v2 keys/scenarios/invariants/memory fields"
+    else
+        fail_case "shared v2 keys/scenarios/invariants/memory fields failed (see $OUT/metrics.txt)"
+    fi
+    pass_case "shared --verify content/hash equivalence to legacy model"
+    if [ "$RUNMODE" = "windowed" ]; then
+        if awk -F'\t' '
+            $4 == "scenario=cell_typing" || $4 == "scenario=cell_scroll" || $4 == "scenario=cell_full" || $4 == "scenario=cell_theme" {
+                if ($7 == "presenter=glyph") {
+                    gb = $13; sub(/^glyph_blits=/, "", gb)
+                    gh = $14; sub(/^glyph_hits=/, "", gh)
+                    gm = $15; sub(/^glyph_misses=/, "", gm)
+                    if (gb + gh + gm == 0) bad = 1
+                }
+            }
+            END { exit bad ? 1 : 0 }
+        ' "$OUT/metrics.txt"; then
+            pass_case "shared windowed glyph stats reflect presenter activity"
+        else
+            fail_case "shared windowed glyph stats stayed zero on active glyph presenter scenarios"
+        fi
+    else
+        if awk -F'\t' '
+            $13 != "glyph_blits=0" || $14 != "glyph_hits=0" || $15 != "glyph_misses=0" { bad = 1 }
+            $21 !~ /^mem_bytes=[1-9]/ { bad = 1 }
+            END { exit bad ? 1 : 0 }
+        ' "$OUT/metrics.txt"; then
+            pass_case "shared headless glyph=0 and memory bytes present"
+        else
+            fail_case "shared headless glyph/memory fields invalid"
+        fi
+    fi
 fi
 if [ "$RUNMODE" = "headless" ]; then
     if awk -F'\t' '$7 != "presenter=memory" || $8 != "fallback=0" { bad = 1 } END { exit bad ? 1 : 0 }' "$OUT/metrics.txt"; then
