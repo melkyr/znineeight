@@ -139,9 +139,10 @@ bin\present_bench.exe --mode legacy --scenario all --windowed --frames 30 --veri
 ```
 
 The baseline `manifest.txt` records the Win98 target command form
-(`set PRESENT_HARDWARE=win98-p4-dd7 & bin\present_bench.exe ...`), not a Linux
-`wine` command; host Wine evidence commands are listed separately in comments
-with host-only `PRESENT_HARDWARE=host-linux-wine-*` ids.
+(`set PRESENT_HARDWARE=win98-p4-dd7&&bin\present_bench.exe ...`; no trailing
+space in the env value), not a Linux `wine` command; host Wine evidence
+commands are listed separately in comments with host-only
+`PRESENT_HARDWARE=host-linux-wine-*` ids.
 
 Individual scenario runs use the same command with
 `--scenario <cell_typing|cell_mouse_move|cell_scroll|cell_full|cell_theme|cell_idle|pixel_pan|pixel_scale>`
