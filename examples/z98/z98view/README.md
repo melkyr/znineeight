@@ -16,6 +16,7 @@ z98view.exe image.png
 z98view.exe image.jpg --fit
 z98view.exe image.png --save out.bmp
 z98view.exe image.png --save out.bmp --esc-test
+z98view.exe image.png --restore-test
 ```
 
 - `--fit` — scale the image (preserving aspect) into the window with
@@ -30,6 +31,10 @@ z98view.exe image.png --save out.bmp --esc-test
   synthetic Esc through the same event handler the window pump uses, prints
   `z98view: esc-test ok`, and exits `0`. Real keyboard Esc still uses the same
   handler.
+- `--restore-test` — test hook. During a pump wait it arms a pixel-surface loss
+  via `gfxPxTestRestore`; the restore probe must restore the surface and force a
+  full repaint (`presents=2`, `forced_presents=1`), then it prints
+  `z98view: restore-test ok` and exits `0`.
 
 The window is `min(image, work area)` in each axis, capped at 1600x1200. The
 work area is `SPI_GETWORKAREA`; the primary screen metrics are the fallback. A
@@ -136,7 +141,9 @@ intermediate would be 9.6 MB) and logs `jpeg-scale=1/4`, a 1000x800 PNG logs
 streams through `png-downscale=1600x1200`, and a zero/tiny work area falls back
 to 640x480 with a logged reason. It also validates headless `--present-bench`
 legacy/shared schema-v2 `pixel_pan`/`pixel_scale` rows with pinned `--verify`
-hashes and windowed shared-schema presenter reporting. Finally it builds/runs
+hashes and windowed shared-schema presenter reporting. A windowed
+`--restore-test` run arms a surface loss during pump waiting and asserts the
+shared restore probe restores the surface and forces a full repaint. Finally it builds/runs
 the native `tests/budget_test.zig` full and scaled fit-budget cases
 (scratch <=8,000,000 B, live <=24,000,000 B) plus the pure shared pixel
 presenter info/stats/damage contract. The tiny fixtures were generated once with ImageMagick

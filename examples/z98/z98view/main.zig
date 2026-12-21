@@ -23,8 +23,10 @@
 //
 // `--esc-test` is the documented self-test hook: after open/fit/present it
 // feeds exactly one synthetic Esc through the same event handler the window
-// pump uses, prints `z98view: esc-test ok`, and exits 0. `--work-area WxH` is
-// the tier seam that pins the window target without SPI_GETWORKAREA.
+// pump uses, prints `z98view: esc-test ok`, and exits 0. `--restore-test` marks
+// the pixel surface lost during the pump wait, then asserts the shared restore
+// probe triggers a forced full repaint. `--work-area WxH` is the tier seam that
+// pins the window target without SPI_GETWORKAREA.
 //
 // Decode is capped at max_pixels = 2_000_000 and the encoded source at
 // 10,000,000 B; either cap prints `image too large`. Allocator failure prints
@@ -88,6 +90,7 @@ const UNREADABLE_MSG: []const u8 = "unreadable image\n";
 const TOO_LARGE_MSG: []const u8 = "image too large\n";
 const OOM_MSG: []const u8 = "out of memory\n";
 const ESC_MSG: []const u8 = "z98view: esc-test ok\n";
+const RESTORE_MSG: []const u8 = "z98view: restore-test ok\n";
 const FULL_PATH_MSG: []const u8 = "full\n";
 const JPEG_HALF_MSG: []const u8 = "jpeg-scale=1/2\n";
 const JPEG_QUARTER_MSG: []const u8 = "jpeg-scale=1/4\n";
@@ -119,6 +122,7 @@ const Options = struct {
     save_path: []const u8,
     fit: bool,
     esc_test: bool,
+    restore_test: bool,
     work_w: i32,
     work_h: i32,
     present_bench: bool,
@@ -176,7 +180,7 @@ fn openingMsg(fmt: std_image.SniffFormat) []const u8 {
 }
 
 fn usage() void {
-    writeStr("usage: z98view <image> [--fit] [--save out.bmp] [--esc-test] [--work-area WxH]\n");
+    writeStr("usage: z98view <image> [--fit] [--save out.bmp] [--esc-test] [--restore-test] [--work-area WxH]\n");
     writeStr("  formats: PNG/JPEG/GIF/BMP/TGA/PNM\n");
 }
 
@@ -262,6 +266,7 @@ fn parseArgs() Options {
         .save_path = "",
         .fit = false,
         .esc_test = false,
+        .restore_test = false,
         .work_w = -1,
         .work_h = -1,
         .present_bench = false,
@@ -279,6 +284,8 @@ fn parseArgs() Options {
             opt.fit = true;
         } else if (eq(a, "--esc-test")) {
             opt.esc_test = true;
+        } else if (eq(a, "--restore-test")) {
+            opt.restore_test = true;
         } else if (eq(a, "--save")) {
             i += 1;
             if (i >= os.argc()) {
@@ -869,13 +876,26 @@ fn shouldQuit(ev: *gfx.Event) bool {
 
 // One event loop for real window input and the synthetic Esc self-test. The
 // test hook injects its event through shouldQuit, exactly like a pumped key.
-// A restored/lost surface arms full repaint; re-present before waiting again.
+// Probe shared restore every pass (including after wait timeouts) so a surface
+// lost while idle is restored and arms full repaint before the next present.
 fn pump(g: *px.Gfx, img: std_image.Image, vw: i32, vh: i32,
-    esc_test: bool) bool {
+    esc_test: bool, restore_test: bool) bool {
     var inject = esc_test;
+    var inject_restore = restore_test;
     while (true) {
+        _ = px.gfxPxRestore(g);
         if (px.gfxPxNeedsFullRepaint(g)) {
             if (!present(g, img, vw, vh)) return false;
+            if (restore_test) {
+                var pst: px.PresenterStats = undefined;
+                px.gfxPxPresenterStats(g, &pst);
+                if (pst.presents != 2 or pst.pixel_rects != 2 or
+                    pst.forced_presents != 1 or
+                    px.gfxPxNeedsFullRepaint(g) or
+                    g.opaque.damage_count != 0) return false;
+                writeStr(RESTORE_MSG);
+                return true;
+            }
         }
         var ev: gfx.Event = undefined;
         if (inject) {
@@ -885,6 +905,10 @@ fn pump(g: *px.Gfx, img: std_image.Image, vw: i32, vh: i32,
             // ev populated by the pump
         } else {
             _ = px.gfxPxWaitEvent(g, 50);
+            if (inject_restore) {
+                inject_restore = false;
+                if (!px.gfxPxTestRestore(g)) return false;
+            }
             continue;
         }
         if (shouldQuit(&ev)) {
@@ -1037,7 +1061,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         px.gfxPxClose(gfxp);
         os.exit(EXIT_FAIL);
     }
-    if (!pump(gfxp, shown, tgt.w, tgt.h, opt.esc_test)) {
+    if (!pump(gfxp, shown, tgt.w, tgt.h, opt.esc_test, opt.restore_test)) {
         writeStr("z98view: could not present image\n");
         px.gfxPxClose(gfxp);
         os.exit(EXIT_FAIL);

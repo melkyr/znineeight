@@ -626,4 +626,18 @@ else
     sed 's/^/       /' "$D/run.log" | tail -20
 fi
 
+# --- 11. Shared pixel restore/full-repaint from idle loss ------------------
+echo "== shared pixel restore/full-repaint =="
+D="$OUT/cases/restore_test"
+mkdir -p "$D"
+cp "$FIX/img.png" "$D/input.png"
+run_app "$D" "input.png" --restore-test
+RC=$?
+if [ "$RC" -eq 0 ] && expect_line "$D/run.log" "z98view: restore-test ok"; then
+    pass_case "z98view --restore-test: idle loss -> restore -> forced full repaint"
+else
+    fail_case "z98view restore-test (rc=$RC)"
+    sed 's/^/       /' "$D/run.log" | tail -20
+fi
+
 finish
