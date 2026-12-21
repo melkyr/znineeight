@@ -1,0 +1,368 @@
+// present_bench_test.zig — native pure gate for present_metrics schema v2 and
+// deterministic legacy benchmark scenario models.
+//
+// No Windows/PAL imports: builds and runs on the host with the normal Linux
+// target, asserting exact schema-v2 format/parse, malformed rejection,
+// scenario name/order/expansion, deterministic model outcomes/hashes,
+// non-vacuous active counts, and zero presents for idle/mouse-move.
+
+const std = @import("std");
+const metrics = @import("../../common/present_metrics.zig");
+
+var g_fail: u32 = 0;
+var g_cells: [1280]metrics.ModelCell = undefined;
+
+fn ck(what: []const u8, cond: bool) void {
+    std.io.write(what);
+    if (cond) {
+        std.io.write(" 1\n");
+    } else {
+        std.io.write(" 0\n");
+        g_fail += 1;
+    }
+}
+
+fn eq(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
+fn copyBytes(dst: []u8, src: []const u8) usize {
+    var i: usize = 0;
+    while (i < src.len and i < dst.len) : (i += 1) dst[i] = src[i];
+    return i;
+}
+
+fn findSub(hay: []const u8, needle: []const u8) ?usize {
+    if (needle.len == 0) return 0;
+    var i: usize = 0;
+    while (i + needle.len <= hay.len) : (i += 1) {
+        var j: usize = 0;
+        while (j < needle.len and hay[i + j] == needle[j]) : (j += 1) {}
+        if (j == needle.len) return i;
+    }
+    return null;
+}
+
+// Replace the first occurrence of `find` in `src` with `repl`; test helper.
+fn mutate(src: []const u8, find: []const u8, repl: []const u8, out: []u8) ?[]const u8 {
+    const at = findSub(src, find) orelse return null;
+    const tail = at + find.len;
+    const new_len = at + repl.len + (src.len - tail);
+    if (new_len > out.len) return null;
+    var p: usize = 0;
+    var i: usize = 0;
+    while (i < at) : (i += 1) {
+        out[p] = src[i];
+        p += 1;
+    }
+    i = 0;
+    while (i < repl.len) : (i += 1) {
+        out[p] = repl[i];
+        p += 1;
+    }
+    i = tail;
+    while (i < src.len) : (i += 1) {
+        out[p] = src[i];
+        p += 1;
+    }
+    return out[0..p];
+}
+
+fn sampleEq(a: *const metrics.Sample, b: *const metrics.Sample) bool {
+    return eq(a.mode, b.mode) and eq(a.scenario, b.scenario) and
+        eq(a.app, b.app) and eq(a.hardware, b.hardware) and
+        eq(a.presenter, b.presenter) and a.fallback == b.fallback and
+        a.cells == b.cells and a.runs == b.runs and
+        a.presents == b.presents and a.skips == b.skips and
+        a.glyph_blits == b.glyph_blits and a.glyph_hits == b.glyph_hits and
+        a.glyph_misses == b.glyph_misses and a.fills == b.fills and
+        a.scroll_us == b.scroll_us and a.paint_us == b.paint_us and
+        a.present_us == b.present_us and a.total_us == b.total_us and
+        a.mem_bytes == b.mem_bytes;
+}
+
+fn baseSample() metrics.Sample {
+    return metrics.Sample{
+        .mode = "legacy",
+        .scenario = "cell_typing",
+        .app = "present_bench",
+        .hardware = "host-test",
+        .presenter = "memory",
+        .fallback = false,
+        .cells = 12,
+        .runs = 3,
+        .presents = 4,
+        .skips = 5,
+        .glyph_blits = 6,
+        .glyph_hits = 7,
+        .glyph_misses = 8,
+        .fills = 9,
+        .scroll_us = 10,
+        .paint_us = 11,
+        .present_us = 12,
+        .total_us = 13,
+        .mem_bytes = 14,
+    };
+}
+
+const EXPECTED_BASE_LINE: []const u8 =
+    "PRESENT_METRIC\tversion=2\tmode=legacy\tscenario=cell_typing\tapp=present_bench\thardware=host-test\tpresenter=memory\tfallback=0\tcells=12\truns=3\tpresents=4\tskips=5\tglyph_blits=6\tglyph_hits=7\tglyph_misses=8\tfills=9\tscroll_us=10\tpaint_us=11\tpresent_us=12\ttotal_us=13\tmem_bytes=14";
+
+fn testFormatParse() void {
+    var base_buf: [1024]u8 = undefined;
+    var buf: [1024]u8 = undefined;
+    const s = baseSample();
+    const line = metrics.formatLine(&s, base_buf[0..]) orelse {
+        ck("format_line", false);
+        return;
+    };
+    ck("exact_v2_line", eq(line, EXPECTED_BASE_LINE));
+
+    var p: metrics.Sample = undefined;
+    ck("parse_roundtrip", metrics.parseLine(line, &p) and sampleEq(&s, &p));
+
+    // Shared mode and 64-bit maxima are legal schema-v2 values.
+    var big = baseSample();
+    big.mode = "shared";
+    big.scenario = "pixel_scale";
+    big.presenter = "d3d7";
+    big.fallback = true;
+    big.cells = 4294967295;
+    big.total_us = 18446744073709551615;
+    big.mem_bytes = 18446744073709551615;
+    const bline = metrics.formatLine(&big, buf[0..]) orelse {
+        ck("format_big", false);
+        return;
+    };
+    var bp: metrics.Sample = undefined;
+    ck("parse_big_roundtrip", metrics.parseLine(bline, &bp) and sampleEq(&big, &bp));
+
+    // Buffer-too-small and invalid sample fields must be refused.
+    var tiny: [16]u8 = undefined;
+    ck("format_tiny_null", metrics.formatLine(&s, tiny[0..]) == null);
+    var bad = baseSample();
+    bad.scenario = "all";
+    ck("format_reject_all", metrics.formatLine(&bad, buf[0..]) == null);
+    bad = baseSample();
+    bad.mode = "fast";
+    ck("format_reject_mode", metrics.formatLine(&bad, buf[0..]) == null);
+    bad = baseSample();
+    bad.presenter = "cpu";
+    ck("format_reject_presenter", metrics.formatLine(&bad, buf[0..]) == null);
+    bad = baseSample();
+    bad.hardware = "has space";
+    ck("format_reject_space", metrics.formatLine(&bad, buf[0..]) == null);
+    bad = baseSample();
+    bad.app = "";
+    ck("format_reject_empty_app", metrics.formatLine(&bad, buf[0..]) == null);
+
+    // Malformed line rejection.
+    var mb: [1024]u8 = undefined;
+    ck("reject_empty", !metrics.parseLine("", &p));
+    ck("reject_short", !metrics.parseLine("PRESENT_METRIC\tversion=2", &p));
+    if (mutate(line, "PRESENT_METRIC", "BAD_METRIC", mb[0..])) |m| {
+        ck("reject_prefix", !metrics.parseLine(m, &p));
+    } else {
+        ck("reject_prefix", false);
+    }
+    if (mutate(line, "version=2", "version=1", mb[0..])) |m| {
+        ck("reject_version", !metrics.parseLine(m, &p));
+    } else {
+        ck("reject_version", false);
+    }
+    if (mutate(line, "mode=legacy", "mode=fast", mb[0..])) |m| {
+        ck("reject_mode", !metrics.parseLine(m, &p));
+    } else {
+        ck("reject_mode", false);
+    }
+    if (mutate(line, "scenario=cell_typing", "scenario=all", mb[0..])) |m| {
+        ck("reject_scenario_all", !metrics.parseLine(m, &p));
+    } else {
+        ck("reject_scenario_all", false);
+    }
+    if (mutate(line, "scenario=cell_typing", "scenario=bogus", mb[0..])) |m| {
+        ck("reject_scenario_bogus", !metrics.parseLine(m, &p));
+    } else {
+        ck("reject_scenario_bogus", false);
+    }
+    if (mutate(line, "presenter=memory", "presenter=cpu", mb[0..])) |m| {
+        ck("reject_presenter", !metrics.parseLine(m, &p));
+    } else {
+        ck("reject_presenter", false);
+    }
+    if (mutate(line, "fallback=0", "fallback=2", mb[0..])) |m| {
+        ck("reject_fallback", !metrics.parseLine(m, &p));
+    } else {
+        ck("reject_fallback", false);
+    }
+    if (mutate(line, "cells=12", "cells=01", mb[0..])) |m| {
+        ck("reject_leading_zero", !metrics.parseLine(m, &p));
+    } else {
+        ck("reject_leading_zero", false);
+    }
+    if (mutate(line, "cells=12", "cells=x", mb[0..])) |m| {
+        ck("reject_non_digit", !metrics.parseLine(m, &p));
+    } else {
+        ck("reject_non_digit", false);
+    }
+    if (mutate(line, "cells=12", "cells=4294967296", mb[0..])) |m| {
+        ck("reject_u32_overflow", !metrics.parseLine(m, &p));
+    } else {
+        ck("reject_u32_overflow", false);
+    }
+    if (mutate(line, "mem_bytes=14", "mem_bytes=18446744073709551616", mb[0..])) |m| {
+        ck("reject_u64_overflow", !metrics.parseLine(m, &p));
+    } else {
+        ck("reject_u64_overflow", false);
+    }
+    if (mutate(line, "mode=legacy\tscenario=cell_typing", "scenario=cell_typing\tmode=legacy", mb[0..])) |m| {
+        ck("reject_order", !metrics.parseLine(m, &p));
+    } else {
+        ck("reject_order", false);
+    }
+    if (mutate(line, "mem_bytes=14", "", mb[0..])) |m| {
+        ck("reject_missing_field", !metrics.parseLine(m, &p));
+    } else {
+        ck("reject_missing_field", false);
+    }
+    if (mutate(line, "hardware=host-test", "hardware=has space", mb[0..])) |m| {
+        ck("reject_value_space", !metrics.parseLine(m, &p));
+    } else {
+        ck("reject_value_space", false);
+    }
+    var nbuf: [1024]u8 = undefined;
+    const n = copyBytes(nbuf[0..], line);
+    nbuf[n] = '\n';
+    ck("reject_trailing_nl", !metrics.parseLine(nbuf[0 .. n + 1], &p));
+}
+
+fn testScenarios() void {
+    const names = [_][]const u8{
+        "cell_typing", "cell_mouse_move", "cell_scroll", "cell_full",
+        "cell_theme", "cell_idle", "pixel_pan", "pixel_scale",
+    };
+    var dummy: metrics.Scenario = undefined;
+    ck("scenario_count", !metrics.scenarioAt(8, &dummy));
+    var i: usize = 0;
+    while (i < 8) : (i += 1) {
+        var s: metrics.Scenario = undefined;
+        if (metrics.scenarioAt(i, &s)) {
+            ck("scenario_order", eq(metrics.scenarioName(s), names[i]));
+            var s2: metrics.Scenario = undefined;
+            if (metrics.scenarioFromName(names[i], &s2)) {
+                ck("scenario_roundtrip", s == s2);
+            } else {
+                ck("scenario_roundtrip", false);
+            }
+            if (i < 6) {
+                ck("scenario_cell", metrics.scenarioIsCell(s) and !metrics.scenarioIsPixel(s));
+            } else {
+                ck("scenario_pixel", metrics.scenarioIsPixel(s) and !metrics.scenarioIsCell(s));
+            }
+        } else {
+            ck("scenario_order", false);
+        }
+    }
+    ck("scenario_alias", eq(metrics.allScenarioAlias(), "all"));
+    ck("scenario_from_all_null", !metrics.scenarioFromName("all", &dummy));
+    var out: [8]metrics.Scenario = undefined;
+    ck("expand_single", metrics.expandScenario("cell_scroll", &out) == 1 and
+        out[0] == metrics.Scenario.cell_scroll);
+    ck("expand_all_count", metrics.expandScenario("all", &out) == 8);
+    i = 0;
+    while (i < 8) : (i += 1) {
+        var s: metrics.Scenario = undefined;
+        if (metrics.scenarioAt(i, &s)) {
+            ck("expand_all_order", out[i] == s);
+        } else {
+            ck("expand_all_order", false);
+        }
+    }
+    ck("expand_bogus", metrics.expandScenario("nope", &out) == 0);
+    ck("ticks_to_us_zero", metrics.ticksToUs(5, 0) == 0);
+    ck("ticks_to_us", metrics.ticksToUs(1000, 1000000) == 1000);
+    ck("hash_empty", metrics.hashBytes("") == 0x811c9dc5);
+    ck("hash_a", metrics.hashBytes("a") == 0xe40c292c);
+}
+
+fn outcomeEq(a: *const metrics.ModelOutcome, b: *const metrics.ModelOutcome) bool {
+    return a.cells == b.cells and a.runs == b.runs and
+        a.presents == b.presents and a.skips == b.skips and
+        a.fills == b.fills and a.hash == b.hash;
+}
+
+fn testModelOutcomes() void {
+    const cell_sc = [_]metrics.Scenario{
+        .cell_typing, .cell_mouse_move, .cell_scroll,
+        .cell_full, .cell_theme, .cell_idle,
+    };
+    const cell_cells = [_]u32{ 30, 0, 5400, 38400, 38400, 0 };
+    const cell_runs = [_]u32{ 30, 0, 90, 360, 360, 0 };
+    const cell_presents = [_]u32{ 30, 0, 30, 30, 30, 0 };
+    const cell_skips = [_]u32{ 0, 30, 0, 0, 0, 30 };
+    const cell_fills = [_]u32{ 0, 0, 90, 330, 330, 0 };
+    const cell_hash = [_]u32{
+        0x18a417ab, 0x93beb294, 0x361dc4b1,
+        0xb539d958, 0x93beb294, 0x93beb294,
+    };
+    var i: usize = 0;
+    while (i < cell_sc.len) : (i += 1) {
+        const a = metrics.modelCellOutcome(cell_sc[i], 30, g_cells[0..]);
+        const b = metrics.modelCellOutcome(cell_sc[i], 30, g_cells[0..]);
+        ck("cell_outcome_deterministic", outcomeEq(&a, &b));
+        ck("cell_outcome_counts", a.cells == cell_cells[i] and
+            a.runs == cell_runs[i] and a.presents == cell_presents[i] and
+            a.skips == cell_skips[i] and a.fills == cell_fills[i]);
+        ck("cell_outcome_hash", a.hash == cell_hash[i]);
+        if (cell_sc[i] == .cell_mouse_move or cell_sc[i] == .cell_idle) {
+            ck("cell_idle_zero_presents", a.presents == 0 and a.cells == 0 and a.runs == 0);
+        } else {
+            ck("cell_active_nonzero", a.presents > 0 and a.runs > 0 and a.cells > 0);
+        }
+        if (cell_sc[i] == .cell_typing) {
+            ck("cell_typing_bound", a.cells <= 20 * 30);
+        }
+    }
+
+    const pan = metrics.modelPixelOutcome(.pixel_pan, 30);
+    const pan2 = metrics.modelPixelOutcome(.pixel_pan, 30);
+    ck("pixel_pan_deterministic", outcomeEq(&pan, &pan2));
+    ck("pixel_pan_counts", pan.cells == 0 and pan.runs == 0 and
+        pan.presents == 30 and pan.skips == 0 and pan.hash == 0x96b45275);
+    const scale = metrics.modelPixelOutcome(.pixel_scale, 30);
+    const scale2 = metrics.modelPixelOutcome(.pixel_scale, 30);
+    ck("pixel_scale_deterministic", outcomeEq(&scale, &scale2));
+    ck("pixel_scale_counts", scale.presents == 30 and scale.cells == 0 and
+        scale.hash == 0x44c6e255);
+    ck("pixel_hashes_distinct", pan.hash != scale.hash);
+
+    // Dump formatting matches the production gfxDumpGrid contract.
+    metrics.modelBase(g_cells[0..], metrics.MODEL_COLS, metrics.MODEL_ROWS);
+    var dump: [1408]u8 = undefined;
+    const d = metrics.modelCellDumpGrid(g_cells[0..], metrics.MODEL_COLS,
+        metrics.MODEL_ROWS, dump[0..]) orelse {
+        ck("model_dump", false);
+        return;
+    };
+    ck("model_dump_hash", metrics.hashBytes(d) == 0x93beb294);
+}
+
+fn run() void {
+    testFormatParse();
+    testScenarios();
+    testModelOutcomes();
+    if (g_fail != 0) {
+        std.io.write("present_bench_test FAIL\n");
+        std.os.exit(1);
+    }
+    std.io.write("present_bench_test ok\n");
+}
+
+pub fn main() void {
+    run();
+}
