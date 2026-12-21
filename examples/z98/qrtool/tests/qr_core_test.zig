@@ -16,6 +16,7 @@
 
 const std = @import("std");
 const f = @import("std_file.zig");
+const std_cell = @import("std_cell.zig");
 const qr = @import("std_qr.zig");
 const arena_mod = @import("std_arena.zig");
 const qrtool = @import("../main.zig");
@@ -46,6 +47,8 @@ const hello_rows = [_][]const u8{
 
 var g_storage: [16384]u8 = undefined;
 var g_arena = arena_mod.init(g_storage[0..]);
+var g_show_front: [80 * 40]std_cell.Cell = undefined;
+var g_show_back: [80 * 40]std_cell.Cell = undefined;
 
 fn ck(cond: bool, what: []const u8) void {
     if (!cond) @panic(what);
@@ -109,9 +112,13 @@ fn coreChecks() void {
     ck(too, "135 -> TooLong");
 
     // Preview bounds: the 80x40 cell grid fits v3 (37 cells) but not v4-v6.
+    var surf: std_cell.Surface = undefined;
+    ck(std_cell.surfaceInit(&surf, g_show_front[0..], g_show_back[0..], 80, 40),
+        "show surface init");
     ck(qrtool.showFits(37), "v3 preview fits 80x40");
     qr.encodeBytes(data[0..54], &q) catch @panic("encode v4 preview");
     ck(!qrtool.showFits(@intCast(usize, q.size) + 8), "v4 preview too large");
+    ck(!qrtool.renderShowSurface(&surf, &q), "v4 preview render rejected");
     qr.encodeBytes(data[0..79], &q) catch @panic("encode v5 preview");
     ck(!qrtool.showFits(@intCast(usize, q.size) + 8), "v5 preview too large");
     qr.encodeBytes(data[0..107], &q) catch @panic("encode v6 preview");
@@ -143,8 +150,28 @@ fn coreChecks() void {
     const want_first: u8 = if (hello_rows[0][0] == '1') 255 else 0;
     ck(mono[first] == want_first, "renderMono first module");
 
+    ck(qrtool.renderShowSurface(&surf, &q), "show surface render HELLO");
+    const xoff: usize = (80 - 29 * 2) / 2;
+    const yoff: usize = (40 - 29) / 2;
+    var sy: usize = 0;
+    while (sy < 40) : (sy += 1) {
+        var sx: usize = 0;
+        while (sx < 80) : (sx += 1) {
+            const sc = surf.back[sy * 80 + sx];
+            ck(sc.fg == 0 and sc.bg == 15, "show surface colors");
+            var want: u8 = ' ';
+            if (sy >= yoff and sy < yoff + 29 and sx >= xoff and sx < xoff + 58) {
+                const cx: usize = (sx - xoff) / 2;
+                const cy: usize = sy - yoff;
+                if (cells[cy * qr.MAX_MODULES + cx] != 0) want = '#';
+            }
+            ck(sc.ch == want, "show surface cell matrix");
+        }
+    }
+
     std.io.write("qr core ok versions 1/2/3/4/5/6 boundaries 17/18 32/33 53/54 78/79 106/107 134/135\n");
     std.io.write("hello matrix 21x21 mask 0 ok cells 29 mono 116\n");
+    std.io.write("show surface 80x40 hello preview ok\n");
 }
 
 fn checkBmp(path: []const u8) void {

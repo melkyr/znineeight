@@ -234,6 +234,42 @@ else
     fail_case "grid.txt not produced (see $OUT/grid_run.log)"
 fi
 
+# ---- (b2) schema-v2 production benchmark (headless, both mode labels) ----
+echo "== (b2) gfx_demo --present-bench headless (legacy+shared) =="
+for BMODE in legacy shared; do
+    BLOG="$OUT/bench_$BMODE.log"
+    if ( cd "$OUT" && timeout 120 wine "$EXE" --present-bench --headless \
+        --mode "$BMODE" --scenario all --frames 30 --verify ) >"$BLOG" 2>&1; then
+        BRC=0
+    else
+        BRC=$?
+    fi
+    BORDER="$(grep '^PRESENT_METRIC	' "$BLOG" 2>/dev/null | awk -F'\t' '{print $4}' | tr '\n' ' ')"
+    if [ "$BRC" -eq 0 ] \
+        && [ "$BORDER" = "scenario=cell_full scenario=cell_idle " ] \
+        && awk -F'\t' -v m="mode=$BMODE" '
+            NF != 21 { bad = 1 }
+            $1 != "PRESENT_METRIC" || $2 != "version=2" || $3 != m ||
+                $5 != "app=gfx_demo" || $7 != "presenter=memory" ||
+                $8 != "fallback=0" { bad = 1 }
+            $4 == "scenario=cell_full" {
+                if ($9 == "cells=0" || $10 == "runs=0" || $11 == "presents=0") bad = 1
+                full = 1
+            }
+            $4 == "scenario=cell_idle" {
+                if ($9 != "cells=0" || $10 != "runs=0" || $11 != "presents=0" ||
+                    $12 != "skips=30") bad = 1
+                idle = 1
+            }
+            END { exit (bad || !full || !idle) ? 1 : 0 }
+        ' "$BLOG"; then
+        pass_case "gfx_demo --present-bench headless --mode $BMODE schema/verify"
+    else
+        fail_case "gfx_demo --present-bench headless --mode $BMODE failed (rc=$BRC; see $BLOG)"
+        sed 's/^/       /' "$BLOG" | head -20
+    fi
+done
+
 # ---- (c) Xvfb + Wine window/screenshot evidence --------------------------
 echo "== (c) Xvfb + Wine window smoke (bonus, non-pixel) =="
 MISSING_X=""
@@ -388,29 +424,31 @@ else
         fi
         sed 's/^/       /' "$LIVE_LOG" | tail -8
 
-        # Cell present/clear cost gate (windowed): exact spec §10.6 cumulative
-        # presents/clean_skips/fill_calls sequence after the startup drain.
+        # Cell present/clear cost gate (windowed): exact cumulative presents/
+        # clean_skips/forced_presents/fill_calls sequence on the retained
+        # shared surface, with explicit C4 GfxWork mirror mapping per step.
         PRESENT_LOG="$SHOT_DIR/present.log"
         ( cd "$SHOT_DIR" && timeout 90 wine "$EXE" --present-test ) >"$PRESENT_LOG" 2>&1
         PRESENT_RC=$?
         PRESENT_OK=1
         grep -qx 'PRESENT_TEST OK' "$PRESENT_LOG" || PRESENT_OK=0
-        grep -qx 'ok - present first presents=1 clean_skips=0 fill_calls=0' "$PRESENT_LOG" || PRESENT_OK=0
-        grep -qx 'ok - present clean presents=1 clean_skips=1 fill_calls=0' "$PRESENT_LOG" || PRESENT_OK=0
-        grep -qx 'ok - present request presents=2 clean_skips=1 fill_calls=0' "$PRESENT_LOG" || PRESENT_OK=0
-        grep -qx 'ok - present clear presents=3 clean_skips=1 fill_calls=1' "$PRESENT_LOG" || PRESENT_OK=0
-        grep -qx 'ok - present restore presents=4 clean_skips=1 fill_calls=1' "$PRESENT_LOG" || PRESENT_OK=0
-        grep -qx 'ok - present fill_same presents=5 clean_skips=1 fill_calls=2' "$PRESENT_LOG" || PRESENT_OK=0
-        grep -qx 'ok - present fill_border presents=6 clean_skips=1 fill_calls=7' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present first presents=1 clean_skips=0 forced_presents=0 fill_calls=0' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present clean presents=1 clean_skips=1 forced_presents=0 fill_calls=0' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present request presents=2 clean_skips=1 forced_presents=1 fill_calls=0' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present fill_same presents=3 clean_skips=1 forced_presents=1 fill_calls=4' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present fill_border presents=4 clean_skips=1 forced_presents=1 fill_calls=8' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present clear presents=5 clean_skips=1 forced_presents=1 fill_calls=28' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present restore presents=6 clean_skips=1 forced_presents=2 fill_calls=48' "$PRESENT_LOG" || PRESENT_OK=0
         if [ "$PRESENT_RC" -eq 0 ] && [ "$PRESENT_OK" -eq 1 ]; then
-            pass_case "present/clear cost sequence (presents 1..6, clean_skips=1, fill_calls 1/2/7)"
+            pass_case "present/clear shared work sequence + pinned GfxWork mirror mapping"
         else
-            fail_case "present/clear cost sequence failed (rc=$PRESENT_RC; see $PRESENT_LOG)"
+            fail_case "present/clear shared work sequence failed (rc=$PRESENT_RC; see $PRESENT_LOG)"
             sed 's/^/       /' "$PRESENT_LOG"
         fi
-        # Cell run-text gate (windowed): a 40-character gfxDrawText must be one
-        # run upload with zero per-glyph blits/background fills, and the grid
-        # must match the atlas-less fallback path byte-for-byte.
+        # Cell run-text gate (windowed): 40 shared surface cells present as one
+        # run; the documented mirror mapping makes glyph_cache_misses/uploads
+        # and glyph_blits explicit (cache-active glyph presenter: 40/40; GDI/no
+        # cache run fallback: 1 upload/0 blits). Grid matches legacy memory.
         TEXT_LOG="$SHOT_DIR/text.log"
         # Normal run must not inherit the fallback switch from the caller.
         ( cd "$SHOT_DIR" && unset Z98_GFX_FORCE_TEXT_FALLBACK && \
@@ -418,12 +456,16 @@ else
         TEXT_RC=$?
         TEXT_OK=1
         grep -qx 'TEXT_TEST OK' "$TEXT_LOG" || TEXT_OK=0
-        grep -qx 'ok - text run text_runs=1 text_uploads=1 text_glyph_blits=0 text_bg_fills=0' "$TEXT_LOG" || TEXT_OK=0
+        if [ "$FORCED_GDI" -eq 1 ]; then
+            grep -qx 'ok - text run text_runs=1 text_uploads=1 text_glyph_blits=0 text_bg_fills=0' "$TEXT_LOG" || TEXT_OK=0
+        else
+            grep -qx 'ok - text run text_runs=1 text_uploads=40 text_glyph_blits=40 text_bg_fills=0' "$TEXT_LOG" || TEXT_OK=0
+        fi
         grep -qx 'ok - text fallback grid identical' "$TEXT_LOG" || TEXT_OK=0
         if [ "$TEXT_RC" -eq 0 ] && [ "$TEXT_OK" -eq 1 ]; then
-            pass_case "run-based cell text (1 run/upload, 0 glyph blits, fallback grid identical)"
+            pass_case "run-based shared cell text (mapped uploads/blits, fallback grid identical)"
         else
-            fail_case "run-based cell text failed (rc=$TEXT_RC; see $TEXT_LOG)"
+            fail_case "run-based shared cell text failed (rc=$TEXT_RC; see $TEXT_LOG)"
             sed 's/^/       /' "$TEXT_LOG"
         fi
         # Forced per-glyph fallback (test-only env switch): same 40-character

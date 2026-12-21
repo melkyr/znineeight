@@ -2,13 +2,14 @@
 //
 // Modes:
 //   qrtool.exe <payload> <out.bmp>   encode and write a 1-bit BMP at 4 px/module
-//   qrtool.exe <payload> --show      Windows-only 80x40 std_gfx cell window
+//   qrtool.exe <payload> --show      Windows-only 80x40 shared cell window
 //   qrtool.exe --capacity            print the max payload and version table
 //
 // The headless BMP path is native and never imports std_gfx: the conditional
 // import below resolves std_gfx only on Windows, so the Linux/native core build
-// (capacity, BMP, 134/135 boundary) stays headless. The Windows --show path is
-// a two-character-per-module cell grid with the 4-module quiet zone.
+// (capacity, BMP, 134/135 boundary) stays headless. The Windows --show path
+// paints a retained std_cell.Surface with a two-character-per-module grid and
+// the 4-module quiet zone, then presents it through the shared presenter.
 //
 // A payload above 134 bytes returns TooLong before the output file is opened,
 // so no partial BMP is created. If a later header/row/flush write fails, the
@@ -18,6 +19,7 @@
 
 const std = @import("std");
 const os = @import("std_os.zig");
+const std_cell = @import("std_cell.zig");
 const qr = @import("std_qr.zig");
 const qr_bmp = @import("../common/qr_bmp.zig");
 const parse = @import("std_parse.zig");
@@ -36,6 +38,7 @@ const QR_ARENA_BUF: usize = 8192;
 
 const SHOW_COLS: u32 = 80;
 const SHOW_ROWS: u32 = 40;
+const SHOW_CELLS: usize = @intCast(usize, SHOW_COLS * SHOW_ROWS);
 
 // A two-character-per-module grid plus the left/right quiet zone must fit the
 // cell window in both axes. Public so the headless core test can assert the
@@ -46,7 +49,44 @@ pub fn showFits(cdim: usize) bool {
     return cdim * 2 <= @intCast(usize, SHOW_COLS) and cdim <= @intCast(usize, SHOW_ROWS);
 }
 
+// Paint the 80x40 retained preview surface for `q` (background palette 15,
+// two '#' cells per dark module, spaces for light/quiet-zone modules). Runs
+// headless for the native core matrix test; the Windows --show path presents
+// this same surface through the shared cell presenter.
+pub fn renderShowSurface(surf: *std_cell.Surface, q: *const qr.QrCode) bool {
+    const n: usize = @intCast(usize, q.size);
+    const cdim: usize = n + 8;
+    if (!showFits(cdim)) return false;
+    if (surf.cols != @intCast(u16, SHOW_COLS) or surf.rows != @intCast(u16, SHOW_ROWS)) return false;
+    var cells: [QRTOOL_MAX_CELLS * QRTOOL_MAX_CELLS]u8 = undefined;
+    qr.renderCells(q, cells[0..], cdim);
+    std_cell.surfaceClear(surf, 15);
+    const xoff: usize = (@intCast(usize, SHOW_COLS) - cdim * 2) / 2;
+    const yoff: usize = (@intCast(usize, SHOW_ROWS) - cdim) / 2;
+    const rowlen = cdim * 2;
+    var rowbuf: [QRTOOL_MAX_CELLS * 2]u8 = undefined;
+    var y: usize = 0;
+    while (y < cdim) : (y += 1) {
+        var x: usize = 0;
+        while (x < cdim) : (x += 1) {
+            const at = x * 2;
+            if (cells[y * cdim + x] != 0) {
+                rowbuf[at] = '#';
+                rowbuf[at + 1] = '#';
+            } else {
+                rowbuf[at] = ' ';
+                rowbuf[at + 1] = ' ';
+            }
+        }
+        std_cell.surfaceDrawText(surf, @intCast(i32, xoff), @intCast(i32, yoff + y),
+            rowbuf[0..rowlen], 0, 15);
+    }
+    return true;
+}
+
 var g_arena_buf: [QR_ARENA_BUF]u8 = undefined;
+var g_show_front: [SHOW_CELLS]std_cell.Cell = undefined;
+var g_show_back: [SHOW_CELLS]std_cell.Cell = undefined;
 
 fn writeStr(s: []const u8) void {
     if (s.len != 0) std.io.write(s);
@@ -116,9 +156,6 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         if (@isWindows()) {
             const n: usize = @intCast(usize, q.size);
             const cdim: usize = n + 8;
-            var cells: [QRTOOL_MAX_CELLS * QRTOOL_MAX_CELLS]u8 = undefined;
-            qr.renderCells(&q, cells[0..], cdim);
-
             if (!showFits(cdim)) {
                 writeStr(PREVIEW_TOO_LARGE_MSG);
                 os.exit(EXIT_FAIL);
@@ -128,10 +165,21 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
                 writeStr("qrtool: could not open window\n");
                 os.exit(EXIT_FAIL);
             };
-            const xoff: u32 = @intCast(u32, (@intCast(usize, SHOW_COLS) - cdim * 2) / 2);
-            const yoff: u32 = @intCast(u32, (@intCast(usize, SHOW_ROWS) - cdim) / 2);
-            const rowlen = cdim * 2;
-            var rowbuf: [QRTOOL_MAX_CELLS * 2]u8 = undefined;
+            var surf: std_cell.Surface = undefined;
+            if (!std_cell.surfaceInit(&surf, g_show_front[0..], g_show_back[0..],
+                @intCast(u16, SHOW_COLS), @intCast(u16, SHOW_ROWS)))
+            {
+                gfx.gfxClose(g);
+                writeStr("qrtool: preview surface init failed\n");
+                os.exit(EXIT_FAIL);
+            }
+            if (!renderShowSurface(&surf, &q)) {
+                gfx.gfxClose(g);
+                writeStr(PREVIEW_TOO_LARGE_MSG);
+                os.exit(EXIT_FAIL);
+            }
+            std_cell.surfaceInvalidateAll(&surf);
+            gfx.gfxInvalidateAll(g);
             var ready = false;
             var quit = false;
             while (!quit) {
@@ -145,28 +193,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
                     }
                 }
                 if (quit) break;
-                if (!gfx.gfxBeginFrame(g)) {
-                    std.time.sleepMs(16);
-                    continue;
-                }
-                gfx.gfxClear(g, 15);
-                var y: usize = 0;
-                while (y < cdim) : (y += 1) {
-                    var x: usize = 0;
-                    while (x < cdim) : (x += 1) {
-                        const at = x * 2;
-                        if (cells[y * cdim + x] != 0) {
-                            rowbuf[at] = '#';
-                            rowbuf[at + 1] = '#';
-                        } else {
-                            rowbuf[at] = ' ';
-                            rowbuf[at + 1] = ' ';
-                        }
-                    }
-                    gfx.gfxDrawText(g, xoff, yoff + @intCast(u32, y),
-                        rowbuf[0..rowlen], 0, 15);
-                }
-                if (!gfx.gfxEndFrame(g)) {
+                if (!gfx.gfxPresentCells(g, &surf)) {
                     std.time.sleepMs(16);
                     continue;
                 }

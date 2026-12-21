@@ -1,11 +1,13 @@
 // gfx_demo/main.zig — Phase 2 P4-M1 standalone proof for std_gfx.
 //
-// Windowed mode: title `z98 gfx demo`, a cell grid painted with gfxClear /
-// gfxFillRect / gfxDrawText + a software mouse cursor, events through the real
-// gfxPollEvent pump. `--smoke N` feeds the scripted sequence (click at a cell,
-// wheel +3, resize, key q) through the SAME handleEvent the pump uses, paints
-// N frames (paced ~100 ms in a real window so Xvfb can screenshot), prints a
-// flushed READY once, then gfxClose + exit 0.
+// Windowed mode: title `z98 gfx demo`, a retained cell surface painted with
+// std_cell operations and presented through the shared std_gfx cell presenter,
+// plus a software mouse cursor and events through the real gfxPollEvent pump.
+// `--smoke N` feeds the scripted sequence (click at a cell, wheel +3, resize,
+// key q) through the SAME handleEvent the pump uses, paints N frames (paced
+// ~100 ms in a real window so Xvfb can screenshot), prints a flushed READY
+// once, then gfxClose + exit 0.
+
 //
 // Headless mode: `--smoke N --dump-grid` uses gfxOpenMemory (no window, no X),
 // paints the same frames, and writes `grid.txt` (row-major ASCII) for the
@@ -55,6 +57,14 @@ fn benchNow() u64 {
 const COLS: u32 = 64;
 const ROWS: u32 = 20;
 const TITLE: []const u8 = "z98 gfx demo | DirectDraw7 + GDI";
+// Retained surface capacity matches std_gfx's 200x100 grid ceiling. The fixed
+// front/back buffers are initialized once per surface binding and reused across
+// frames/resizes.
+const DEMO_MAX_COLS: u32 = 200;
+const DEMO_MAX_ROWS: u32 = 100;
+const DEMO_MAX_CELLS: usize = @intCast(usize, DEMO_MAX_COLS * DEMO_MAX_ROWS);
+var g_demo_front: [DEMO_MAX_CELLS]std_cell.Cell = undefined;
+var g_demo_back: [DEMO_MAX_CELLS]std_cell.Cell = undefined;
 
 const App = struct {
     cx: u32,
@@ -161,24 +171,53 @@ fn putInt(buf: []u8, pos_in: usize, v_in: i32) usize {
     return pos;
 }
 
-fn paint(g: *gfx.Gfx, app: *App) void {
-    gfx.gfxClear(g, 8);
+fn initDemoSurface(surf: *std_cell.Surface, cols: u16, rows: u16) bool {
+    const need: usize = @intCast(usize, @intCast(u32, cols) * @intCast(u32, rows));
+    if (need > DEMO_MAX_CELLS) return false;
+    return std_cell.surfaceInit(surf, g_demo_front[0..need], g_demo_back[0..need], cols, rows);
+}
 
-    gfx.gfxFillRect(g, 0, 0, COLS, 1, 15, 1);
-    gfx.gfxDrawText(g, 1, 0, TITLE, 0, 1);
+fn prepareSurface(g: *gfx.Gfx, surf: *std_cell.Surface, ready: *bool) bool {
+    var bw: u32 = 0;
+    var bh: u32 = 0;
+    var cw: u32 = 0;
+    var ch: u32 = 0;
+    gfx.gfxBufferSize(g, &bw, &bh);
+    gfx.gfxCharSize(g, &cw, &ch);
+    if (cw == 0 or ch == 0) return false;
+    const cols = bw / cw;
+    const rows = bh / ch;
+    if (cols == 0 or rows == 0) return false;
+    if (cols > DEMO_MAX_COLS or rows > DEMO_MAX_ROWS) return false;
+    const cu: u16 = @intCast(u16, cols);
+    const ru: u16 = @intCast(u16, rows);
+    if (!ready.* or surf.cols != cu or surf.rows != ru) {
+        if (!initDemoSurface(surf, cu, ru)) return false;
+        std_cell.surfaceInvalidateAll(surf);
+        gfx.gfxInvalidateAll(g);
+        ready.* = true;
+    }
+    return true;
+}
 
-    gfx.gfxFillRect(g, 0, 1, COLS, 1, 8, 7);
-    gfx.gfxDrawText(g, 1, 1, "ESC quit | wheel=3 lines | click moves cursor", 0, 7);
+fn paint(surf: *std_cell.Surface, app: *App) void {
+    std_cell.surfaceClear(surf, 8);
 
-    gfx.gfxDrawText(g, 2, 3, "std_gfx: cell grid + GDI text + DDraw7 Blt", 14, 0);
-    gfx.gfxDrawText(g, 2, 4, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 10, 0);
-    gfx.gfxDrawText(g, 2, 5, "abcdefghijklmnopqrstuvwxyz", 11, 0);
-    gfx.gfxDrawText(g, 2, 6, "0123456789 !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", 12, 0);
+    std_cell.surfaceFillRect(surf, 0, 0, @intCast(i32, COLS), 1, 15, 1);
+    std_cell.surfaceDrawText(surf, 1, 0, TITLE, 0, 1);
 
-    gfx.gfxFillRect(g, 2, 8, 26, 3, 14, 4);
-    gfx.gfxDrawText(g, 3, 9, "fill-rect exercised", 15, 4);
+    std_cell.surfaceFillRect(surf, 0, 1, @intCast(i32, COLS), 1, 8, 7);
+    std_cell.surfaceDrawText(surf, 1, 1, "ESC quit | wheel=3 lines | click moves cursor", 0, 7);
 
-    gfx.gfxDrawText(g, 2, 12, "scripted: click, wheel +3, resize, q", 13, 0);
+    std_cell.surfaceDrawText(surf, 2, 3, "std_gfx: cell grid + GDI text + DDraw7 Blt", 14, 0);
+    std_cell.surfaceDrawText(surf, 2, 4, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 10, 0);
+    std_cell.surfaceDrawText(surf, 2, 5, "abcdefghijklmnopqrstuvwxyz", 11, 0);
+    std_cell.surfaceDrawText(surf, 2, 6, "0123456789 !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", 12, 0);
+
+    std_cell.surfaceFillRect(surf, 2, 8, 26, 3, 14, 4);
+    std_cell.surfaceDrawText(surf, 3, 9, "fill-rect exercised", 15, 4);
+
+    std_cell.surfaceDrawText(surf, 2, 12, "scripted: click, wheel +3, resize, q", 13, 0);
 
     var status: [80]u8 = undefined;
     var p: usize = 0;
@@ -198,15 +237,26 @@ fn paint(g: *gfx.Gfx, app: *App) void {
         p = putStr(status[0..], p, "x");
         p = putInt(status[0..], p, @intCast(i32, app.disp_rows));
     }
-    gfx.gfxFillRect(g, 0, ROWS - 1, COLS, 1, 0, 7);
-    gfx.gfxDrawText(g, 1, ROWS - 1, status[0..p], 0, 7);
+    std_cell.surfaceFillRect(surf, 0, @intCast(i32, ROWS - 1), @intCast(i32, COLS), 1, 0, 7);
+    std_cell.surfaceDrawText(surf, 1, @intCast(i32, ROWS - 1), status[0..p], 0, 7);
 
     var cx = app.cx;
     var cy = app.cy;
     if (cx >= COLS) cx = COLS - 1;
     if (cy > ROWS - 3) cy = ROWS - 3;
-    gfx.gfxFillRect(g, cx, cy, 1, 1, 15, 13);
-    gfx.gfxDrawText(g, cx, cy, "X", 0, 13);
+    std_cell.surfaceFillRect(surf, @intCast(i32, cx), @intCast(i32, cy), 1, 1, 15, 13);
+    std_cell.surfaceDrawText(surf, @intCast(i32, cx), @intCast(i32, cy), "X", 0, 13);
+}
+
+fn paintBack(g: *gfx.Gfx, surf: *std_cell.Surface, ready: *bool, app: *App) bool {
+    if (!prepareSurface(g, surf, ready)) return false;
+    paint(surf, app);
+    return true;
+}
+
+fn paintFrame(g: *gfx.Gfx, surf: *std_cell.Surface, ready: *bool, app: *App) bool {
+    if (!paintBack(g, surf, ready, app)) return false;
+    return gfx.gfxPresentCells(g, surf);
 }
 
 fn scripted(app: *App, g: *gfx.Gfx, idx: u32, total: u32, mem_only: bool) void {
@@ -415,9 +465,13 @@ fn runEventSelftest(g: *gfx.Gfx) bool {
 
 // Frozen Task 2 present/clear cost gate (windowed only). Drains startup/focus
 // events, resets the cell work counters, then asserts the exact cumulative
-// spec §10.6 sequence.
-fn reportPresent(label: []const u8, w: *const gfx.GfxWork, p: u32, cs: u32, fc: u32) bool {
-    const ok = w.presents == p and w.clean_skips == cs and w.fill_calls == fc;
+// spec §10.6 sequence through the shared retained surface/presenter. Every
+// step also asserts the documented C4 GfxWork mirror mapping via shWorkMap.
+fn reportPresent(g: *gfx.Gfx, label: []const u8, p: u32, cs: u32, fp: u32, fc: u32) bool {
+    var w: gfx.GfxWork = undefined;
+    gfx.gfxTestWork(g, &w);
+    const ok = w.presents == p and w.clean_skips == cs and
+        w.forced_presents == fp and w.fill_calls == fc and shWorkMap(g);
     if (ok) {
         io.write("ok - present ");
     } else {
@@ -428,17 +482,12 @@ fn reportPresent(label: []const u8, w: *const gfx.GfxWork, p: u32, cs: u32, fc: 
     io.printInt(@intCast(i32, w.presents));
     io.write(" clean_skips=");
     io.printInt(@intCast(i32, w.clean_skips));
+    io.write(" forced_presents=");
+    io.printInt(@intCast(i32, w.forced_presents));
     io.write(" fill_calls=");
     io.printInt(@intCast(i32, w.fill_calls));
     io.write("\n");
     return ok;
-}
-
-fn presentStep(g: *gfx.Gfx, w: *gfx.GfxWork) bool {
-    if (!gfx.gfxBeginFrame(g)) return false;
-    if (!gfx.gfxEndFrame(g)) return false;
-    gfx.gfxTestWork(g, w);
-    return true;
 }
 
 fn runPresentTest(g: *gfx.Gfx) bool {
@@ -447,69 +496,58 @@ fn runPresentTest(g: *gfx.Gfx) bool {
     while (gfx.gfxPollEvent(g, &ev)) {}
     gfx.gfxTestWorkReset(g);
     var ok = true;
-    var w: gfx.GfxWork = undefined;
-
-    if (!presentStep(g, &w)) {
-        io.write("FAIL - present first begin/end\n");
+    var surf: std_cell.Surface = undefined;
+    if (!initDemoSurface(&surf, @intCast(u16, COLS), @intCast(u16, ROWS))) {
+        io.write("FAIL - present surface init\n");
         return false;
     }
-    if (!reportPresent("first", &w, 1, 0, 0)) ok = false;
 
-    if (!presentStep(g, &w)) {
-        io.write("FAIL - present clean begin/end\n");
+    if (!gfx.gfxPresentCells(g, &surf)) {
+        io.write("FAIL - present first\n");
         return false;
     }
-    if (!reportPresent("clean", &w, 1, 1, 0)) ok = false;
+    if (!reportPresent(g, "first", 1, 0, 0, 0)) ok = false;
+
+    if (!gfx.gfxPresentCells(g, &surf)) {
+        io.write("FAIL - present clean\n");
+        return false;
+    }
+    if (!reportPresent(g, "clean", 1, 1, 0, 0)) ok = false;
 
     gfx.gfxRequestPresent(g);
-    if (!presentStep(g, &w)) {
-        io.write("FAIL - present request begin/end\n");
+    if (!gfx.gfxPresentCells(g, &surf)) {
+        io.write("FAIL - present request\n");
         return false;
     }
-    if (!reportPresent("request", &w, 2, 1, 0)) ok = false;
+    if (!reportPresent(g, "request", 2, 1, 1, 0)) ok = false;
 
-    if (!gfx.gfxBeginFrame(g)) {
-        io.write("FAIL - present clear begin\n");
+    std_cell.surfaceFillRect(&surf, 2, 2, 10, 4, 8, 8);
+    if (!gfx.gfxPresentCells(g, &surf)) {
+        io.write("FAIL - present fill_same\n");
         return false;
     }
-    gfx.gfxClear(g, 8);
-    if (!gfx.gfxEndFrame(g)) {
-        io.write("FAIL - present clear end\n");
+    if (!reportPresent(g, "fill_same", 3, 1, 1, 4)) ok = false;
+
+    std_cell.surfaceFillRect(&surf, 2, 2, 10, 4, 15, 4);
+    if (!gfx.gfxPresentCells(g, &surf)) {
+        io.write("FAIL - present fill_border\n");
         return false;
     }
-    gfx.gfxTestWork(g, &w);
-    if (!reportPresent("clear", &w, 3, 1, 1)) ok = false;
+    if (!reportPresent(g, "fill_border", 4, 1, 1, 8)) ok = false;
+
+    std_cell.surfaceClear(&surf, 8);
+    if (!gfx.gfxPresentCells(g, &surf)) {
+        io.write("FAIL - present clear\n");
+        return false;
+    }
+    if (!reportPresent(g, "clear", 5, 1, 1, 28)) ok = false;
 
     _ = gfx.gfxCellRestore(g);
-    if (!presentStep(g, &w)) {
-        io.write("FAIL - present restore begin/end\n");
+    if (!gfx.gfxPresentCells(g, &surf)) {
+        io.write("FAIL - present restore\n");
         return false;
     }
-    if (!reportPresent("restore", &w, 4, 1, 1)) ok = false;
-
-    if (!gfx.gfxBeginFrame(g)) {
-        io.write("FAIL - present fill_same begin\n");
-        return false;
-    }
-    gfx.gfxFillRect(g, 2, 2, 10, 4, 8, 8);
-    if (!gfx.gfxEndFrame(g)) {
-        io.write("FAIL - present fill_same end\n");
-        return false;
-    }
-    gfx.gfxTestWork(g, &w);
-    if (!reportPresent("fill_same", &w, 5, 1, 2)) ok = false;
-
-    if (!gfx.gfxBeginFrame(g)) {
-        io.write("FAIL - present fill_border begin\n");
-        return false;
-    }
-    gfx.gfxFillRect(g, 2, 2, 10, 4, 15, 4);
-    if (!gfx.gfxEndFrame(g)) {
-        io.write("FAIL - present fill_border end\n");
-        return false;
-    }
-    gfx.gfxTestWork(g, &w);
-    if (!reportPresent("fill_border", &w, 6, 1, 7)) ok = false;
+    if (!reportPresent(g, "restore", 6, 1, 2, 48)) ok = false;
 
     return ok;
 }
@@ -534,36 +572,18 @@ fn forceTextFallback() bool {
     return n == 1 and buf[0] == 49; // "1"
 }
 
-fn reportText(w: *const gfx.GfxWork) bool {
-    const ok = w.text_runs == 1 and w.text_uploads == 1
-        and w.text_glyph_blits == 0 and w.text_bg_fills == 0;
+fn reportText(g: *gfx.Gfx, label: []const u8, w: *const gfx.GfxWork,
+    runs: u32, uploads: u32, blits: u32) bool {
+    const ok = w.text_runs == runs and w.text_uploads == uploads
+        and w.text_glyph_blits == blits and w.text_bg_fills == 0
+        and shWorkMap(g);
     if (ok) {
-        io.write("ok - text run ");
+        io.write("ok - text ");
     } else {
-        io.write("FAIL - text run ");
+        io.write("FAIL - text ");
     }
-    io.write("text_runs=");
-    io.printInt(@intCast(i32, w.text_runs));
-    io.write(" text_uploads=");
-    io.printInt(@intCast(i32, w.text_uploads));
-    io.write(" text_glyph_blits=");
-    io.printInt(@intCast(i32, w.text_glyph_blits));
-    io.write(" text_bg_fills=");
-    io.printInt(@intCast(i32, w.text_bg_fills));
-    io.write("\n");
-    return ok;
-}
-
-fn reportTextFallback(w: *const gfx.GfxWork) bool {
-    const expected: u32 = @intCast(u32, TEXT_TEST_STR.len) * 2;
-    const ok = w.text_runs == 0 and w.text_uploads == 0
-        and w.text_glyph_blits == expected and w.text_bg_fills == 0;
-    if (ok) {
-        io.write("ok - text fallback ");
-    } else {
-        io.write("FAIL - text fallback ");
-    }
-    io.write("text_runs=");
+    io.write(label);
+    io.write(" text_runs=");
     io.printInt(@intCast(i32, w.text_runs));
     io.write(" text_uploads=");
     io.printInt(@intCast(i32, w.text_uploads));
@@ -589,22 +609,29 @@ fn runTextTest(g: *gfx.Gfx) bool {
     while (gfx.gfxPollEvent(g, &ev)) {}
     gfx.gfxTestWorkReset(g);
     var ok = true;
-
-    if (!gfx.gfxBeginFrame(g)) {
-        io.write("FAIL - text begin frame\n");
+    var surf: std_cell.Surface = undefined;
+    if (!initDemoSurface(&surf, @intCast(u16, COLS), @intCast(u16, ROWS))) {
+        io.write("FAIL - text surface init\n");
         return false;
     }
-    gfx.gfxDrawText(g, 0, 0, TEXT_TEST_STR, 14, 0);
-    if (!gfx.gfxEndFrame(g)) {
-        io.write("FAIL - text end frame\n");
+    std_cell.surfaceDrawText(&surf, 0, 0, TEXT_TEST_STR, 14, 0);
+    if (!gfx.gfxPresentCells(g, &surf)) {
+        io.write("FAIL - text present\n");
         return false;
     }
     var w: gfx.GfxWork = undefined;
     gfx.gfxTestWork(g, &w);
+    const info = gfx.gfxPresenterInfo(g);
+    const cache_active = info.kind == .glyph and info.caps.glyph_cache;
+    const text_len: u32 = @intCast(u32, TEXT_TEST_STR.len);
     if (forceTextFallback()) {
-        if (!reportTextFallback(&w)) ok = false;
+        if (!reportText(g, "fallback", &w, 0, 0, text_len * 2)) ok = false;
+    } else if (cache_active) {
+        if (!reportText(g, "run", &w, 1, text_len, text_len)) ok = false;
+    } else if (info.kind == .memory) {
+        if (!reportText(g, "run", &w, 1, 0, 0)) ok = false;
     } else {
-        if (!reportText(&w)) ok = false;
+        if (!reportText(g, "run", &w, 1, 1, 0)) ok = false;
     }
 
     // Snapshot the windowed grid before the single global Gfx is reused.
@@ -1032,17 +1059,13 @@ fn runBenchScenario(sc: metrics.Scenario, opt: *const BenchOpts,
     const g = benchOpen(opt.windowed);
     var ev: gfx.Event = undefined;
     while (gfx.gfxPollEvent(g, &ev)) {}
+    var surf: std_cell.Surface = undefined;
+    var surf_ready: bool = false;
 
     // Prime the first present once with the production paint path so idle
     // frames measure clean skips rather than the initial window present.
-    if (!gfx.gfxBeginFrame(g)) {
-        io.write("gfx_demo: bench prime begin failed\n");
-        gfx.gfxClose(g);
-        return false;
-    }
-    paint(g, &app);
-    if (!gfx.gfxEndFrame(g)) {
-        io.write("gfx_demo: bench prime end failed\n");
+    if (!paintFrame(g, &surf, &surf_ready, &app)) {
+        io.write("gfx_demo: bench prime present failed\n");
         gfx.gfxClose(g);
         return false;
     }
@@ -1067,23 +1090,17 @@ fn runBenchScenario(sc: metrics.Scenario, opt: *const BenchOpts,
     const total_start = benchNow();
     var paint_us: u64 = 0;
     var present_us: u64 = 0;
-    var lcells: u32 = 0;
-    var lruns: u32 = 0;
-    var lfills: u32 = 0;
-    var lpresents: u32 = 0;
-    var lskips: u32 = 0;
 
     var f: u32 = 0;
     while (f < opt.frames) : (f += 1) {
         if (sc == .cell_full) {
             app.frames = f + 1;
             const t0 = benchNow();
-            var ok = gfx.gfxBeginFrame(g);
-            if (ok) paint(g, &app);
+            var ok = paintBack(g, &surf, &surf_ready, &app);
             const t1 = benchNow();
             paint_us += metrics.ticksToUs(t1 - t0, freq);
             const tp0 = benchNow();
-            if (ok) ok = gfx.gfxEndFrame(g);
+            if (ok) ok = gfx.gfxPresentCells(g, &surf);
             const tp1 = benchNow();
             present_us += metrics.ticksToUs(tp1 - tp0, freq);
             if (!ok) {
@@ -1091,24 +1108,16 @@ fn runBenchScenario(sc: metrics.Scenario, opt: *const BenchOpts,
                 gfx.gfxClose(g);
                 return false;
             }
-            lcells += COLS * ROWS;
-            lruns += 10;
-            lfills += 10;
-            lpresents += 1;
         } else {
-            const t0 = benchNow();
-            var ok = gfx.gfxBeginFrame(g);
             const tp0 = benchNow();
-            if (ok) ok = gfx.gfxEndFrame(g);
+            const ok = gfx.gfxPresentCells(g, &surf);
             const tp1 = benchNow();
-            paint_us += metrics.ticksToUs(tp0 - t0, freq);
             present_us += metrics.ticksToUs(tp1 - tp0, freq);
             if (!ok) {
                 io.write("gfx_demo: bench idle frame failed\n");
                 gfx.gfxClose(g);
                 return false;
             }
-            lskips += 1;
         }
     }
     const total_end = benchNow();
@@ -1139,27 +1148,16 @@ fn runBenchScenario(sc: metrics.Scenario, opt: *const BenchOpts,
         }
     }
 
-    if (opt.windowed) {
-        var w: gfx.GfxWork = undefined;
-        gfx.gfxTestWork(g, &w);
-        sample.cells = lcells;
-        sample.runs = w.text_runs;
-        sample.presents = w.presents;
-        sample.skips = w.clean_skips;
-        sample.glyph_blits = w.text_glyph_blits;
-        sample.glyph_hits = 0;
-        sample.glyph_misses = w.text_uploads;
-        sample.fills = w.fill_calls;
-    } else {
-        sample.cells = lcells;
-        sample.runs = lruns;
-        sample.presents = lpresents;
-        sample.skips = lskips;
-        sample.glyph_blits = 0;
-        sample.glyph_hits = 0;
-        sample.glyph_misses = 0;
-        sample.fills = lfills;
-    }
+    var pst: std_present.PresenterStats = undefined;
+    gfx.gfxPresenterStats(g, &pst);
+    sample.cells = pst.changed_cells;
+    sample.runs = pst.cell_runs;
+    sample.presents = pst.presents;
+    sample.skips = pst.clean_skips;
+    sample.glyph_blits = pst.glyph_blits;
+    sample.glyph_hits = pst.glyph_cache_hits;
+    sample.glyph_misses = pst.glyph_cache_misses;
+    sample.fills = pst.fill_calls;
     sample.paint_us = paint_us;
     sample.present_us = present_us;
     gfx.gfxClose(g);
@@ -1168,8 +1166,8 @@ fn runBenchScenario(sc: metrics.Scenario, opt: *const BenchOpts,
 }
 
 fn runPresentBench(opt: *const BenchOpts) void {
-    if (!strEq(opt.mode, "legacy")) {
-        benchFail("shared mode not implemented until C6");
+    if (!strEq(opt.mode, "legacy") and !strEq(opt.mode, "shared")) {
+        benchFail("--mode must be legacy or shared");
     }
     if (!benchPresenterValid(opt.presenter)) {
         benchFail("--presenter must be auto|gdi|glyph|memory|d3d7");
@@ -1353,6 +1351,8 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         .disp_rows = ROWS,
         .last_ch = 0,
     };
+    var surf: std_cell.Surface = undefined;
+    var surf_ready: bool = false;
 
     var g: *gfx.Gfx = undefined;
     if (dump) {
@@ -1413,7 +1413,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         if (live_smoke) {
             // Direct C1 regression: a 0x0/minimized client is a no-op present.
             _ = gfx.gfxTestMinimize(g);
-            if (!gfx.gfxBeginFrame(g) or !gfx.gfxEndFrame(g)) {
+            if (!paintFrame(g, &surf, &surf_ready, &app)) {
                 gfx.gfxClose(g);
                 io.write("gfx_demo: minimized frame was not a no-op\n");
                 @exit(@intCast(u8, 1));
@@ -1428,12 +1428,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
                     if (!handleEvent(&app, &lev)) break;
                 }
                 if (app.quit) break;
-                if (!gfx.gfxBeginFrame(g)) {
-                    io.sleepMs(16);
-                    continue;
-                }
-                paint(g, &app);
-                if (!gfx.gfxEndFrame(g)) {
+                if (!paintFrame(g, &surf, &surf_ready, &app)) {
                     io.sleepMs(16);
                     continue;
                 }
@@ -1465,12 +1460,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
                 if (!handleEvent(&app, &ev)) break;
             }
             if (app.quit) break;
-            if (!gfx.gfxBeginFrame(g)) {
-                io.sleepMs(16);
-                continue;
-            }
-            paint(g, &app);
-            if (!gfx.gfxEndFrame(g)) {
+            if (!paintFrame(g, &surf, &surf_ready, &app)) {
                 io.sleepMs(16);
                 continue;
             }
@@ -1491,16 +1481,9 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
                 _ = handleEvent(&app, &ev);
             }
         }
-        if (!gfx.gfxBeginFrame(g)) {
+        if (!paintFrame(g, &surf, &surf_ready, &app)) {
             gfx.gfxClose(g);
-            io.write("gfx_demo: begin frame failed\n");
-            @exit(@intCast(u8, 1));
-            return;
-        }
-        paint(g, &app);
-        if (!gfx.gfxEndFrame(g)) {
-            gfx.gfxClose(g);
-            io.write("gfx_demo: end frame failed (Blt)\n");
+            io.write("gfx_demo: paint frame failed\n");
             @exit(@intCast(u8, 1));
             return;
         }

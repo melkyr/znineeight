@@ -18,9 +18,10 @@ qrtool.exe --capacity
 - Default: encode `<payload>` and write `<out.bmp>` as a 1-bit BMP at 4 pixels
   per module with the 4-module QR quiet zone. The output is black/white
   (palette index 0 black, 1 white); dark QR modules are black.
-- `--show`: Windows-only. Opens an 80x40 `std_gfx` cell window and draws two
-  characters per module (`##` dark, spaces light), including the quiet zone.
-  Press `q`/`Q`/Esc or close the window to exit.
+- `--show`: Windows-only. Opens an 80x40 `std_gfx` cell window, paints a
+  retained `std_cell.Surface` with two characters per module (`##` dark,
+  spaces light), including the quiet zone, and presents it through the shared
+  cell presenter. Press `q`/`Q`/Esc or close the window to exit.
 - `--capacity`: print the maximum payload and the version table.
 - Payloads above 134 bytes return `TooLong` before the output file is opened, so
   no partial BMP is created. A later header/row/flush failure removes the

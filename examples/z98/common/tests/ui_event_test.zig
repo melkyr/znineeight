@@ -365,7 +365,8 @@ fn matrixCase(g: *gfx.Gfx, adapter: *ui_gfx.Adapter, ui: *std_ui.Ui, st: *pal.St
             std_ui.uiLayout(ui);
             clip_ok = withinGrid(ui);
             // Seed stale content in any gfx mirror cells outside the capped
-            // shadow grid so the clear frame must blank them.
+            // shadow grid so the clear frame must blank them. This keeps
+            // legacy immediate API coverage for the stale-mirror clear.
             var seeded_cell = false;
             var seed_x: u32 = 0;
             var seed_y: u32 = 0;
@@ -648,6 +649,7 @@ fn run(g: *gfx.Gfx) void {
     matrixCase(g, &adapter, &ui, st, 1024, 768, "matrix_1024x768_fit", "matrix_1024x768_clamp", "matrix_1024x768_no_clip", "matrix_1024x768_remainder", "matrix_1024x768_remainder_clear", true, now + 30);
     now += 100;
 
+    ui_gfx.close(&adapter);
     if (g_fail != 0) {
         std.io.write("ui_event_test FAIL\n");
         std.os.exit(1);

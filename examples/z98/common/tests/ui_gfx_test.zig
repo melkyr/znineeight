@@ -159,6 +159,19 @@ fn shadowCell(adapter: *ui_gfx.Adapter, x: u16, y: u16) std_ui.Cell {
     return adapter.shadow.front[idx];
 }
 
+// Additive shared API gate: GfxWork mirrors PresenterStats per the pinned C4
+// mapping (text_bg_fills is the reserved legacy zero).
+fn workMapOk(g: *gfx.Gfx) bool {
+    var w: gfx.GfxWork = undefined;
+    var p: std_present.PresenterStats = undefined;
+    gfx.gfxTestWork(g, &w);
+    gfx.gfxPresenterStats(g, &p);
+    return w.presents == p.presents and w.clean_skips == p.clean_skips and
+        w.forced_presents == p.forced_presents and w.fill_calls == p.fill_calls and
+        w.text_runs == p.cell_runs and w.text_uploads == p.glyph_cache_misses and
+        w.text_glyph_blits == p.glyph_blits and w.text_bg_fills == 0;
+}
+
 fn sharedChecks(adapter: *ui_gfx.Adapter, g: *gfx.Gfx) void {
     var ar_buf: [1024]u8 = undefined;
     var ar = @import("std_arena.zig").init(ar_buf[0..]);
@@ -176,6 +189,9 @@ fn sharedChecks(adapter: *ui_gfx.Adapter, g: *gfx.Gfx) void {
     ck("shared_first_forced", stats.presents == 1 and stats.forced_presents == 1);
     ck("shared_first_runs", stats.changed_cells == 30 and stats.cell_runs == 3 and
         stats.fill_calls >= 3 and stats.fill_calls <= 4);
+    const pinfo = gfx.gfxPresenterInfo(g);
+    ck("shared_presenter_info", pinfo.kind != .d3d7 and pinfo.name.len > 0);
+    ck("shared_work_map", workMapOk(g));
 
     // Second frame: only two style runs change (0..1 same style, 4 distinct).
     putUiBack(&ui, 0, 0, 'X', tokenOf(.text), tokenOf(.panel));
