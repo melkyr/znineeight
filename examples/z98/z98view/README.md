@@ -4,8 +4,10 @@
 
 `z98view.exe` opens a PNG, JPEG, GIF, BMP, TGA, or PNM image, fits it into a
 window sized to the image clipped to the desktop work area, presents it through
-the shared `std_gfx_px` pixel tier, and exits on Esc (or window close). It is a
-no-CRT Win9x PE32 tool. Zoom, tray, and timers are intentionally absent.
+the shared `std_gfx_px` RGB32 pixel surface/presenter (nearest scaled present,
+explicit damage, presenter info/stats, restore full repaint), and exits on Esc
+(or window close). It is a no-CRT Win9x PE32 tool. Zoom, tray, and timers are
+intentionally absent.
 
 ## Usage
 
@@ -89,7 +91,7 @@ zero/tiny work area (below 64x64 on either axis) falls back to 640x480 and logs
   `gpaAlloc`/`gpaFree`). The `source` arena and decode `scratch` are freed
   after decode, before the compose arena is allocated; fit `scratch` is freed
   after `fitCrop`. There is no 40 MiB static BSS.
-- The budget excludes the existing `std_gfx_px` 565 surface (<=3.84 MB at
+- The budget excludes the shared `std_gfx_px` RGB32 surface (<=7.68 MB at
   1600x1200), the stack, and code.
 - Formats/options that fit: PNG, baseline JPEG, GIF (first frame), uncompressed
   `BI_RGB` BMP, TGA, and binary P5/P6 PNM with maxval <=255, in default
@@ -132,9 +134,12 @@ intermediate would be 9.6 MB) and logs `jpeg-scale=1/4`, a 1000x800 PNG logs
 `png-downscale=WxH` while the window clips it (and `full` once it does not), a
 1601x600 PNG uses `min(target, source)` per axis, a >2,000,000-pixel PNG
 streams through `png-downscale=1600x1200`, and a zero/tiny work area falls back
-to 640x480 with a logged reason. Finally it builds/runs the native
-`tests/budget_test.zig` full and scaled fit-budget cases (scratch <=8,000,000 B,
-live <=24,000,000 B). The tiny fixtures were generated once with ImageMagick
+to 640x480 with a logged reason. It also validates headless `--present-bench`
+legacy/shared schema-v2 `pixel_pan`/`pixel_scale` rows with pinned `--verify`
+hashes and windowed shared-schema presenter reporting. Finally it builds/runs
+the native `tests/budget_test.zig` full and scaled fit-budget cases
+(scratch <=8,000,000 B, live <=24,000,000 B) plus the pure shared pixel
+presenter info/stats/damage contract. The tiny fixtures were generated once with ImageMagick
 (`-strip`, 8x8 gradient; `PNG24`, `JPEG`, `BMP3`, `GIF`, uncompressed `TGA`,
 8-bit `PPM`, and an Adam7-interlaced `PNG`); the scaled fixtures are committed
 3000x2000/4000x3000/4000x2000 gradient JPEGs and 1000x800/1601x600/1601x1250
