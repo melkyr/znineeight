@@ -274,11 +274,18 @@ fn ensureLegacyShadow(a: *Adapter) bool {
     return ensureShadow(a, gc, gr);
 }
 
-fn clearShadow(a: *Adapter) void {
+fn fullSurfaceClear(a: *Adapter) bool {
     const surface = tokenToPalette(a.theme, @intCast(u8, @enumToInt(std_ui.ThemeToken.surface))) orelse 0;
-    std_cell.surfaceClear(&a.shadow, surface);
-    std_cell.surfaceInvalidateAll(&a.shadow);
+    if (!gfx.gfxBeginFrame(a.g)) return false;
+    // gfxClear clears the whole client-sized back surface (including any
+    // sub-cell/capped-grid remainder) and blanks every legacy mirror cell.
+    gfx.gfxClear(a.g, surface);
     gfx.gfxInvalidateAll(a.g);
+    if (a.shadow.cols != 0 and a.shadow.rows != 0) {
+        std_cell.surfaceClear(&a.shadow, surface);
+        std_cell.surfaceInvalidateAll(&a.shadow);
+    }
+    return true;
 }
 
 fn sharedPresent(ctx: *void, semantic: *std_cell.Surface) bool {
@@ -289,9 +296,9 @@ fn sharedPresent(ctx: *void, semantic: *std_cell.Surface) bool {
         gfx.gfxInvalidateAll(a.g);
     }
     if (a.clear_pending) {
+        if (!fullSurfaceClear(a)) return false;
         a.clear_pending = false;
         a.clear_count += 1;
-        gfx.gfxInvalidateAll(a.g);
     }
     const scols: usize = @intCast(usize, semantic.cols);
     const dcols: usize = @intCast(usize, a.shadow.cols);
@@ -335,9 +342,9 @@ fn begin(ctx: *void) bool {
     const a = adapterOf(ctx);
     if (!ensureLegacyShadow(a)) return false;
     if (a.clear_pending) {
+        if (!fullSurfaceClear(a)) return false;
         a.clear_pending = false;
         a.clear_count += 1;
-        clearShadow(a);
     }
     return true;
 }

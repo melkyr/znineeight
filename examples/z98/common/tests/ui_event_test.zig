@@ -23,6 +23,12 @@ const ID_EDIT: u16 = 3;
 const FILL_IDX: usize = 0;
 const RIGHT_IDX: usize = 1;
 const EDIT_IDX: usize = 2;
+// Solarized surface palette index 0 as a GDI COLORREF: rgb(fd,f6,e3).
+const SURFACE_SOLARIZED_COLORREF: u32 = 0x00E3F6FD;
+
+pub extern "stdcall" fn GetDC(hwnd: *void) *void;
+pub extern "stdcall" fn ReleaseDC(hwnd: *void, hdc: *void) i32;
+pub extern "stdcall" fn GetPixel(hdc: *void, x: i32, y: i32) u32;
 
 // std_ui ThemeToken values used by the caret cell.
 const TOKEN_SURFACE: u8 = 0;
@@ -111,6 +117,31 @@ fn isShortcut(ev: *const std_ui.UiEvent) bool {
     if (ev.kind != .key) return false;
     if (ev.code != 0x53) return false; // 'S'
     return (ev.mods & std_ui.MOD_CTRL) != 0 or (ev.mods & std_ui.MOD_ALT) != 0;
+}
+
+fn clientPixelIs(st: *pal.State, x: u32, y: u32, want: u32) bool {
+    const hdc = GetDC(st.hwnd);
+    if (@ptrToInt(hdc) == 0) return false;
+    const got = GetPixel(hdc, @intCast(i32, x), @intCast(i32, y));
+    _ = ReleaseDC(st.hwnd, hdc);
+    return got == want;
+}
+
+// Return the char at cell (x,y) from gfxDumpGrid, or ' ' when the trimmed
+// trailing-space row is shorter than x.
+fn dumpCellChar(dump: []const u8, x: u32, y: u32) u8 {
+    var row: u32 = 0;
+    var p: usize = 0;
+    while (row < y) : (row += 1) {
+        while (p < dump.len and dump[p] != 10) : (p += 1) {}
+        if (p < dump.len) p += 1;
+    }
+    var col: u32 = 0;
+    while (p < dump.len and dump[p] != 10 and col < x) : (col += 1) {
+        p += 1;
+    }
+    if (col < x or p >= dump.len or dump[p] == 10) return ' ';
+    return dump[p];
 }
 
 fn drain(g: *gfx.Gfx) void {
@@ -306,12 +337,13 @@ fn dragLive(g: *gfx.Gfx, adapter: *ui_gfx.Adapter, st: *pal.State, cw: u32, ch: 
 // assert the fitted grid (fit), the floor/cap range (clamp), that every
 // laid-out widget stays inside that grid (no clipped controls), and that the
 // full-client clear painted any capped-grid/sub-cell remainder.
-fn matrixCase(g: *gfx.Gfx, adapter: *ui_gfx.Adapter, ui: *std_ui.Ui, st: *pal.State, w: u32, h: u32, name_fit: []const u8, name_clamp: []const u8, name_clip: []const u8, name_paint: []const u8, expect_remainder: bool, now_start: u32) void {
+fn matrixCase(g: *gfx.Gfx, adapter: *ui_gfx.Adapter, ui: *std_ui.Ui, st: *pal.State, w: u32, h: u32, name_fit: []const u8, name_clamp: []const u8, name_clip: []const u8, name_paint: []const u8, name_remainder: []const u8, expect_remainder: bool, now_start: u32) void {
     var now = now_start;
     var fit_ok = false;
     var clamp_ok = false;
     var clip_ok = false;
     var paint_ok = false;
+    var remainder_clear_ok = false;
     if (pal.testResizePixels(st, w, h)) {
         if (nextEvent(g, .resize)) |raw| {
             var cw: u32 = 0;
@@ -332,6 +364,19 @@ fn matrixCase(g: *gfx.Gfx, adapter: *ui_gfx.Adapter, ui: *std_ui.Ui, st: *pal.St
             _ = std_ui.uiHandle(ui, &ev);
             std_ui.uiLayout(ui);
             clip_ok = withinGrid(ui);
+            // Seed stale content in any gfx mirror cells outside the capped
+            // shadow grid so the clear frame must blank them.
+            var seeded_cell = false;
+            var seed_x: u32 = 0;
+            var seed_y: u32 = 0;
+            if (st.cols > geom.cols or st.rows > geom.rows) {
+                if (st.cols > geom.cols) seed_x = @intCast(u32, geom.cols);
+                if (st.rows > geom.rows) seed_y = @intCast(u32, geom.rows);
+                _ = gfx.gfxBeginFrame(g);
+                gfx.gfxDrawText(g, seed_x, seed_y, "QQ", 2, 0);
+                _ = gfx.gfxEndFrame(g);
+                seeded_cell = true;
+            }
             const before_clears = adapter.clear_count;
             _ = ui_gfx.drawFrame(adapter, ui, now);
             const grid_w = geom.cols * cw;
@@ -340,12 +385,35 @@ fn matrixCase(g: *gfx.Gfx, adapter: *ui_gfx.Adapter, ui: *std_ui.Ui, st: *pal.St
             paint_ok = adapter.clear_count == before_clears + 1 and
                 st.bufw >= grid_w and st.bufh >= grid_h and
                 has_remainder == expect_remainder;
+            var rem_ok = true;
+            if (has_remainder) {
+                if (st.bufw > grid_w) {
+                    const rx: u32 = grid_w + 2;
+                    const ry: u32 = if (st.ch > 0) st.ch / 2 else 0;
+                    if (rx >= st.bufw or !clientPixelIs(st, rx, ry, SURFACE_SOLARIZED_COLORREF)) {
+                        rem_ok = false;
+                    }
+                }
+                if (st.bufh > grid_h) {
+                    const bx: u32 = if (st.cw > 0) st.cw / 2 else 0;
+                    const by: u32 = grid_h + 2;
+                    if (by >= st.bufh or !clientPixelIs(st, bx, by, SURFACE_SOLARIZED_COLORREF)) {
+                        rem_ok = false;
+                    }
+                }
+            }
+            if (seeded_cell) {
+                const dump = gfx.gfxDumpGrid(g);
+                if (dumpCellChar(dump, seed_x, seed_y) != ' ') rem_ok = false;
+            }
+            remainder_clear_ok = rem_ok;
         }
     }
     ck(name_fit, fit_ok);
     ck(name_clamp, clamp_ok);
     ck(name_clip, clip_ok);
     ck(name_paint, paint_ok);
+    ck(name_remainder, remainder_clear_ok);
 }
 
 fn run(g: *gfx.Gfx) void {
@@ -575,9 +643,9 @@ fn run(g: *gfx.Gfx) void {
     // Resolution matrix: the same live window, resized to each display size,
     // must fit the logical grid, clamp it into the shared 80x25..100x40 range,
     // and keep every widget inside the resulting grid (no clipped controls).
-    matrixCase(g, &adapter, &ui, st, 640, 480, "matrix_640x480_fit", "matrix_640x480_clamp", "matrix_640x480_no_clip", "matrix_640x480_clear", false, now + 10);
-    matrixCase(g, &adapter, &ui, st, 800, 600, "matrix_800x600_fit", "matrix_800x600_clamp", "matrix_800x600_no_clip", "matrix_800x600_remainder", true, now + 20);
-    matrixCase(g, &adapter, &ui, st, 1024, 768, "matrix_1024x768_fit", "matrix_1024x768_clamp", "matrix_1024x768_no_clip", "matrix_1024x768_remainder", true, now + 30);
+    matrixCase(g, &adapter, &ui, st, 640, 480, "matrix_640x480_fit", "matrix_640x480_clamp", "matrix_640x480_no_clip", "matrix_640x480_clear", "matrix_640x480_clear_surface", false, now + 10);
+    matrixCase(g, &adapter, &ui, st, 800, 600, "matrix_800x600_fit", "matrix_800x600_clamp", "matrix_800x600_no_clip", "matrix_800x600_remainder", "matrix_800x600_remainder_clear", true, now + 20);
+    matrixCase(g, &adapter, &ui, st, 1024, 768, "matrix_1024x768_fit", "matrix_1024x768_clamp", "matrix_1024x768_no_clip", "matrix_1024x768_remainder", "matrix_1024x768_remainder_clear", true, now + 30);
     now += 100;
 
     if (g_fail != 0) {

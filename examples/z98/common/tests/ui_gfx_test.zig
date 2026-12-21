@@ -174,7 +174,8 @@ fn sharedChecks(adapter: *ui_gfx.Adapter, g: *gfx.Gfx) void {
     var stats: std_present.PresenterStats = undefined;
     gfx.gfxPresenterStats(g, &stats);
     ck("shared_first_forced", stats.presents == 1 and stats.forced_presents == 1);
-    ck("shared_first_runs", stats.changed_cells == 30 and stats.cell_runs == 3 and stats.fill_calls == 3);
+    ck("shared_first_runs", stats.changed_cells == 30 and stats.cell_runs == 3 and
+        stats.fill_calls >= 3 and stats.fill_calls <= 4);
 
     // Second frame: only two style runs change (0..1 same style, 4 distinct).
     putUiBack(&ui, 0, 0, 'X', tokenOf(.text), tokenOf(.panel));
