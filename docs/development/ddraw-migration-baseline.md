@@ -57,9 +57,13 @@ Linux-hosted Wine evidence only.
 - E3 per-app hook additions: `--present-bench` on z9edit harness, gfx_demo,
   z98view, undersanded windowed entry and z9gb (scale 1..4), plus present_bench
   accepting `--present-bench` as a no-op for the shared grammar. Each emits
-  schema-v2 lines from its production paint/present path; shared mode fails
-  closed until C6; `--verify` checks content/invariants (windowed pixel paths
-  verify invariants only where readback is unavailable). z9gb windowed legacy
+  schema-v2 lines from its production paint/present path; in the frozen
+  pre-C6 baseline package these app hooks fail closed on shared mode (historical
+  E3 behavior; C6 implements `present_bench --mode shared` as recorded in the
+  preliminary shared section above, and per-app shared hooks are completed with
+  their Phase M production-path migrations); `--verify` checks
+  content/invariants (windowed pixel paths verify invariants only where readback
+  is unavailable). z9gb windowed legacy
   raw `std_ddraw` reporting uses the documented legacy pixel mapping
   `presenter=gdi` (schema v2 has no ddraw kind) with `fallback=1` only when
   `std_ddraw_pal` actually takes its software nearest-neighbour staging path
@@ -312,11 +316,22 @@ Headless production count/hash (not a schema line; production `--fb-out` path):
 bin\z9gb.exe --headless --rom data\minimal.gb --scale 1 --frames 60 --fb-out headless_s1.fb
 ```
 
-present_bench aggregate harness (both modes; legacy E2, shared C6):
+present_bench aggregate harness — frozen baseline package commands (legacy
+only; the frozen E3 `bin\present_bench.exe` predates C6 and rejects shared
+mode with exit 2):
 
 ```bat
 set PRESENT_HARDWARE=win98-p4-dd7&&bin\present_bench.exe --mode legacy --scenario all --headless --frames 30 --verify
 set PRESENT_HARDWARE=win98-p4-dd7&&bin\present_bench.exe --mode legacy --scenario all --windowed --frames 30 --verify
+```
+
+present_bench aggregate harness — shared C6 mode (run from the shared package
+root built in S1, e.g. `lin_bin\ddraw_stop\shared_v184`; the baseline package
+binary does not implement shared mode):
+
+```bat
+set PRESENT_HARDWARE=win98-p4-dd7&&bin\present_bench.exe --mode shared --scenario all --headless --frames 30 --verify
+set PRESENT_HARDWARE=win98-p4-dd7&&bin\present_bench.exe --mode shared --scenario all --windowed --frames 30 --verify
 ```
 
 Kit visual/launch smoke: verify `kit/manifest.txt` lists the 20 prebuilt apps,
@@ -340,5 +355,7 @@ Operator must record the actual target schema-v2 lines, presenter/fallback
 values, visual/functional checks, and separate BSS/RSS/arena+GPA measurements
 in the STOP review (`docs/development/ddraw-stop-review.md`, S2). No fake or
 pre-filled hardware values are permitted; missing target evidence is
-STOP-present. Shared-mode benchmarking and post-migration comparison are
-implemented in C6/M tasks and are intentionally absent from this baseline.
+STOP-present. The frozen baseline package and manifest intentionally contain
+legacy commands only; `present_bench --mode shared` is implemented in C6 (see
+preliminary host shared evidence above) and the shared operator commands target
+the shared_v184 package built in S1, not this frozen baseline.

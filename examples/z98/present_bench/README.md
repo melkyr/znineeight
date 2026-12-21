@@ -217,9 +217,15 @@ presenter state or the deterministic model:
   presenter results and can differ from legacy scripted weights (for example
   memory shared counts run fills; windowed DDraw `cell_scroll` force-invalidates
   the requested rect and reports the fallback repaint run count). Memory mode
-  has no glyph rasterizer/cache, so glyph fields are zero; windowed glyph
-  presenter reports actual cache hits/misses/blits (and remains zero when a
-  forced GDI/fallback presenter has no glyph path).
+  has no glyph rasterizer/cache, so glyph_blits/hits/misses are zero. Windowed
+  glyph presenter reports actual cache hits/misses/blits. With a forced
+  GDI/fallback presenter (no glyph-cache path), `glyph_blits` and `glyph_hits`
+  stay zero, but `glyph_misses` can be non-zero because the existing atlas/run
+  fallback records text-run uploads in `PresenterStats.glyph_cache_misses`
+  (`statsAddTextRun`); for example `--presenter gdi` `cell_typing` reports
+  `glyph_blits=0 glyph_hits=0 glyph_misses=5` over 5 frames. Run-path uploads
+  are likewise counted as misses when `Z98_GFX_NO_GLYPH_CACHE=1` selects the
+  atlas/run fallback.
 - **Pixel counts** — `presents`=`PresenterStats.presents` from
   `gfxPxPresenterStats`; `skips`, cell fields, fills and glyph fields are zero.
   Both shared pixel scenarios call `gfxPxDamage` each frame and present through
