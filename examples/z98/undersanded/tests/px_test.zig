@@ -44,6 +44,7 @@ var arena_buf: [64 * 1024]u8 = undefined;
 var arena: arena_mod.Arena = undefined;
 var empty_px: [1]u8 = [1]u8{0};
 var core_canvas: [640 * 480 * 2]u8 = undefined;
+var rgb32_canvas: [4 * 4 * 4]u8 = undefined;
 
 fn report(name: []const u8, ok: bool) void {
     if (ok) {
@@ -315,6 +316,94 @@ fn tSurfaceLostRepaint() bool {
     return goldenMatches(c2);
 }
 
+fn srcEq(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
+fn srcContains(hay: []const u8, needle: []const u8) bool {
+    if (needle.len == 0) return true;
+    if (needle.len > hay.len) return false;
+    var i: usize = 0;
+    while (i + needle.len <= hay.len) : (i += 1) {
+        if (srcEq(hay[i .. i + needle.len], needle)) return true;
+    }
+    return false;
+}
+
+fn readSrc(path: []const u8) ?[]const u8 {
+    arena = arena_mod.init(arena_buf[0..]);
+    const data = file_mod.readAll(&arena, path) catch return null;
+    return data;
+}
+
+fn tPresenterDamageRestore() bool {
+    const handle = core.gfxPxOpenRgb32Memory(4, 4, rgb32_canvas[0..]) catch return false;
+    const info = core.gfxPxPresenterInfo(handle);
+    if (@enumToInt(info.kind) != 0 or !srcEq(info.name, "memory")) return false;
+    var st: core.PresenterStats = undefined;
+    core.gfxPxPresenterStats(handle, &st);
+    if (st.presents != 0 or st.pixel_rects != 0 or st.forced_presents != 0) return false;
+    if (handle.opaque.damage_count != 0) return false;
+
+    core.gfxPxDamage(handle, 0, 0, 2, 2);
+    core.gfxPxDamage(handle, 2, 0, 2, 2);
+    if (handle.opaque.damage_count != 1) return false;
+    if (handle.opaque.damage[0].x != 0 or handle.opaque.damage[0].y != 0
+        or handle.opaque.damage[0].w != 4 or handle.opaque.damage[0].h != 2) return false;
+    if (!core.gfxPxPresentScaled(handle, 1, 0)) return false;
+    core.gfxPxPresenterStats(handle, &st);
+    if (handle.opaque.damage_count != 0) return false;
+    if (st.presents != 1 or st.pixel_rects != 1 or st.forced_presents != 0) return false;
+
+    core.pxCoreMarkSurfaceLost(handle.opaque);
+    if (!core.pxCoreSurfaceLost(handle.opaque)) return false;
+    core.pxCoreMarkRestored(handle.opaque);
+    if (core.pxCoreSurfaceLost(handle.opaque)) return false;
+    if (!core.pxCoreNeedsFullRepaint(handle.opaque)) return false;
+    core.gfxPxDamage(handle, 0, 0, 4, 4);
+    if (!core.gfxPxPresentScaled(handle, 1, 0)) return false;
+    core.pxCoreClearFullRepaint(handle.opaque);
+    core.gfxPxPresenterStats(handle, &st);
+    if (handle.opaque.damage_count != 0) return false;
+    if (st.presents != 2 or st.pixel_rects != 2 or st.forced_presents != 1) return false;
+    return !core.pxCoreNeedsFullRepaint(handle.opaque);
+}
+
+fn tHybridSourceWiring() bool {
+    const frame_src = readSrc("examples/z98/undersanded/frame_gfx.zig") orelse return false;
+    if (!srcContains(frame_src, "px.gfxPxDamage(")) return false;
+    if (!srcContains(frame_src, "px.gfxPxRestore(")) return false;
+    if (!srcContains(frame_src, "px.gfxPxPresenterInfo(")) return false;
+    if (!srcContains(frame_src, "px.gfxPxPresenterStats(")) return false;
+    if (!srcContains(frame_src, "layer.begin(")) return false;
+    if (!srcContains(frame_src, "layer.LAYER_CELL, false, fallback")) return false;
+    if (!srcContains(frame_src, "layer.LAYER_PIXEL")) return false;
+    if (!srcContains(frame_src, "cell_layer.paint(")) return false;
+    if (srcContains(frame_src, "gfx.gfxDrawText(")) return false;
+    if (srcContains(frame_src, "gfx.gfxFillRect(")) return false;
+    if (srcContains(frame_src, "gfx.gfxBeginFrame(")) return false;
+    if (srcContains(frame_src, "gfx.gfxEndFrame(")) return false;
+
+    const cell_src = readSrc("examples/z98/undersanded/cell_layer.zig") orelse return false;
+    if (!srcContains(cell_src, "gfx.gfxPresentCells(")) return false;
+    if (srcContains(cell_src, "gfx.gfxDrawText(")) return false;
+    if (srcContains(cell_src, "gfx.gfxFillRect(")) return false;
+    if (srcContains(cell_src, "gfx.gfxScroll(")) return false;
+
+    const app_src = readSrc("examples/z98/undersanded/app.zig") orelse return false;
+    if (!srcContains(app_src, "frame.drawSkeletonLine(")) return false;
+    if (!srcContains(app_src, "gfx_px.gfxPxAttach(")) return false;
+    if (srcContains(app_src, "gfx.gfxDrawText(")) return false;
+    if (srcContains(app_src, "gfx.gfxBeginFrame(")) return false;
+    if (srcContains(app_src, "gfx.gfxEndFrame(")) return false;
+    return true;
+}
+
 pub fn main() void {
     _ = assets.load(ASSETS_DIR);
     const dump = goldenDump();
@@ -332,6 +421,8 @@ pub fn main() void {
     report("tool_status_line_69_cols", tToolStatus());
     report("perf_log_shape_pinned", tPerfShape());
     report("surface_lost_full_repaint_after_restore", tSurfaceLostRepaint());
+    report("presenter_damage_restore_transitions", tPresenterDamageRestore());
+    report("hybrid_source_wiring", tHybridSourceWiring());
 
     if (fails != 0) {
         io.write("px_test FAIL\n");

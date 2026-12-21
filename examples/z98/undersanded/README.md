@@ -76,6 +76,15 @@ The pixel tier is attached once after content boot (`gfxPxAttach`). If attach
 fails (including a depth below 16bpp) the session stays in all-cell mode and the
 reason is logged once to `errors.log`; an art frame that loses its surface is
 restored and fully repainted, and only a failed restore falls back to cells.
+
+The hybrid presentation runs on the shared substrate: the cell fallback paints
+a retained `std_cell.Surface` through `gfxPresentCells` (full client clear on
+layer/size/theme/restore/fallback invalidation, per-cell diff otherwise), and
+the attached pixel surface renders art/pages through the shared `std_gfx_px`
+presenter with explicit per-region damage (`gfxPxDamage`) and full restore
+repaint. Switching between the cell and attached pixel layers forces full
+invalidation of the target layer before painting; the two layers are never
+alpha-composed simultaneously.
 Mouse clicks are translated
 only in the live fight: the four exported button rects synthesize the same
 `S`/`R`/`E`/`F` key. Rendering never initialises RNG or advances game phases.
@@ -90,6 +99,11 @@ perf frames=N p50=Xms p95=Yms p99=Zms
 
 Frame timings are diagnostics only, never a gate. `--perf` is a `under.exe`
 flag; console tool flags are routed by `undtool.exe` before this loop.
+
+`under.exe --present-bench --windowed --mode legacy|shared --scenario
+cell_typing|cell_full|all --frames N [--verify]` drives the production
+`frame_gfx.sceneDraw` path and emits schema-v2 `PRESENT_METRIC` rows with
+presenter/fallback from the shared cell/pixel presenter APIs.
 
 ## Skeleton behaviour
 

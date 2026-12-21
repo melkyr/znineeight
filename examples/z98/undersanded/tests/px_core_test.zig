@@ -905,6 +905,36 @@ fn tCoalesceRects() bool {
     return true;
 }
 
+fn tDamageCoalesceRestoreFlags() bool {
+    const g = core.gfxPxOpenRgb32Memory(16, 16, core_canvas[0..]) catch return false;
+    if (g.opaque.damage_count != 0) return false;
+    core.gfxPxDamage(g, 0, 0, 4, 4);
+    core.gfxPxDamage(g, 4, 0, 4, 4);
+    if (g.opaque.damage_count != 1) return false;
+    if (g.opaque.damage[0].w != 8 or g.opaque.damage[0].h != 4) return false;
+    core.gfxPxDamage(g, 0, 4, 8, 2);
+    if (g.opaque.damage_count != 1) return false;
+    if (g.opaque.damage[0].w != 8 or g.opaque.damage[0].h != 6) return false;
+    core.gfxPxDamage(g, 10, 10, 2, 2);
+    if (g.opaque.damage_count != 2) return false;
+    if (!core.gfxPxPresentScaled(g, 1, 0)) return false;
+    if (g.opaque.damage_count != 0) return false;
+    var st: core.PresenterStats = undefined;
+    core.gfxPxPresenterStats(g, &st);
+    if (st.presents != 1 or st.pixel_rects != 1 or st.forced_presents != 0) return false;
+    core.pxCoreMarkSurfaceLost(g.opaque);
+    core.pxCoreMarkRestored(g.opaque);
+    if (core.pxCoreSurfaceLost(g.opaque)) return false;
+    if (!core.pxCoreNeedsFullRepaint(g.opaque)) return false;
+    core.gfxPxDamage(g, 0, 0, 16, 16);
+    if (!core.gfxPxPresentScaled(g, 1, 0)) return false;
+    core.pxCoreClearFullRepaint(g.opaque);
+    core.gfxPxPresenterStats(g, &st);
+    if (st.presents != 2 or st.forced_presents != 1) return false;
+    if (g.opaque.damage_count != 0) return false;
+    return !core.pxCoreNeedsFullRepaint(g.opaque);
+}
+
 pub fn main() void {
     report("memory_open_dimensions", tOpenMemory());
     report("repaint_flag_set_clear", tRepaintFlagSemantics());
@@ -925,6 +955,7 @@ pub fn main() void {
     report("glyph_run_byte_equivalence", tGlyphRunEquivalence());
     report("glyph_run_counters", tGlyphRunCounters());
     report("coalesce_rects_exact", tCoalesceRects());
+    report("damage_coalesce_restore_flags", tDamageCoalesceRestoreFlags());
 
     if (fails != 0) os.exit(1);
     io.write("px_core_test PASS\n");

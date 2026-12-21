@@ -5,9 +5,6 @@
 // dirty page-row bands, progressive full-page chunks, and fight dirty rects
 // after the first full frame. Also parks an input event seen between chunks so
 // the loop can cancel/restart a job without losing the key.
-//
-// Pure presentation only: all decisions still flow through nav.* / game state
-// before sceneDraw is called. No RNG, phase, save or gameplay change.
 
 const gfx = @import("std_gfx.zig");
 const px = @import("std_gfx_px.zig");
@@ -23,6 +20,8 @@ const expedition = @import("expedition.zig");
 const perf = @import("perf.zig");
 const geometry = @import("geometry.zig");
 const metrics = @import("../common/present_metrics.zig");
+const cell_layer = @import("cell_layer.zig");
+const layer = @import("hybrid_layer.zig");
 
 var g_bench_on: bool = false;
 var g_bench_presents: u32 = 0;
@@ -66,6 +65,32 @@ fn benchPresentRects(p: *px.Gfx, rects: []const px.PxRect) void {
     g_bench_presents += 1;
 }
 
+// Shared presenter reporting for the production bench path: attached pixel
+// layer when live, cell presenter otherwise.
+pub fn presenterName(g: *gfx.Gfx, p: ?*px.Gfx) []const u8 {
+    if (p) |pp| {
+        const info = px.gfxPxPresenterInfo(pp);
+        return info.name;
+    }
+    const info = gfx.gfxPresenterInfo(g);
+    return info.name;
+}
+
+pub fn presenterFallback(g: *gfx.Gfx, p: ?*px.Gfx) bool {
+    if (p) |pp| return pp.opaque.fallback;
+    const info = gfx.gfxPresenterInfo(g);
+    return info.kind != .glyph;
+}
+
+pub fn presenterStats(g: *gfx.Gfx, p: ?*px.Gfx,
+    out: *px.PresenterStats) void {
+    if (p) |pp| {
+        px.gfxPxPresenterStats(pp, out);
+        return;
+    }
+    gfx.gfxPresenterStats(g, out);
+}
+
 // Letterbox placement of the fixed 80x30 logical grid in the live client. The
 // client is normally exactly the logical grid (identity); a larger client keeps
 // the fixed grid centred in whole cells with painted margins.
@@ -102,11 +127,45 @@ var g_art_inited: bool = false;
 var g_art_screen: i32 = -999;
 var g_art_prev_notice: bool = false;
 
+// Hybrid layer state shared by cell and attached-pixel paths.
+var g_layer: layer.State = undefined;
+var g_layer_ready: bool = false;
+
+fn layerState() *layer.State {
+    if (!g_layer_ready) {
+        g_layer = layer.init();
+        g_layer_ready = true;
+    }
+    return &g_layer;
+}
+
+fn layerBegin(g: *gfx.Gfx, want: u8, restored: bool, fallback: bool) bool {
+    const p = placementOf(g);
+    const m = layer.Metrics{
+        .cols = p.canvas_cols,
+        .rows = p.canvas_rows,
+        .cw = p.cw,
+        .ch = p.ch,
+        .off_col = p.off_col,
+        .off_row = p.off_row,
+        .theme = @intCast(u8, @enumToInt(gfx.gfxGetTheme(g))),
+    };
+    const full = layer.begin(layerState(), want, m, restored, fallback);
+    if (full) {
+        g_page_have = false;
+        g_art_inited = false;
+        g_art_prev_notice = false;
+        art.resetFrame();
+    }
+    return full;
+}
+
 pub fn resetFrameState() void {
     g_page_have = false;
     g_art_inited = false;
     g_art_prev_notice = false;
     art.resetFrame();
+    layer.forceFull(layerState());
 }
 
 pub fn hasPendingInput() bool {
@@ -136,30 +195,30 @@ fn pollPendingEvent(g: *gfx.Gfx) bool {
     return false;
 }
 
-// Draw one 80x30 cell Screen into the cell window (bg 0, fg 15). The fixed
-// logical grid is centred via the letterbox placement; gfxClear paints the
-// whole client, so a larger client has painted margins and no stale remainder.
+// Draw one 80x30 cell Screen into the shared retained cell surface (bg 0,
+// fg 15). Full invalidation clears the whole client through the cell layer's
+// full-surface clear; incremental cell frames diff/present through the shared
+// presenter with per-layer forced invalidation owned by hybrid_layer.
 pub fn blitScreen(g: *gfx.Gfx, sc: *render.Screen) void {
     const p = placementOf(g);
-    _ = gfx.gfxBeginFrame(g);
-    gfx.gfxClear(g, 0);
-    var row: [render.COLS]u8 = undefined;
-    var y: usize = 0;
-    while (y < render.ROWS) : (y += 1) {
-        var x: usize = 0;
-        while (x < render.COLS) : (x += 1) {
-            row[x] = sc.cells[y * render.COLS + x];
-        }
-        gfx.gfxDrawText(g, p.off_col,
-            p.off_row + @intCast(u32, y), row[0..], 15, 0);
+    cell_layer.paint(g, sc, p.off_col, p.off_row, true);
+}
+
+pub fn drawSkeletonLine(g: *gfx.Gfx, line: []const u8) void {
+    cell_layer.paintLine(g, line);
+}
+
+fn paintCell(g: *gfx.Gfx, sc: *render.Screen, full: bool) void {
+    const p = placementOf(g);
+    if (!g_bench_on) {
+        cell_layer.paint(g, sc, p.off_col, p.off_row, full);
+        return;
     }
     const t0 = time.highRes();
-    _ = gfx.gfxEndFrame(g);
-    if (g_bench_on) {
-        const t1 = time.highRes();
-        g_bench_present_us += metrics.ticksToUs(t1 - t0, g_bench_freq);
-        g_bench_presents += 1;
-    }
+    cell_layer.paint(g, sc, p.off_col, p.off_row, full);
+    const t1 = time.highRes();
+    g_bench_present_us += metrics.ticksToUs(t1 - t0, g_bench_freq);
+    g_bench_presents += 1;
 }
 
 pub fn setStatusRow(sc: *render.Screen, text: []const u8) void {
@@ -189,6 +248,7 @@ fn splitMark(pp: *perf.Perf, perf_on: bool, t0: u64, freq: u64,
 
 fn presentFullTimed(pp: *perf.Perf, p: *px.Gfx, perf_on: bool,
     freq: u64) void {
+    px.gfxPxDamage(p, 0, 0, 640, 480);
     var t0: u64 = 0;
     if (perf_on) t0 = time.highRes();
     benchPresent(p, 0, 0, 640, 480);
@@ -197,6 +257,7 @@ fn presentFullTimed(pp: *perf.Perf, p: *px.Gfx, perf_on: bool,
 
 fn presentRectTimed(pp: *perf.Perf, p: *px.Gfx, x: i32, y: i32, w: i32,
     h: i32, perf_on: bool, freq: u64) void {
+    px.gfxPxDamage(p, x, y, w, h);
     var t0: u64 = 0;
     if (perf_on) t0 = time.highRes();
     benchPresent(p, x, y, w, h);
@@ -292,6 +353,11 @@ fn drawArtFrame(pp: *perf.Perf, g: *def.GameState, p: *px.Gfx,
             pbuf[pn] = px.PxRect{ .x = r.x, .y = r.y, .w = r.w, .h = r.h };
             pn += 1;
         }
+        var di: usize = 0;
+        while (di < pn) : (di += 1) {
+            const rr = pbuf[di];
+            px.gfxPxDamage(p, rr.x, rr.y, rr.w, rr.h);
+        }
         var t0: u64 = 0;
         if (perf_on) t0 = time.highRes();
         benchPresentRects(p, pbuf[0..pn]);
@@ -319,6 +385,7 @@ fn drawPageRaw(p: *px.Gfx, sc: *render.Screen,
     const sf = px.gfxPxLock(p) catch return false;
     art.renderPage(&sf, sc, bg);
     px.gfxPxUnlock(p);
+    px.gfxPxDamage(p, 0, 0, 640, 480);
     benchPresent(p, 0, 0, 640, 480);
     px.gfxPxClearFullRepaint(p);
     return true;
@@ -458,7 +525,12 @@ pub fn bootDraw(pp: *perf.Perf, win: *gfx.Gfx, p_in: ?*px.Gfx,
     var p_opt = p_in;
     const px_ok = pxFrameOk(win);
     if (p_opt) |p| {
+        if (!px.gfxPxRestore(p)) p_opt = null;
+    }
+    if (p_opt) |p| {
         if (px_ok) {
+            const restored = px.gfxPxNeedsFullRepaint(p);
+            _ = layerBegin(win, layer.LAYER_PIXEL, restored, false);
             if (drawPageRaw(p, sc, null)) {
                 sampleFrame(pp, perf_on, t0, freq);
                 return p_opt;
@@ -466,7 +538,9 @@ pub fn bootDraw(pp: *perf.Perf, win: *gfx.Gfx, p_in: ?*px.Gfx,
             if (!px.gfxPxRestore(p)) p_opt = null;
         }
     }
-    blitScreen(win, sc);
+    const fallback = p_in != null and p_opt == null;
+    const full = layerBegin(win, layer.LAYER_CELL, false, fallback);
+    paintCell(win, sc, full);
     sampleFrame(pp, perf_on, t0, freq);
     return p_opt;
 }
@@ -482,10 +556,15 @@ pub fn sceneDraw(pp: *perf.Perf, win: *gfx.Gfx, g: *def.GameState,
     var t0: u64 = 0;
     if (perf_on) t0 = time.highRes();
     const px_ok = pxFrameOk(win);
+    if (p_opt) |p| {
+        if (!px.gfxPxRestore(p)) p_opt = null;
+    }
 
     if (p_opt) |p| {
         if (px_ok and artMode(g, p_opt)) {
             g_page_have = false;
+            _ = layerBegin(win, layer.LAYER_PIXEL,
+                px.gfxPxNeedsFullRepaint(p), false);
             if (drawArtFrame(pp, g, p, st, notice, perf_on)) {
                 sampleFrame(pp, perf_on, t0, freq);
                 return p_opt;
@@ -501,6 +580,8 @@ pub fn sceneDraw(pp: *perf.Perf, win: *gfx.Gfx, g: *def.GameState,
 
     if (p_opt) |p| {
         if (px_ok) {
+            _ = layerBegin(win, layer.LAYER_PIXEL,
+                px.gfxPxNeedsFullRepaint(p), false);
             if (drawPageManaged(pp, win, g, p, st, &sc, perf_on)) {
                 sampleFrame(pp, perf_on, t0, freq);
                 return p_opt;
@@ -510,7 +591,9 @@ pub fn sceneDraw(pp: *perf.Perf, win: *gfx.Gfx, g: *def.GameState,
         g_page_have = false;
     }
 
-    blitScreen(win, &sc);
+    const fallback = p_in != null and p_opt == null;
+    const full = layerBegin(win, layer.LAYER_CELL, false, fallback);
+    paintCell(win, &sc, full);
     sampleFrame(pp, perf_on, t0, freq);
     return p_opt;
 }

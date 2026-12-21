@@ -113,8 +113,9 @@ fn fail(console_mode: bool, msg: []const u8) void {
 pub fn runPresentBench(g: *gfx.Gfx, argc: i32, argv: [*][*]u8) void {
     os.initArgs(argc, argv);
     const opt = bsupport.benchParse(argc, argv);
-    if (!bsupport.eqSlice(opt.mode, "legacy")) {
-        bsupport.benchDie("undersanded: shared mode not implemented until C6");
+    if (!bsupport.eqSlice(opt.mode, "legacy")
+        and !bsupport.eqSlice(opt.mode, "shared")) {
+        bsupport.benchDie("undersanded: --mode must be legacy or shared");
     }
     if (!bsupport.benchPresenterValid(opt.presenter)) {
         bsupport.benchDie("undersanded: --presenter must be auto|gdi|glyph|memory|d3d7");
@@ -162,22 +163,6 @@ pub fn runPresentBench(g: *gfx.Gfx, argc: i32, argv: [*][*]u8) void {
     _ = gfx.gfxSetTheme(g, gfx.Theme.dark);
     const mem_bytes: u64 = @intCast(u64, g_arena.used);
     var p_attach: ?*gfx_px.Gfx = gfx_px.gfxPxAttach(g);
-
-    var presenter: []const u8 = "memory";
-    var fallback = false;
-    if (p_attach) |pp| {
-        presenter = "gdi";
-        fallback = pp.opaque.fallback;
-    } else {
-        const pst = gfx.gfxNativeState(g);
-        if (@ptrToInt(pst.primary) != 0) {
-            presenter = "glyph";
-            fallback = false;
-        } else {
-            presenter = "gdi";
-            fallback = true;
-        }
-    }
 
     var idx: usize = 0;
     while (idx < n) : (idx += 1) {
@@ -246,6 +231,9 @@ pub fn runPresentBench(g: *gfx.Gfx, argc: i32, argv: [*][*]u8) void {
         var bench_presents: u32 = 0;
         var bench_present_us: u64 = 0;
         frame.benchEnd(&bench_presents, &bench_present_us);
+        const presenter = frame.presenterName(g, p_opt);
+        var fallback = frame.presenterFallback(g, p_opt);
+        if (p_opt == null and p_attach != null) fallback = true;
         var sample = metrics.Sample{
             .mode = opt.mode,
             .scenario = metrics.scenarioName(sc),
@@ -270,13 +258,31 @@ pub fn runPresentBench(g: *gfx.Gfx, argc: i32, argv: [*][*]u8) void {
         if (scene_us > bench_present_us) {
             sample.paint_us = scene_us - bench_present_us;
         }
-        if (p_opt == null and p_attach != null) sample.fallback = true;
 
         if (opt.verify) {
             if (sample.presents == 0) {
                 io.write("undersanded: VERIFY FAIL active zero presents\n");
                 os.exit(1);
                 return;
+            }
+            var pst: gfx_px.PresenterStats = undefined;
+            frame.presenterStats(g, p_opt, &pst);
+            if (pst.presents == 0) {
+                io.write("undersanded: VERIFY FAIL presenter stats zero presents\n");
+                os.exit(1);
+                return;
+            }
+            if (p_opt) |pxp| {
+                if (pxp.opaque.damage_count != 0) {
+                    io.write("undersanded: VERIFY FAIL pending pixel damage\n");
+                    os.exit(1);
+                    return;
+                }
+                if (gfx_px.gfxPxNeedsFullRepaint(pxp)) {
+                    io.write("undersanded: VERIFY FAIL pixel full repaint uncleared\n");
+                    os.exit(1);
+                    return;
+                }
             }
             if (sc == .cell_typing and opt.frames == 30) {
                 const h = if (p_opt) |pxp| bsupport.benchSurfaceHash(pxp) else metrics.hashBytes(gfx.gfxDumpGrid(g));
@@ -375,10 +381,7 @@ fn runMode(g: *gfx.Gfx, argc: i32, argv: [*][*]u8, console_mode: bool, fight_mod
         return;
     };
 
-    _ = gfx.gfxBeginFrame(g);
-    gfx.gfxClear(g, 0);
-    gfx.gfxDrawText(g, 0, 0, LINE, 15, 0);
-    _ = gfx.gfxEndFrame(g);
+    frame.drawSkeletonLine(g, LINE);
 
     if (console_mode) {
         io.write("UNDERSANDED console mode (gfxOpenMemory, no window)\n");

@@ -18,6 +18,7 @@ const render = @import("../render_term.zig");
 const art = @import("../render_art.zig");
 const core = @import("std_gfx_px_core.zig");
 const perf = @import("../perf.zig");
+const layer = @import("../hybrid_layer.zig");
 
 var fails: usize = 0;
 var core_canvas: [640 * 480 * 2]u8 = undefined;
@@ -177,6 +178,57 @@ fn tSplitLine() bool {
         "perf frames=4 p50=2ms p95=4ms p99=4ms");
 }
 
+// Hybrid cell/pixel layer state: every layer, size, theme, restore, fallback
+// and explicit reset transition returns full invalidation; unchanged frames
+// stay dirty-capable.
+fn tHybridLayerTransitions() bool {
+    var st: layer.State = layer.init();
+    const m = layer.Metrics{
+        .cols = 80, .rows = 30, .cw = 8, .ch = 16,
+        .off_col = 0, .off_row = 0, .theme = 2,
+    };
+    if (!layer.begin(&st, layer.LAYER_CELL, m, false, false)) return false;
+    if (st.last_reason != layer.REASON_INIT) return false;
+    if (layer.begin(&st, layer.LAYER_CELL, m, false, false)) return false;
+    if (st.last_reason != layer.REASON_NONE) return false;
+    if (st.full_invalidations != 1) return false;
+
+    if (!layer.begin(&st, layer.LAYER_PIXEL, m, false, false)) return false;
+    if (st.last_reason != layer.REASON_LAYER or st.layer_switches != 1) return false;
+    if (!layer.begin(&st, layer.LAYER_CELL, m, false, false)) return false;
+    if (st.last_reason != layer.REASON_LAYER or st.layer_switches != 2) return false;
+
+    var m2 = m;
+    m2.cols = 81;
+    if (!layer.begin(&st, layer.LAYER_CELL, m2, false, false)) return false;
+    if (st.last_reason != layer.REASON_SIZE) return false;
+
+    var m3 = m2;
+    m3.theme = 0;
+    if (!layer.begin(&st, layer.LAYER_CELL, m3, false, false)) return false;
+    if (st.last_reason != layer.REASON_THEME) return false;
+
+    if (!layer.begin(&st, layer.LAYER_CELL, m3, true, false)) return false;
+    if (st.last_reason != layer.REASON_RESTORE) return false;
+
+    if (!layer.begin(&st, layer.LAYER_CELL, m3, false, true)) return false;
+    if (st.last_reason != layer.REASON_FALLBACK) return false;
+
+    // Pixel -> cell restore failure reports fallback and a layer switch.
+    if (!layer.begin(&st, layer.LAYER_PIXEL, m3, false, false)) return false;
+    if (!layer.begin(&st, layer.LAYER_CELL, m3, false, true)) return false;
+    if (st.last_reason != layer.REASON_FALLBACK) return false;
+    if (st.layer_switches != 4) return false;
+
+    layer.forceFull(&st);
+    if (!layer.begin(&st, layer.LAYER_CELL, m3, false, false)) return false;
+    if (st.last_reason != layer.REASON_RESET) return false;
+    if (st.full_invalidations != 10) return false;
+    if (layer.begin(&st, layer.LAYER_CELL, m3, false, false)) return false;
+    if (st.last_reason != layer.REASON_NONE) return false;
+    return true;
+}
+
 // The pure filter is the one contract both stdin readKey and the window
 // gameplay loop apply: line endings/space ignored, 0/255 end the stream.
 fn filterStream(stream: []const u8, out: []u8) usize {
@@ -290,6 +342,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     report("sample_cap", tCap());
     report("idle_counters_and_perf_line_unchanged", tIdleCounters());
     report("split_line_old_lines_unchanged", tSplitLine());
+    report("hybrid_layer_transitions_restore_fallback", tHybridLayerTransitions());
     report("key_filter_parity", tKeyFilterParity());
     report("scripted_walk_dock_map_node_fight_settle_dock", tWalk());
 

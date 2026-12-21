@@ -93,6 +93,51 @@ pub fn main() void {
         io.write("PXPROBE memattach=null\n");
     }
     gfx.gfxClose(mem);
+
+    const w = gfx.gfxOpen("UNDERSANDED PX PROBE", 80, 30) catch {
+        io.write("PXPROBE cellopen=0\n");
+        return;
+    };
+    const ap = px.gfxPxAttach(w);
+    if (ap) |p| {
+        io.write("PXPROBE attach=1\n");
+        const asf = px.gfxPxLock(p) catch {
+            io.write("PXPROBE attach-lock=0\n");
+            return;
+        };
+        _ = asf;
+        px.gfxPxFill(p, 0, 0, 640, 480, 0x1234);
+        px.gfxPxUnlock(p);
+        px.gfxPxDamage(p, 0, 0, 640, 480);
+        if (p.opaque.damage_count == 1) {
+            io.write("PXPROBE attach-damage=1\n");
+        } else {
+            io.write("PXPROBE attach-damage=0\n");
+        }
+        px.gfxPxPresent(p, 0, 0, 640, 480);
+        if (px.gfxPxTestRestore(p) and px.gfxPxRestore(p)) {
+            if (px.gfxPxNeedsFullRepaint(p)) {
+                px.gfxPxDamage(p, 0, 0, 640, 480);
+                px.gfxPxPresent(p, 0, 0, 640, 480);
+                var ast: px.PresenterStats = undefined;
+                px.gfxPxPresenterStats(p, &ast);
+                if (ast.forced_presents != 0 and p.opaque.damage_count == 0) {
+                    io.write("PXPROBE attach-restore=1\n");
+                } else {
+                    io.write("PXPROBE attach-restore=0\n");
+                }
+                px.gfxPxClearFullRepaint(p);
+            } else {
+                io.write("PXPROBE attach-restore=0\n");
+            }
+        } else {
+            io.write("PXPROBE attach-restore=0\n");
+        }
+        px.gfxPxClose(p);
+    } else {
+        io.write("PXPROBE attach=0\n");
+    }
+    gfx.gfxClose(w);
     io.write("PXPROBE ok 640x480 ramp presented\n");
     io.sleepMs(250);
     px.gfxPxClose(g);
@@ -171,6 +216,9 @@ if [ "$PROBE_RC" -eq 0 ] \
     && grep -q 'PXPROBE visible=1' "$OUT/probe.log" \
     && grep -q 'PXPROBE memattach=null' "$OUT/probe.log" \
     && grep -q 'PXPROBE gdi-present=1' "$OUT/probe.log" \
+    && grep -q 'PXPROBE attach=1' "$OUT/probe.log" \
+    && grep -q 'PXPROBE attach-damage=1' "$OUT/probe.log" \
+    && grep -q 'PXPROBE attach-restore=1' "$OUT/probe.log" \
     && grep -q 'PXPROBE restore=1 repaint=1' "$OUT/probe.log" \
     && grep -q 'PXPROBE repaint-clear=1' "$OUT/probe.log" \
     && grep -q 'PXPROBE ok' "$OUT/probe.log" \
