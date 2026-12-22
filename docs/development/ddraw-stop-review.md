@@ -166,6 +166,7 @@ If PROCEED:
 - Approved pixel scaling filter (nearest/bilinear) and correctness criteria:
   - **Nearest-neighbor** (`filter=0`) is the approved D3D7 scaling filter for scales 1..4; bilinear is not approved.
   - Unscaled and nearest-scaled output must match CPU/GDI nearest output pixel-exactly; z9gb framebuffer/readback and z98view/undersanded goldens/BMP geometry/esc behavior remain unchanged; cell D3D7 output must be pixel-exact to CPU on target.
+  - D3 target-format clarification (operator ruling 2026-12-22, Option A): D3D7 cell/RGB565 keeps the 16bpp 565 offscreen target; RGB32 pixel presentation uses a format-matched 32bpp BGRX offscreen target in the same static D3D7 state, switching/recreating targets as needed; RGB32 exactness tests must use non-565-representable values.
 - Required alignment/hardware validation acceptance (operator ruling 2026-12-22, Option B — single final D5 hardware round):
   - D3D7 operator hardware validation is deferred to D5; D1-D4 proceed on host/headless/forced-fallback checks and commit per task.
   - D5 final operator Win98/Pentium 4/DirectDraw7 validation must include single-glyph alignment (`--d3d7-align`), batched cell pixel-exactness (`--d3d7-cell-check`), pixel scaling/filter exactness, fallback/restore/scroll, and performance/memory vs STOP targets, recorded in `docs/development/ddraw-d3d7-validation.md`; missing/failing D5 evidence = STOP-present.
@@ -176,3 +177,4 @@ Operator acceptance gaps recorded: undersanded schema metrics waived; 20-app kit
 
 Sign-off: operator ruling `PROCEED` recorded 2026-12-22 (session).
 Amendment: operator ruling 2026-12-22 (Option B) moved the D2 single-glyph hardware checkpoint into the single mandatory final D5 hardware validation matrix; all other approved targets/fallback/filter requirements remain unchanged.
+Amendment: operator ruling 2026-12-22 (Option A, D3) keeps 16bpp 565 for cell/RGB565 and uses a format-matched 32bpp BGRX offscreen target for RGB32 pixel presentation within the same static D3D7 state; RGB32 exactness tests use non-565-representable values.

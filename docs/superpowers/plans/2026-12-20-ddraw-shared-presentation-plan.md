@@ -352,10 +352,10 @@
 
 **Interfaces:**
 - Consumes: D1/D2 device/atlas/presenter; existing 565/RGB32 surfaces, damage/restore/full-repaint; STOP-approved pixel filter/scaling targets.
-- Produces: `d3d7PixelCreate(d:D3d7, format:u8, w:u32, h:u32) bool`, `d3d7PixelUpdate(d:D3d7, pixels:[]const u8, pitch:u32) bool`, `d3d7PixelPresent(d:D3d7, x:i32, y:i32, w:i32, h:i32, sx:i32, sy:i32, sw:i32, sh:i32, filter:u8) bool`, `d3d7PixelDestroy(d:D3d7) void`. `format` uses shared `PixelFormat` values (`rgb565`, `rgb32`); textures match approved 565/RGB32 formats; 1:1 and scaled quad path with approved filter; damage/rect present; lost/restore/fallback to existing CPU/GDI paths; `gfxPxPresenterInfo/Stats` report D3D7/caps; unscaled/nearest exact, scaled matches approved filter rule.
+- Produces: `d3d7PixelCreate(d:D3d7, format:u8, w:u32, h:u32) bool`, `d3d7PixelUpdate(d:D3d7, pixels:[]const u8, pitch:u32) bool`, `d3d7PixelPresent(d:D3d7, x:i32, y:i32, w:i32, h:i32, sx:i32, sy:i32, sw:i32, sh:i32, filter:u8) bool`, `d3d7PixelDestroy(d:D3d7) void`. `format` uses shared `PixelFormat` values (`rgb565`, `rgb32`); textures match approved 565/RGB32 formats; RGB32 presentation uses a format-matched 32bpp BGRX offscreen render target in the same static D3D7 state (RGB565/cell keep the 16bpp 565 target; switch/recreate target when format changes); 1:1 and scaled quad path with approved filter; damage/rect present; lost/restore/fallback to existing CPU/GDI paths; `gfxPxPresenterInfo/Stats` report D3D7/caps; unscaled/nearest exact, scaled matches approved filter rule.
 
-- [ ] **Step 1:** Add RED tests/metrics for presenter selection/fallback, 1:1 geometry/damage equivalence, scaled geometry/filter rule, RGB32/565 texture update/readback, restore full-repaint, z98view/undersanded/bench metrics.
-- [ ] **Step 2:** Implement D3D7 pixel textures/surfaces/update/present/presentRects/scaling/loss/fallback; preserve CPU/GDI/memory paths and API behavior.
+- [ ] **Step 1:** Add RED tests/metrics for presenter selection/fallback, 1:1 geometry/damage equivalence, scaled geometry/filter rule, RGB32/565 texture update/readback including non-565-representable RGB32 exact values, restore full-repaint, z98view/undersanded/bench metrics.
+- [ ] **Step 2:** Implement D3D7 pixel textures/surfaces/update/present/presentRects/scaling/loss/fallback and format-matched 32bpp BGRX target switching for RGB32; preserve CPU/GDI/memory paths and API behavior.
 - [ ] **Step 3:** Run z98view tier/budget, undersanded px/art/perf tests/tiers, bench pixel scenarios, cross/import gates; record operator hardware validation requirement.
 - [ ] **Step 4:** Commit: `feat(gfx): add D3D7 pixel presenter`.
 
