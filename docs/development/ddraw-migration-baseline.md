@@ -5,8 +5,9 @@ hooks, z9edit/gfx_demo/z98view/undersanded/z9gb executables, present_bench, and
 full 20-app kit) under `lin_bin/ddraw_stop/baseline/` with a complete
 `manifest.txt` (sha256 for every file except manifest.txt plus exact Win98
 operator commands). The baseline package is frozen for Phase C; do not
-overwrite it after Phase C starts. E2 benchmark harness/host numbers remain
-recorded below as baseline reference.
+overwrite it after Phase C starts except by explicit operator-authorized
+packaging corrections. E2 benchmark harness/host numbers remain recorded below
+as baseline reference.
 
 **No Win98/Pentium 4/DirectDraw7 hardware metrics are claimed here.** Operator
 hardware runs are required for STOP; all host numbers/evidence below are
@@ -32,10 +33,14 @@ Linux-hosted Wine evidence only.
   actually rotated (currently latest is v183); it refuses to label/build an
   unverified seed. Kit docs are parameterized via `KIT_SEED_LABEL`/
   `KIT_SEED_DESC` so baseline/shared labels stay consistent.
-  - `manifest.txt` — `label=baseline`, `seed=v183`, `fixed_point`, compiler
-    verification, `source_head`, sorted sha256 over every file except
-    `manifest.txt`, exact target `command=...` lines, and
-    `kit_manifest=kit/manifest.txt`.
+  - `manifest.txt` (CRLF) — `label=baseline`, `seed=v183`, `fixed_point`,
+    compiler verification, `source_head`, `target_setup=set
+    PRESENT_HARDWARE=win98-p4-dd7`, sorted sha256 over every file except
+    `manifest.txt`, direct COMMAND.COM-safe target `command=...` lines, and
+    `kit_manifest=kit/manifest.txt`. Operator-authorized Win9x packaging
+    correction manifest sha256:
+    `944c49080d60b9e8538a8909c2a92dfc8be09c9e3963e853ce430fc311e97906`;
+    package artifacts and 3138 hash lines unchanged.
   - `bin/z9edit.exe` (GUI visual smoke), `bin/z9edit_harness.exe` (production
     modules, `--present-bench`), `bin/gfx_demo.exe`, `bin/z98view.exe`,
     `bin/z9gb.exe`, `bin/present_bench.exe`.
@@ -53,7 +58,7 @@ Linux-hosted Wine evidence only.
   runs the host-Wine schema/profile smoke for z9edit, gfx_demo, z98view, z9gb,
   undersanded and present_bench (host hardware ids only; never STOP data).
   Equivalent manifest hash check on target or host:
-  `( cd lin_bin/ddraw_stop/baseline && grep -E '^[0-9a-f]{64}  ' manifest.txt > /tmp/ddraw_stop_sha256 && sha256sum -c /tmp/ddraw_stop_sha256 )`.
+  `( cd lin_bin/ddraw_stop/baseline && tr -d '\r' < manifest.txt | grep -E '^[0-9a-f]{64}  ' > /tmp/ddraw_stop_sha256 && sha256sum -c /tmp/ddraw_stop_sha256 )` (CR-strip because the manifest is CRLF).
 - E3 per-app hook additions: `--present-bench` on z9edit harness, gfx_demo,
   z98view, undersanded windowed entry and z9gb (scale 1..4), plus present_bench
   accepting `--present-bench` as a no-op for the shared grammar. Each emits
@@ -241,17 +246,20 @@ except where the model verdicts/hashes match. Report BSS/RSS/arena+GPA and the
 ## Operator run commands (Win98/Pentium 4/DirectDraw7 target)
 
 Run every command from the baseline package root (`<out_dir>`, for example
-`lin_bin\ddraw_stop\baseline` copied to the Win98 machine). Each target command
-sets the hardware id with no trailing space (`set PRESENT_HARDWARE=win98-p4-dd7&&`),
-so the emitted `hardware=` field is the target id rather than host Wine. The same
-commands are recorded as `command=<app>|<scenario>|<mode>|<display>|...` lines in
-`manifest.txt`; host Wine evidence commands are comment-only and use
+`lin_bin\ddraw_stop\baseline` copied to the Win98 machine). On Win98
+`COMMAND.COM`, run the `target_setup=` value once in the prompt
+(`set PRESENT_HARDWARE=win98-p4-dd7`, no trailing space), then run the text
+after the fourth `|` on each `command=` line directly; `manifest.txt` is CRLF
+and uses no `&&` or other `cmd.exe`-only syntax. The emitted `hardware=` field is then the target id
+rather than host Wine. The same commands are recorded as
+`command=<app>|<scenario>|<mode>|<display>|...` lines in `manifest.txt`; host
+Wine evidence commands are comment-only and use
 `PRESENT_HARDWARE=host-linux-wine-*`.
 
 Package verification (host or target) and kit manifest verification:
 
 ```sh
-( cd <out_dir> && grep -E '^[0-9a-f]{64}  ' manifest.txt > /tmp/ddraw_stop_sha256 \
+( cd <out_dir> && tr -d '\r' < manifest.txt | grep -E '^[0-9a-f]{64}  ' > /tmp/ddraw_stop_sha256 \
   && sha256sum -c /tmp/ddraw_stop_sha256 )
 awk -F'|' '!/^#/ && NF >= 6 {print $4}' kit/manifest.txt   # 20 prebuilt app EXEs
 ```
@@ -259,8 +267,10 @@ awk -F'|' '!/^#/ && NF >= 6 {print $4}' kit/manifest.txt   # 20 prebuilt app EXE
 z9edit production-module harness (`fixtures\edit_smoke.z98` beside package):
 
 ```bat
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\z9edit_harness.exe --present-bench --headless --mode legacy --scenario cell_typing --frames 30
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\z9edit_harness.exe --present-bench --windowed --mode legacy --scenario cell_typing --frames 30
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\z9edit_harness.exe --present-bench --headless --mode legacy --scenario cell_typing --frames 30
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\z9edit_harness.exe --present-bench --windowed --mode legacy --scenario cell_typing --frames 30
 ```
 
 Run the same headless/windowed pair for `cell_mouse_move`, `cell_scroll`,
@@ -271,8 +281,10 @@ non-zero presents; `--verify` checks pinned content/invariants.
 gfx_demo production entry:
 
 ```bat
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\gfx_demo.exe --present-bench --headless --mode legacy --scenario cell_full --frames 30
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\gfx_demo.exe --present-bench --windowed --mode legacy --scenario cell_full --frames 30
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\gfx_demo.exe --present-bench --headless --mode legacy --scenario cell_full --frames 30
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\gfx_demo.exe --present-bench --windowed --mode legacy --scenario cell_full --frames 30
 ```
 
 Repeat for `cell_idle`; windowed grid remains byte-identical to the golden and
@@ -282,8 +294,10 @@ z98view production entry (windowed production path; decoded fixture in
 `fixtures\`):
 
 ```bat
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\z98view.exe fixtures\img_big.png --present-bench --windowed --mode legacy --scenario pixel_pan --frames 30
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\z98view.exe fixtures\img_big.png --present-bench --windowed --mode legacy --scenario pixel_scale --frames 30
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\z98view.exe fixtures\img_big.png --present-bench --windowed --mode legacy --scenario pixel_pan --frames 30
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\z98view.exe fixtures\img_big.png --present-bench --windowed --mode legacy --scenario pixel_scale --frames 30
 ```
 
 Headless z98view is supported for host determinism only through the same
@@ -295,8 +309,10 @@ undersanded production GUI frame path (`bin\undersanded\` content staged beside
 `perf_test.zig`):
 
 ```bat
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\undersanded\under.exe --present-bench --windowed --mode legacy --scenario cell_typing --frames 30
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\undersanded\under.exe --present-bench --windowed --mode legacy --scenario cell_full --frames 30
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\undersanded\under.exe --present-bench --windowed --mode legacy --scenario cell_typing --frames 30
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\undersanded\under.exe --present-bench --windowed --mode legacy --scenario cell_full --frames 30
 ```
 
 z9gb production Win32 entry with deterministic synthetic ROM, scale 1..4
@@ -304,10 +320,14 @@ z9gb production Win32 entry with deterministic synthetic ROM, scale 1..4
 and `fallback` from the actual DirectDraw software-staging state):
 
 ```bat
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\z9gb.exe --windowed --rom data\minimal.gb --scale 1 --frames 60 --present-bench --mode legacy --scenario pixel_scale --verify --fb-out out_s1.fb
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\z9gb.exe --windowed --rom data\minimal.gb --scale 2 --frames 60 --present-bench --mode legacy --scenario pixel_scale --verify --fb-out out_s2.fb
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\z9gb.exe --windowed --rom data\minimal.gb --scale 3 --frames 60 --present-bench --mode legacy --scenario pixel_scale --verify --fb-out out_s3.fb
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\z9gb.exe --windowed --rom data\minimal.gb --scale 4 --frames 60 --present-bench --mode legacy --scenario pixel_scale --verify --fb-out out_s4.fb
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\z9gb.exe --windowed --rom data\minimal.gb --scale 1 --frames 60 --present-bench --mode legacy --scenario pixel_scale --verify --fb-out out_s1.fb
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\z9gb.exe --windowed --rom data\minimal.gb --scale 2 --frames 60 --present-bench --mode legacy --scenario pixel_scale --verify --fb-out out_s2.fb
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\z9gb.exe --windowed --rom data\minimal.gb --scale 3 --frames 60 --present-bench --mode legacy --scenario pixel_scale --verify --fb-out out_s3.fb
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\z9gb.exe --windowed --rom data\minimal.gb --scale 4 --frames 60 --present-bench --mode legacy --scenario pixel_scale --verify --fb-out out_s4.fb
 ```
 
 Headless production count/hash (not a schema line; production `--fb-out` path):
@@ -321,8 +341,10 @@ only; the frozen E3 `bin\present_bench.exe` predates C6 and rejects shared
 mode with exit 2):
 
 ```bat
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\present_bench.exe --mode legacy --scenario all --headless --frames 30 --verify
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\present_bench.exe --mode legacy --scenario all --windowed --frames 30 --verify
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\present_bench.exe --mode legacy --scenario all --headless --frames 30 --verify
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\present_bench.exe --mode legacy --scenario all --windowed --frames 30 --verify
 ```
 
 present_bench aggregate harness — shared C6 mode (run from the shared package
@@ -330,8 +352,10 @@ root built in S1, e.g. `lin_bin\ddraw_stop\shared_v184`; the baseline package
 binary does not implement shared mode):
 
 ```bat
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\present_bench.exe --mode shared --scenario all --headless --frames 30 --verify
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\present_bench.exe --mode shared --scenario all --windowed --frames 30 --verify
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\present_bench.exe --mode shared --scenario all --headless --frames 30 --verify
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\present_bench.exe --mode shared --scenario all --windowed --frames 30 --verify
 ```
 
 Kit visual/launch smoke: verify `kit/manifest.txt` lists the 20 prebuilt apps,

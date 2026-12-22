@@ -36,6 +36,7 @@ ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
 CHECK="$ROOT/scripts/win32_cross/check_win9x_imports.sh"
 KIT_SCRIPT="$ROOT/scripts/win32_cross/prepare_p5_all_kit.sh"
+REFRESH_MANIFEST="$ROOT/scripts/win32_cross/refresh_ddraw_stop_manifest.sh"
 SEED_CHANGELOG="$ROOT/release/seed/CHANGELOG.md"
 SEED_ARCHIVE="$ROOT/release/seed/zig1-seed.tgz"
 
@@ -45,8 +46,8 @@ fail() {
 }
 
 case "$LABEL" in
-    baseline) SEED="v183"; CMD_MODE="legacy" ;;
-    shared) SEED="v184"; CMD_MODE="shared" ;;
+    baseline) SEED="v183" ;;
+    shared) SEED="v184" ;;
     *) usage; fail "label must be baseline or shared (got '$LABEL')" ;;
 esac
 [ -n "$OUT" ] || fail "out_dir is required"
@@ -196,9 +197,8 @@ while IFS='|' read -r app milestone entry prebuilt rest; do
 done < "$OUT/kit/manifest.txt"
 echo "ok   - $IMPORT_COUNT executables passed check_win9x_imports.sh 9x"
 
-# Manifest: header, sorted sha256 list (every file except manifest.txt),
-# target commands (Win98/P4/DD7, no host Wine mislabeled), host notes comments.
-MAN_TMP="$SCRATCH/manifest.txt"
+# Manifest: write provenance header, then refresh helper emits CRLF
+# COMMAND.COM-safe target_setup/command lines, sorted sha256 list, host comments.
 {
     echo "# DDraw STOP package manifest"
     echo "label=$LABEL"
@@ -206,54 +206,24 @@ MAN_TMP="$SCRATCH/manifest.txt"
     echo "fixed_point=$FIXED_POINT"
     echo "compiler=$ZIG (md5 $ZIG_MD5; fixed point verified; seed $SEED archive md5 $ARCHIVE_MD5; lib manifest md5 $LIB_MANIFEST_MD5 ($LIB_COUNT std files); verified against release/seed/CHANGELOG.md)"
     echo "source_head=$HEAD_SHA"
-    echo "# sha256 over every file except manifest.txt, relative path sorted"
-    ( cd "$OUT" && find . -type f ! -path './manifest.txt' -printf '%P\n' | LC_ALL=C sort ) \
-        | while IFS= read -r rel; do
-            h="$(cd "$OUT" && sha256sum "$rel" | awk '{print $1}')"
-            printf '%s  %s\n' "$h" "$rel"
-        done
-    echo "# exact target operator commands (Win98/Pentium 4/DirectDraw7; run from package root; mode=$CMD_MODE)"
-    for sc in cell_typing cell_mouse_move cell_scroll cell_theme cell_idle; do
-        echo "command=z9edit|$sc|$CMD_MODE|headless|set PRESENT_HARDWARE=win98-p4-dd7&&bin\\z9edit_harness.exe --present-bench --headless --mode $CMD_MODE --scenario $sc --frames 30"
-        echo "command=z9edit|$sc|$CMD_MODE|windowed|set PRESENT_HARDWARE=win98-p4-dd7&&bin\\z9edit_harness.exe --present-bench --windowed --mode $CMD_MODE --scenario $sc --frames 30"
-    done
-    for sc in cell_full cell_idle; do
-        echo "command=gfx_demo|$sc|$CMD_MODE|headless|set PRESENT_HARDWARE=win98-p4-dd7&&bin\\gfx_demo.exe --present-bench --headless --mode $CMD_MODE --scenario $sc --frames 30"
-        echo "command=gfx_demo|$sc|$CMD_MODE|windowed|set PRESENT_HARDWARE=win98-p4-dd7&&bin\\gfx_demo.exe --present-bench --windowed --mode $CMD_MODE --scenario $sc --frames 30"
-    done
-    for sc in pixel_pan pixel_scale; do
-        echo "command=z98view|$sc|$CMD_MODE|windowed|set PRESENT_HARDWARE=win98-p4-dd7&&bin\\z98view.exe fixtures\\img_big.png --present-bench --windowed --mode $CMD_MODE --scenario $sc --frames 30"
-    done
-    for sc in cell_typing cell_full; do
-        echo "command=undersanded|$sc|$CMD_MODE|windowed|set PRESENT_HARDWARE=win98-p4-dd7&&bin\\undersanded\\under.exe --present-bench --windowed --mode $CMD_MODE --scenario $sc --frames 30"
-    done
-    for scale in 1 2 3 4; do
-        echo "command=z9gb|pixel_scale|$CMD_MODE|windowed|set PRESENT_HARDWARE=win98-p4-dd7&&bin\\z9gb.exe --windowed --rom data\\minimal.gb --scale $scale --frames 60 --present-bench --mode $CMD_MODE --scenario pixel_scale --verify --fb-out out_s$scale.fb"
-    done
-    echo "command=present_bench|all|$CMD_MODE|headless|set PRESENT_HARDWARE=win98-p4-dd7&&bin\\present_bench.exe --mode $CMD_MODE --scenario all --headless --frames 30 --verify"
-    echo "command=present_bench|all|$CMD_MODE|windowed|set PRESENT_HARDWARE=win98-p4-dd7&&bin\\present_bench.exe --mode $CMD_MODE --scenario all --windowed --frames 30 --verify"
-    echo "# host Wine evidence ONLY (not target hardware; host hardware ids; never STOP data):"
-    echo "#   PRESENT_HARDWARE=host-linux-wine-headless wine bin/present_bench.exe --present-bench --mode $CMD_MODE --scenario all --headless --frames 30 --verify"
-    echo "#   PRESENT_HARDWARE=host-linux-wine-windowed xvfb-run -a -s \"-screen 0 1024x768x24\" wine bin/present_bench.exe --mode $CMD_MODE --scenario all --windowed --frames 30 --verify"
-    echo "#   PRESENT_HARDWARE=host-linux-wine-windowed xvfb-run -a -s \"-screen 0 1024x768x24\" wine bin/z98view.exe fixtures/img_big.png --present-bench --windowed --mode $CMD_MODE --scenario pixel_pan --frames 30"
-    echo "#   PRESENT_HARDWARE=host-linux-wine-windowed xvfb-run -a -s \"-screen 0 1024x768x24\" wine bin/undersanded/under.exe --present-bench --windowed --mode $CMD_MODE --scenario cell_typing --frames 30"
-    echo "#   PRESENT_HARDWARE=host-linux-wine-windowed xvfb-run -a -s \"-screen 0 1024x768x24\" wine bin/z9gb.exe --windowed --rom data/minimal.gb --scale 1 --frames 60 --present-bench --mode $CMD_MODE --scenario pixel_scale --verify --fb-out out_s1.fb"
-    echo "# visual/kit checklist reference (20 prebuilt apps; operator records pass/fail)"
-    echo "kit_manifest=kit/manifest.txt"
-} > "$MAN_TMP" || fail "write manifest failed"
-mv "$MAN_TMP" "$OUT/manifest.txt" || fail "install manifest failed"
+} > "$OUT/manifest.txt" || fail "write manifest header failed"
+bash "$REFRESH_MANIFEST" "$OUT" || fail "manifest refresh failed"
 
-# Verify manifest checksums and file coverage immediately.
+# Verify manifest checksums and file coverage immediately. Strip CR for host
+# sha256sum/grep/awk parsing; the manifest itself remains CRLF for Win9x.
+MAN_LF="$SCRATCH/manifest_lf.txt"
+tr -d '\r' < "$OUT/manifest.txt" > "$MAN_LF" || fail "manifest CRLF normalization failed"
 HASH_CHECK="$SCRATCH/hash_check.txt"
-grep -E '^[0-9a-f]{64}  ' "$OUT/manifest.txt" > "$HASH_CHECK" || true
+grep -E '^[0-9a-f]{64}  ' "$MAN_LF" > "$HASH_CHECK" || true
 [ -s "$HASH_CHECK" ] || fail "manifest has no sha256 lines"
 ( cd "$OUT" && sha256sum -c "$HASH_CHECK" ) >"$SCRATCH/logs/sha_check.log" 2>&1 \
     || { tail -20 "$SCRATCH/logs/sha_check.log" >&2; fail "manifest sha256 verification failed"; }
 FILE_CHECK="$SCRATCH/file_check.txt"
 ( cd "$OUT" && find . -type f ! -path './manifest.txt' -printf '%P\n' | LC_ALL=C sort ) > "$FILE_CHECK"
-grep -E '^[0-9a-f]{64}  ' "$OUT/manifest.txt" | awk '{print $2}' | LC_ALL=C sort > "$SCRATCH/manifest_paths.txt"
+grep -E '^[0-9a-f]{64}  ' "$MAN_LF" | awk '{print $2}' | LC_ALL=C sort > "$SCRATCH/manifest_paths.txt"
 cmp -s "$FILE_CHECK" "$SCRATCH/manifest_paths.txt" \
     || fail "manifest file list mismatch"
+
 KIT_PRE="$(find "$OUT/kit/prebuilt" -maxdepth 2 -name '*.exe' -type f | wc -l | tr -d ' ')"
 [ "$KIT_PRE" -eq 20 ] || fail "kit prebuilt exe count=$KIT_PRE (want 20)"
 

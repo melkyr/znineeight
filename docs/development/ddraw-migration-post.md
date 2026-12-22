@@ -41,24 +41,33 @@ path. Manifest `command=` lines use each package's mode: baseline freezes
 |---|---|---|
 | path | `lin_bin/ddraw_stop/baseline/` | `lin_bin/ddraw_stop/shared_v184/` |
 | label / seed | `baseline` / `v183` | `shared` / `v184` |
-| manifest.txt sha256 | `37cbc628100b7c27ed1b0731dbf1cc5d9af00e4eba6aa2c25417a24e701a7918` | `155aab17995599e66361e31add8b678b4ec00e26e16e0c03fb68e04473fe5f21` |
+| manifest.txt sha256 | `944c49080d60b9e8538a8909c2a92dfc8be09c9e3963e853ce430fc311e97906` | `21b780354902f64a031a0cd64cc67a3c8959a48fdac23386dbd5b72f2f14c9ae` |
 | package files (incl. manifest) | 3139 (3138 sha256 lines) | 3210 (3209 sha256 lines) |
 | `manifest.txt` source_head | `ac60a1f31c07bd6ec514a60d9709f6beb99f1b35` | `83eb2c17e0525f130e8e4076ad09ae30621817d1` |
-| `verify_ddraw_stop_package.sh` | 33 passed, 0 failed | 33 passed, 0 failed |
+| `verify_ddraw_stop_package.sh` | 36 passed, 0 failed | 36 passed, 0 failed |
 | `test_ddraw_stop_hooks.sh` | E3 24 passed, 0 failed | 24 passed, 0 failed |
 
 Shared package verification evidence (`verify_ddraw_stop_package.sh
-lin_bin/ddraw_stop/shared_v184`): 33 passed / 0 failed; complete sha256
-coverage, legacy/shared pairing (`shared/v184`), v184 compiler archive/lib
-provenance verified, 20-app kit, Win9x import gate on all package executables.
-`test_ddraw_stop_hooks.sh lin_bin/ddraw_stop/shared_v184`: 24 passed / 0
-failed (host-Wine schema smoke; host hardware ids only).
+lin_bin/ddraw_stop/shared_v184`): 36 passed / 0 failed; CRLF command.com-safe
+manifest, complete sha256 coverage, legacy/shared pairing (`shared/v184`), v184
+compiler archive/lib provenance verified, 20-app kit, Win9x import gate on all
+package executables. `test_ddraw_stop_hooks.sh lin_bin/ddraw_stop/shared_v184`:
+24 passed / 0 failed (host-Wine schema smoke; host hardware ids only).
 
 Baseline untouched proof: `baseline/manifest.txt` sha256 before and after S1 is
 identical (`37cbc628...`), all 3138 sha256 lines verify with `sha256sum -c`
-(exit 0), file count remains 3139, and baseline `verify` remains 33/0 after the
-generator/verifier shared-command patch. Baseline package files were never
+(exit 0), file count remains 3139, and baseline `verify` remained 33/0 after the
+S1 generator/verifier shared-command patch. Baseline package files were never
 written by S1.
+
+Operator-authorized Win9x packaging correction: both manifests were rewritten
+CRLF with `target_setup=set PRESENT_HARDWARE=win98-p4-dd7` plus direct
+COMMAND.COM-safe `command=` lines (no `&&`/`cmd.exe`-only syntax), via
+`scripts/win32_cross/refresh_ddraw_stop_manifest.sh`; package file sets and all
+3138/3209 artifact hashes are unchanged. Both packages verify 36/0; new manifest
+hashes are in the table above. `prepare_ddraw_stop_package.sh` invokes the same
+helper and `verify_ddraw_stop_package.sh` enforces CRLF, line length <=900,
+target_setup, and direct command syntax.
 
 ## v184 kit generation
 
@@ -235,13 +244,16 @@ Run from the package root on the target machine. The shared package
 `lin_bin/ddraw_stop/shared_v184/manifest.txt` now carries exact shared-mode
 `command=<app>|<scenario>|shared|<display>|...` lines and checksums; the frozen
 baseline package manifest retains legacy-mode commands for the baseline runs.
-Both use `set PRESENT_HARDWARE=win98-p4-dd7&&` with no trailing space; host
+On Win98 `COMMAND.COM`, run each manifest's `target_setup=` value once per
+prompt (`set PRESENT_HARDWARE=win98-p4-dd7`, no trailing space), then run the
+text after the fourth `|` on each `command=` line directly; manifests are CRLF
+and avoid `&&`/`cmd.exe`-only syntax. Host
 `PRESENT_HARDWARE=host-linux-wine-*` commands in manifests are comment-only.
 
 Verify package contents (host or target):
 
 ```sh
-( cd <out_dir> && grep -E '^[0-9a-f]{64}  ' manifest.txt > /tmp/ddraw_stop_sha256 \
+( cd <out_dir> && tr -d '\r' < manifest.txt | grep -E '^[0-9a-f]{64}  ' > /tmp/ddraw_stop_sha256 \
   && sha256sum -c /tmp/ddraw_stop_sha256 )
 awk -F'|' '!/^#/ && NF >= 6 {print $4}' kit/manifest.txt   # 20 prebuilt app EXEs
 ```
@@ -257,48 +269,62 @@ commands are in `docs/development/ddraw-migration-baseline.md` and
 Shared package (`shared_v184`; exact lines in its `manifest.txt`):
 
 ```bat
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\z9edit_harness.exe --present-bench --headless --mode shared --scenario cell_typing --frames 30
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\z9edit_harness.exe --present-bench --windowed --mode shared --scenario cell_typing --frames 30
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\z9edit_harness.exe --present-bench --headless --mode shared --scenario cell_typing --frames 30
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\z9edit_harness.exe --present-bench --windowed --mode shared --scenario cell_typing --frames 30
 ```
 
 Run the same headless/windowed pair for `cell_mouse_move`, `cell_scroll`,
 `cell_theme`, `cell_idle` (canonical order). gfx_demo:
 
 ```bat
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\gfx_demo.exe --present-bench --headless --mode shared --scenario cell_full --frames 30
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\gfx_demo.exe --present-bench --windowed --mode shared --scenario cell_full --frames 30
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\gfx_demo.exe --present-bench --headless --mode shared --scenario cell_full --frames 30
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\gfx_demo.exe --present-bench --windowed --mode shared --scenario cell_full --frames 30
 ```
 
 Repeat for `cell_idle`. z98view windowed (decoded fixture in `fixtures\`):
 
 ```bat
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\z98view.exe fixtures\img_big.png --present-bench --windowed --mode shared --scenario pixel_pan --frames 30
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\z98view.exe fixtures\img_big.png --present-bench --windowed --mode shared --scenario pixel_scale --frames 30
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\z98view.exe fixtures\img_big.png --present-bench --windowed --mode shared --scenario pixel_pan --frames 30
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\z98view.exe fixtures\img_big.png --present-bench --windowed --mode shared --scenario pixel_scale --frames 30
 ```
 
 undersanded GUI frame path (`bin\undersanded\` content staged beside `under.exe`):
 
 ```bat
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\undersanded\under.exe --present-bench --windowed --mode shared --scenario cell_typing --frames 30
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\undersanded\under.exe --present-bench --windowed --mode shared --scenario cell_full --frames 30
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\undersanded\under.exe --present-bench --windowed --mode shared --scenario cell_typing --frames 30
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\undersanded\under.exe --present-bench --windowed --mode shared --scenario cell_full --frames 30
 ```
 
 z9gb scales 1..4 windowed (synthetic ROM; `--verify`; `--fb-out`), plus
 production headless count/hash:
 
 ```bat
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\z9gb.exe --windowed --rom data\minimal.gb --scale 1 --frames 60 --present-bench --mode shared --scenario pixel_scale --verify --fb-out out_s1.fb
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\z9gb.exe --windowed --rom data\minimal.gb --scale 2 --frames 60 --present-bench --mode shared --scenario pixel_scale --verify --fb-out out_s2.fb
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\z9gb.exe --windowed --rom data\minimal.gb --scale 3 --frames 60 --present-bench --mode shared --scenario pixel_scale --verify --fb-out out_s3.fb
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\z9gb.exe --windowed --rom data\minimal.gb --scale 4 --frames 60 --present-bench --mode shared --scenario pixel_scale --verify --fb-out out_s4.fb
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\z9gb.exe --windowed --rom data\minimal.gb --scale 1 --frames 60 --present-bench --mode shared --scenario pixel_scale --verify --fb-out out_s1.fb
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\z9gb.exe --windowed --rom data\minimal.gb --scale 2 --frames 60 --present-bench --mode shared --scenario pixel_scale --verify --fb-out out_s2.fb
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\z9gb.exe --windowed --rom data\minimal.gb --scale 3 --frames 60 --present-bench --mode shared --scenario pixel_scale --verify --fb-out out_s3.fb
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\z9gb.exe --windowed --rom data\minimal.gb --scale 4 --frames 60 --present-bench --mode shared --scenario pixel_scale --verify --fb-out out_s4.fb
 bin\z9gb.exe --headless --rom data\minimal.gb --scale 1 --frames 60 --fb-out headless_s1.fb
 ```
 
 present_bench aggregate shared mode:
 
 ```bat
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\present_bench.exe --mode shared --scenario all --headless --frames 30 --verify
-set PRESENT_HARDWARE=win98-p4-dd7&&bin\present_bench.exe --mode shared --scenario all --windowed --frames 30 --verify
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\present_bench.exe --mode shared --scenario all --headless --frames 30 --verify
+set PRESENT_HARDWARE=win98-p4-dd7
+bin\present_bench.exe --mode shared --scenario all --windowed --frames 30 --verify
 ```
 
 Kit visual/launch smoke: verify `kit/manifest.txt` lists the 20 prebuilt apps,

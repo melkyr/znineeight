@@ -721,7 +721,7 @@ wine bin/present_bench.exe --mode legacy --scenario all --headless --verify
 # after C6: --mode shared; after M migrations, app commands use --mode shared.
 
 # kit manifest/package verification and visual smoke + kit apps
-( cd <out_dir> && awk '/^[0-9a-f]{64}  /' manifest.txt > /tmp/ddraw_stop_sha256 && \
+( cd <out_dir> && tr -d '\r' < manifest.txt | awk '/^[0-9a-f]{64}  /' > /tmp/ddraw_stop_sha256 && \
   sha256sum -c /tmp/ddraw_stop_sha256 )
 awk -F'|' '!/^#/ && NF >= 6 {print $4}' kit/manifest.txt   # list all 20 prebuilt app EXEs
 # For each kit prebuilt app: (cd kit/prebuilt/<app> && wine <app>.exe <fast command from
@@ -799,9 +799,12 @@ seed=<v183|v184>
 fixed_point=f6f7fc8adecc6c38802e2acfa04000aa
 compiler=<absolute path and version/fixed-point verification line>
 source_head=<git HEAD used to build>
+# Win98 COMMAND.COM setup line (run once per prompt; no trailing space); manifest is CRLF
+target_setup=set PRESENT_HARDWARE=win98-p4-dd7
 # sha256 over every file except manifest.txt, relative path sorted
 <64-hex-sha256>  <relative-path>
 # exact operator commands per app/scenario (same commands as §4.3, with baseline/shared mode)
+# COMMAND.COM-safe: direct executable invocation, no set/&&/||/cmd.exe-only syntax
 command=<app>|<scenario>|<mode>|<windowed|headless>|<exact command line>
 # visual/kit checklist reference
 kit_manifest=kit/manifest.txt

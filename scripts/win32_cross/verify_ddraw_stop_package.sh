@@ -18,6 +18,9 @@ DIR="$1"
 [ -d "$DIR" ] || { echo "FAIL: package directory missing: $DIR"; exit 1; }
 MAN="$DIR/manifest.txt"
 [ -f "$MAN" ] || { echo "FAIL: manifest missing: $MAN"; exit 1; }
+MAN_NORM="$(mktemp)"
+trap 'rm -f "$MAN_NORM"' EXIT
+tr -d '\r' < "$MAN" > "$MAN_NORM"
 
 PASS=0
 FAIL=0
@@ -32,25 +35,40 @@ check_file() {
     fi
 }
 
-# Header fields.
-MAN_LABEL="$(grep -m1 '^label=' "$MAN" | cut -d= -f2-)"
-MAN_SEED="$(grep -m1 '^seed=' "$MAN" | cut -d= -f2-)"
-grep -q '^label=\(baseline\|shared\)$' "$MAN" && pass_case "manifest label" || fail_case "manifest label"
-grep -q '^seed=\(v183\|v184\)$' "$MAN" && pass_case "manifest seed" || fail_case "manifest seed"
+# Win9x CRLF + COMMAND.COM safety.
+if awk '/\r$/{ n++; next } { bad++ } END { exit !(n > 0 && bad == 0) }' "$MAN"; then
+    pass_case "manifest CRLF line endings"
+else
+    fail_case "manifest is not CRLF (Win9x command.com/Notepad)"
+fi
+if awk 'length($0) > 900 { bad = 1 } END { exit bad ? 1 : 0 }' "$MAN"; then
+    pass_case "manifest lines within COMMAND.COM-safe length"
+else
+    fail_case "manifest has line longer than 900 chars"
+fi
+grep -q '^target_setup=set PRESENT_HARDWARE=win98-p4-dd7$' "$MAN_NORM" \
+    && pass_case "manifest target_setup sets Win98 hardware id (no trailing space)" \
+    || fail_case "manifest target_setup missing/invalid"
+
+# Header fields (parsed from CR-stripped copy).
+MAN_LABEL="$(grep -m1 '^label=' "$MAN_NORM" | cut -d= -f2-)"
+MAN_SEED="$(grep -m1 '^seed=' "$MAN_NORM" | cut -d= -f2-)"
+grep -q '^label=\(baseline\|shared\)$' "$MAN_NORM" && pass_case "manifest label" || fail_case "manifest label"
+grep -q '^seed=\(v183\|v184\)$' "$MAN_NORM" && pass_case "manifest seed" || fail_case "manifest seed"
 if { [ "$MAN_LABEL" = "baseline" ] && [ "$MAN_SEED" = "v183" ]; } || \
    { [ "$MAN_LABEL" = "shared" ] && [ "$MAN_SEED" = "v184" ]; }; then
     pass_case "manifest label/seed pairing ($MAN_LABEL/$MAN_SEED)"
 else
     fail_case "manifest label/seed pairing mismatch ($MAN_LABEL/$MAN_SEED)"
 fi
-grep -q '^fixed_point=f6f7fc8adecc6c38802e2acfa04000aa$' "$MAN" && pass_case "manifest fixed_point" || fail_case "manifest fixed_point"
-if grep -q "^compiler=.*md5 .*fixed point verified.*seed $MAN_SEED archive md5 [0-9a-f][0-9a-f]*; lib manifest md5 [0-9a-f][0-9a-f]*.*verified against release/seed/CHANGELOG.md" "$MAN"; then
+grep -q '^fixed_point=f6f7fc8adecc6c38802e2acfa04000aa$' "$MAN_NORM" && pass_case "manifest fixed_point" || fail_case "manifest fixed_point"
+if grep -q "^compiler=.*md5 .*fixed point verified.*seed $MAN_SEED archive md5 [0-9a-f][0-9a-f]*; lib manifest md5 [0-9a-f][0-9a-f]*.*verified against release/seed/CHANGELOG.md" "$MAN_NORM"; then
     pass_case "manifest compiler seed/lib/archive provenance verified"
 else
     fail_case "manifest compiler seed/lib/archive provenance missing or unverified"
 fi
-grep -q '^source_head=[0-9a-f]\{40\}' "$MAN" && pass_case "manifest source_head" || fail_case "manifest source_head"
-grep -q '^kit_manifest=kit/manifest.txt$' "$MAN" && pass_case "manifest kit_manifest ref" || fail_case "manifest kit_manifest ref"
+grep -q '^source_head=[0-9a-f]\{40\}' "$MAN_NORM" && pass_case "manifest source_head" || fail_case "manifest source_head"
+grep -q '^kit_manifest=kit/manifest.txt$' "$MAN_NORM" && pass_case "manifest kit_manifest ref" || fail_case "manifest kit_manifest ref"
 
 # Required layout.
 for f in \
@@ -89,7 +107,7 @@ fi
 # matching hash, and no manifest hash entry points at a missing file.
 HASH_LIST="$(mktemp)"
 ACTUAL_LIST="$(mktemp)"
-grep -E '^[0-9a-f]{64}  ' "$MAN" > "$HASH_LIST" || true
+grep -E '^[0-9a-f]{64}  ' "$MAN_NORM" > "$HASH_LIST" || true
 if [ -s "$HASH_LIST" ]; then
     if ( cd "$DIR" && sha256sum -c "$HASH_LIST" ) >/dev/null 2>&1; then
         pass_case "manifest sha256 checksums match files"
@@ -100,7 +118,7 @@ else
     fail_case "manifest has no sha256 entries"
 fi
 ( cd "$DIR" && find . -type f ! -path './manifest.txt' -printf '%P\n' | LC_ALL=C sort ) > "$ACTUAL_LIST"
-grep -E '^[0-9a-f]{64}  ' "$MAN" | awk '{print $2}' | LC_ALL=C sort > "$HASH_LIST.paths"
+grep -E '^[0-9a-f]{64}  ' "$MAN_NORM" | awk '{print $2}' | LC_ALL=C sort > "$HASH_LIST.paths"
 if cmp -s "$ACTUAL_LIST" "$HASH_LIST.paths"; then
     pass_case "manifest covers every package file except manifest.txt"
 else
@@ -115,7 +133,7 @@ rm -f "$HASH_LIST" "$ACTUAL_LIST" "$HASH_LIST.paths"
 CMD_MODE="legacy"
 [ "$MAN_LABEL" = "shared" ] && CMD_MODE="shared"
 CMD_TMP="$(mktemp)"
-grep '^command=' "$MAN" > "$CMD_TMP" || true
+grep '^command=' "$MAN_NORM" > "$CMD_TMP" || true
 require_cmd() {
     app="$1"; sc="$2"; mode="$3"; disp="$4"
     if awk -F'|' -v a="$app" -v s="$sc" -v m="$mode" -v d="$disp" '
@@ -160,16 +178,20 @@ else
     fail_case "manifest command gaps: $CMD_MISS"
 fi
 
-# Target commands must carry the Win98 hardware id and never invoke host wine.
+# Target commands must be direct COMMAND.COM-safe executable invocations;
+# hardware id is set by target_setup=, never inline set&&cmd; no host wine.
 if [ -s "$CMD_TMP" ] && awk -F'|' '
-    $5 !~ /^set PRESENT_HARDWARE=win98-p4-dd7&&/ { bad = 1 }
+    NF != 5 { bad = 1 }
+    $5 !~ /^bin\\/ { bad = 1 }
+    $5 ~ /[&|<>^%]/ { bad = 1 }
+    $5 ~ /(^|[ ;])(set|setlocal|call|if|for|goto|exit)([ ;]|$)/ { bad = 1 }
     $5 ~ /(^|[;&| ])wine([ .]|$)/ { bad = 1 }
     END { exit bad ? 1 : 0 }' "$CMD_TMP"; then
-    pass_case "target commands use Win98 hardware id (no host wine)"
+    pass_case "target commands are direct COMMAND.COM-safe invocations (no cmd syntax/host wine)"
 else
-    fail_case "target command syntax/hardware/wine mislabeling"
+    fail_case "target command syntax is not COMMAND.COM-safe or mislabels host wine"
 fi
-if grep -v '^#' "$MAN" | grep -q 'wine '; then
+if grep -v '^#' "$MAN_NORM" | grep -q 'wine '; then
     fail_case "non-comment manifest line invokes host wine"
 else
     pass_case "host wine commands are comment-only"
