@@ -24,7 +24,7 @@
 - New/updated stdlib fixtures need locally authored `README.md` provenance and intentional `scripts/stdlib/expected_dirs.txt` updates. New `std_gfx_d3d7_pal` also requires `stdlib_present_d3d7_xmod` pure fixture; platform leaf is covered by alignment hardware harness/import gate.
 - Presenter chain before D3D7: cell memory/headless, glyph/CPU (DD7 software-blit + GDI fallback); pixel memory/565/RGB32/GDI/DD7-software. After D3D7: D3D7 -> glyph/CPU -> GDI -> memory. Fallback transparent; apps may query info/caps/stats but must not require hardware features. Preserve `Z98_GFX_SOFTWARE=1`, `Z98_GFX_FORCE_DDRAW=1`, and `Z98_GFX_FORCE_TEXT_FALLBACK=1` behavior/test hooks; `Z98_GFX_PRESENTER=auto|gdi|glyph|memory|d3d7` for tests. Existing `std_ui` retains `ch=0` blank/zero/scroll semantics and semantic-token front buffers; blank `' '` convention belongs to new `std_cell` APIs/direct apps.
 - Measurement: schema v2 TSV from `present_metrics`; baseline and post-migration captured per app; no hidden memory ceiling; operator judges at STOP. Missing/failed target evidence or missing STOP approval = STOP-present.
-- D3D7 thresholds depend on `docs/development/ddraw-stop-review.md`; missing/rejected values are STOP-present. Alignment fixture must pass on operator hardware before D2 batching commit.
+- D3D7 thresholds depend on `docs/development/ddraw-stop-review.md`; missing/rejected values are STOP-present. Operator Win98/P4/DD7 D3D7 hardware validation is deferred to D5 single final matrix (operator ruling 2026-12-22, Option B); D1-D4 commit on host/headless/forced-fallback checks.
 - Any API/ownership/scope contradiction, missed consumer, unexpected gate/pin/seed movement, or unavailable stop evidence = **STOP-present**; do not improvise.
 
 ## Review Focus
@@ -33,7 +33,7 @@
 2. **Retained-surface/scroll correctness:** single-owner scroll (`surfaceScroll` arrays only; `gfxScrollCells` backend+array once), overlays/gutter/popups equal full repaint after theme/resize/focus/lost/fallback; no double-shift/stale pixels.
 3. **Compatibility/goldens/hooks:** `std_ui` fields/dumps, `std_gfx` dumps/GfxWork mirror mapping, `std_gfx_px` attach/restore/damage/RGB32 scaling, and all app goldens stay byte-identical (gfx_demo work assertions explicitly updated to shared mapping; grid golden unchanged).
 4. **Memory/fallback/gates:** glyph-cache owner/lifetime/key/failure fallback, hybrid/popup lifetimes, Win9x import/RSS/BSS, C89/pedantic/warn-clean, refreshed scratch compiler libs, valid fixture/tier commands.
-5. **STOP/D3D7 honesty:** schema-v2 baseline/shared packages with checksums and all listed apps; no D3D7 edits before STOP PROCEED; alignment checkpoint before batching; atlas/alpha/pixel alignment/scroll copy/lost-device/fallback/scaling evidenced on Win98/P4/DD7.
+5. **STOP/D3D7 honesty:** schema-v2 baseline/shared packages with checksums and all listed apps; no D3D7 edits before STOP PROCEED; D3D7 hardware alignment deferred to D5 single final matrix (operator ruling 2026-12-22, Option B); atlas/alpha/pixel alignment/scroll copy/lost-device/fallback/scaling evidenced on Win98/P4/DD7 at D5.
 
 ---
 
@@ -329,19 +329,19 @@
 - [ ] **Step 3:** Update counts/gates/import whitelist only as authorized; build host/cross targets; run pure fixture fast/safe, `check_win9x_imports`, warn/cross gates; `git diff --check`.
 - [ ] **Step 4:** Commit: `feat(gfx): add D3D7 device and atlas core`.
 
-### Task D2: D3D7 cell quad presenter with enforced alignment checkpoint
+### Task D2: D3D7 cell quad presenter
 
 **Files:**
 - Modify: `sf/src/std_gfx_d3d7_pal.zig`, `std_gfx_pal.zig`, `std_gfx_core_pal.zig`, `std_gfx.zig`, `sf/docs/std_lib/gfx.md`, `examples/z98/present_bench/main.zig`, tests/tiers, validation doc.
-- Test: pure/fallback host tests, forced-fallback tiers (`tier_gfx.sh`, common/UI tiers), D3D7 alignment hardware checkpoint, cell token/pixel equivalence.
+- Test: pure/fallback host tests, forced-fallback tiers (`tier_gfx.sh`, common/UI tiers), D3D7 host alignment fixtures/harness, cell token/pixel equivalence; record target D5 requirements.
 
 **Interfaces:**
 - Consumes: D1 device/atlas/alignment harness; `std_cell.Run` carrying `cells` chars; operator-approved gates in stop review; presenter selection/fallback.
-- Produces: `d3d7CellBegin(d:D3d7) bool`, `d3d7CellRuns(d:D3d7, runs:[]const std_cell.Run, cols:u16, rows:u16) bool`, `d3d7CellEnd(d:D3d7) bool`; background merged runs + glyph pre-transformed textured quads (`XYZRHW|DIFFUSE|TEX1`, 28-byte vertices, point filter/no mips, alpha test, bounded vertex flush, palette fg/bg diffuse); fallback on device/texture/present failure/loss; startup selection/env force; token goldens identical; cell D3D7 pixel-exact vs CPU on same target. **Gate:** single-glyph alignment harness must pass on operator Win98/P4/DD7 and be recorded in `docs/development/ddraw-d3d7-validation.md` before batching commit; missing/fail = STOP-present.
+- Produces: `d3d7CellBegin(d:D3d7) bool`, `d3d7CellRuns(d:D3d7, runs:[]const std_cell.Run, cols:u16, rows:u16) bool`, `d3d7CellEnd(d:D3d7) bool`; background merged runs + glyph pre-transformed textured quads (`XYZRHW|DIFFUSE|TEX1`, 28-byte vertices, point filter/no mips, alpha test, bounded vertex flush, palette fg/bg diffuse); fallback on device/texture/present failure/loss; startup selection/env force; token goldens identical; cell D3D7 pixel-exact vs CPU on same target. **D5 validation:** single-glyph alignment and batched cell pixel-exactness harnesses are recorded in `docs/development/ddraw-d3d7-validation.md` for mandatory operator Win98/P4/DD7 validation at D5; D2 commits on host/headless/forced-fallback checks (operator ruling 2026-12-22, Option B).
 
 - [ ] **Step 1:** Add tests/metrics for selection/fallback, vertex batch bounds/flush, alpha/quad geometry, unchanged token dumps; add bench presenter selection for D3D7.
-- [ ] **Step 2:** Implement batching/state/atlas alpha/fallback behind presenter; run single-glyph alignment fixture first on operator hardware; cap/flush vertices; force full invalidation on restore/theme/resize/fallback; keep CPU/glyph/GDI/memory fallbacks.
-- [ ] **Step 3:** Run host/headless/forced-fallback tiers, cross/import gates; require and record operator alignment + cell pixel-equivalence evidence per STOP targets. Missing hardware PASS = STOP-present, do not commit as passed.
+- [ ] **Step 2:** Implement batching/state/atlas alpha/fallback behind presenter; cap/flush vertices; force full invalidation on restore/theme/resize/fallback; keep CPU/glyph/GDI/memory fallbacks.
+- [ ] **Step 3:** Run host/headless/forced-fallback tiers, cross/import gates; record remaining operator alignment + cell pixel-equivalence requirements for D5; `git diff --check`.
 - [ ] **Step 4:** Commit: `feat(gfx): add D3D7 cell quad presenter`.
 
 ### Task D3: D3D7 pixel presenter and hardware scaling

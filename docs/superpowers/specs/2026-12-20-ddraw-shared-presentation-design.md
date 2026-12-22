@@ -121,7 +121,7 @@ One plan:
 2. **C — Shared CPU substrate:** `std_cell`, `std_present`, `std_ui` shared path, `std_gfx` cell presenter/glyph cache/bridge, `std_gfx_px` shared pixel/presenter + RGB32/scaled path, shared bench mode, backend fixture runner.
 3. **M — Direct migration:** all consumers above; z9edit dirty/token work; gfx_demo/qrtool; z98view; undersanded; z9gb; resident QR popups; backend fixtures/tests; each migration task records baseline/post metrics evidence.
 4. **S — Freeze/STOP:** docs/gates/fixtures updated; frozen **seed v184** rotated and kit + extra app STOP executables built into `lin_bin/ddraw_stop/shared_v184/` with manifest/checksums; **HARD STOP**: operator runs baseline vs shared on Win98/P4/DD7 with schema-v2 metrics + visual checks for all listed apps, supplies data, decides worth/memory and D3D7 targets. No D3D7 implementation before approval.
-5. **D — Conditional D3D7:** device/atlas core + alignment fixture; cell quad presenter (alignment checkpoint enforced before batching); pixel/scaling presenter; GPU scroll/fallback/restore; final validation/docs and **seed v185** rotation (required because D3D7 changes frozen stdlib).
+5. **D — Conditional D3D7:** device/atlas core + alignment fixture; cell quad presenter; pixel/scaling presenter; GPU scroll/fallback/restore; final validation/docs and **seed v185** rotation (required because D3D7 changes frozen stdlib); operator Win98/P4/DD7 hardware validation deferred to D5 single final matrix (operator ruling 2026-12-22, Option B), with D1-D4 host/headless/forced-fallback checks and per-task commits.
 
 If operator rejects continue, plan ends after S; D3D7 and v185 are cancelled.
 
@@ -131,7 +131,7 @@ Baseline/post schema v2 per scenario: exact field order `PRESENT_METRIC\tversion
 
 Correctness gates: existing goldens/token dumps/screenshots preserved; all presenters share token golden text checks; D3D7 cell output pixel-exact vs CPU on same machine; pixel unscaled/nearest exact; scaled uses STOP-approved filter; legacy `GfxWork`/`gfxDumpGrid` mapping tested; all consumers migrated; Win9x import gate; full stdlib/fixture/tier gates; no direct app backend draw/glyph raster/scroll.
 
-STOP acceptance: frozen v184 kit + baseline/shared executables/manifests; operator data/visual checks; explicit PROCEED/STOP and approved D3D7 targets; if PROCEED hardware alignment fixture must pass before D2 batching commit; D5 operator hardware validation mandatory.
+STOP acceptance: frozen v184 kit + baseline/shared executables/manifests; operator data/visual checks; explicit PROCEED/STOP and approved D3D7 targets; if PROCEED D1-D4 commit on host/headless/forced-fallback checks; D5 operator hardware validation mandatory (single final matrix; operator ruling 2026-12-22, Option B).
 
 ## 9. Risks and hard stops
 
@@ -150,6 +150,7 @@ Hard stops: unapproved golden/behavior change; missed consumer; failed C89/Win9x
 - Legacy dump/GfxWork mirror mapping pinned; gfx_demo work assertions updated explicitly, grid golden unchanged.
 - Measurement schema v2 + per-app baseline/shared packages/manifests under `lin_bin/ddraw_stop/`; operator STOP decision.
 - Seed v184 after shared CPU phase; seed v185 required in D5 because D3D7 changes stdlib (cancelled if STOP).
+- Operator ruling 2026-12-22 (Option B): defer all D3D7 operator Win98/P4/DD7 hardware validation to D5 single final matrix; remove D2 pre-batching hardware gate; missing/failing D5 evidence remains STOP-present.
 - Evaluation tasks lock migration path/blast radius/success metrics before implementation waves.
 
 ## 11. Left to the implementation plan

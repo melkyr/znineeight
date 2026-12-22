@@ -166,11 +166,13 @@ If PROCEED:
 - Approved pixel scaling filter (nearest/bilinear) and correctness criteria:
   - **Nearest-neighbor** (`filter=0`) is the approved D3D7 scaling filter for scales 1..4; bilinear is not approved.
   - Unscaled and nearest-scaled output must match CPU/GDI nearest output pixel-exactly; z9gb framebuffer/readback and z98view/undersanded goldens/BMP geometry/esc behavior remain unchanged; cell D3D7 output must be pixel-exact to CPU on target.
-- Required alignment fixture acceptance on this hardware:
-  - D2 single-glyph alignment harness must pass on operator Win98/Pentium 4/DirectDraw7 with pixel-exact cell output and be recorded in `docs/development/ddraw-d3d7-validation.md` before the D2 batching commit; missing/failing evidence = STOP-present.
+- Required alignment/hardware validation acceptance (operator ruling 2026-12-22, Option B — single final D5 hardware round):
+  - D3D7 operator hardware validation is deferred to D5; D1-D4 proceed on host/headless/forced-fallback checks and commit per task.
+  - D5 final operator Win98/Pentium 4/DirectDraw7 validation must include single-glyph alignment (`--d3d7-align`), batched cell pixel-exactness (`--d3d7-cell-check`), pixel scaling/filter exactness, fallback/restore/scroll, and performance/memory vs STOP targets, recorded in `docs/development/ddraw-d3d7-validation.md`; missing/failing D5 evidence = STOP-present.
 - Fallback/lost-device requirements: chain `D3D7 -> glyph/CPU -> GDI -> memory`; transparent fallback on open/device/surface/texture/present failure/loss; full repaint on restore; existing CPU/GDI/memory paths preserved.
 - Operator hardware validation requirement for D5: **mandatory**; missing/failing target evidence = STOP-present; seed v185 only after D5 validation passes.
 
 Operator acceptance gaps recorded: undersanded schema metrics waived; 20-app kit visual checklist and target RSS not separately captured; operator ruled PROCEED with these residual risks.
 
 Sign-off: operator ruling `PROCEED` recorded 2026-12-22 (session).
+Amendment: operator ruling 2026-12-22 (Option B) moved the D2 single-glyph hardware checkpoint into the single mandatory final D5 hardware validation matrix; all other approved targets/fallback/filter requirements remain unchanged.
