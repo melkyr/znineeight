@@ -78,8 +78,7 @@ pub fn presenterName(g: *gfx.Gfx, p: ?*px.Gfx) []const u8 {
 
 pub fn presenterFallback(g: *gfx.Gfx, p: ?*px.Gfx) bool {
     if (p) |pp| return pp.opaque.fallback;
-    const info = gfx.gfxPresenterInfo(g);
-    return info.kind != .glyph;
+    return gfx.gfxPresenterFallback(g);
 }
 
 pub fn presenterStats(g: *gfx.Gfx, p: ?*px.Gfx,

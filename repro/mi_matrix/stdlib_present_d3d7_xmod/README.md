@@ -9,7 +9,11 @@ exact pixels/strides/edge clipping and bounds rejection, non-degenerate mask
 rectangle contrast validation, D3D7 vertex/quad
 geometry (28-byte XYZRHW|DIFFUSE|TEX1 vertex, -0.5 half-pixel offset,
 single-glyph atlas UVs, triangle-list expansion), D3D7 color/diffuse/565
-conversion, status and selection/fallback helpers, and cleanup/error mapping.
-Imports only `std_present.zig` (plus `std` for output); the Windows cross
-device/atlas leaf is covered by the alignment harness and Win9x import gate.
+conversion, status and selection/fallback helpers, cleanup/error mapping, and
+the D2 cell batch planning helpers (batch quad/vertex/byte bounds, fixed
+8x16 metrics gate, bounded flush count, and run validation with horizontal
+same-bg background merging and space-skipped glyph counts).
+Imports `std_present.zig` and `std_cell.zig` (plus `std` for output); the
+Windows cross device/atlas leaf is covered by the alignment/cell-check
+harnesses and Win9x import gate.
 Expected stdout: `present d3d7 ok\n`, exit code 0.

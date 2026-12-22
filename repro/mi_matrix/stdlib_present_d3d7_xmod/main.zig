@@ -8,6 +8,7 @@
 // GREEN: deterministic stdout `present d3d7 ok\n` (RUNRC=0).
 const std = @import("std");
 const std_present = @import("std_present.zig");
+const std_cell = @import("std_cell.zig");
 
 var g_atlas_dst: [65536]u8 = undefined;
 var g_atlas_mask: [4096]u8 = undefined;
@@ -277,6 +278,77 @@ fn testColorsAndQuads() void {
         vertexEq(&tris[5], &q.v[3]), "triangle second");
 }
 
+fn testCellBatchPlanning() void {
+    ck(std_present.D3D7_BATCH_MAX_QUADS == 1024, "batch max quads");
+    ck(std_present.D3D7_BATCH_MAX_VERTS == 6144, "batch max verts");
+    ck(std_present.D3D7_BATCH_MAX_BYTES == 172032, "batch max bytes");
+    ck(std_present.D3D7_BATCH_MAX_BYTES <= 262144, "batch bytes within 256 KiB");
+    ck(std_present.d3d7CellMetricsOk(8, 16), "metrics 8x16 ok");
+    ck(!std_present.d3d7CellMetricsOk(8, 15), "metrics reject height");
+    ck(!std_present.d3d7CellMetricsOk(9, 16), "metrics reject width");
+    ck(!std_present.d3d7CellMetricsOk(0, 16), "metrics reject zero width");
+    ck(!std_present.d3d7CellMetricsOk(8, 0), "metrics reject zero height");
+
+    const cap = std_present.D3D7_BATCH_MAX_QUADS;
+    ck(std_present.d3d7BatchFlushCount(0, cap) == 0, "flush zero quads");
+    ck(std_present.d3d7BatchFlushCount(1, cap) == 1, "flush one quad");
+    ck(std_present.d3d7BatchFlushCount(cap, cap) == 1, "flush exact cap");
+    ck(std_present.d3d7BatchFlushCount(cap + 1, cap) == 2, "flush cap plus one");
+    ck(std_present.d3d7BatchFlushCount(cap * 2, cap) == 2, "flush double cap");
+    ck(std_present.d3d7BatchFlushCount(cap * 2 + 1, cap) == 3, "flush double cap plus one");
+    ck(std_present.d3d7BatchFlushCount(7, 0) == 0, "flush reject zero cap");
+
+    var cells_a: [2]std_cell.Cell = undefined;
+    cells_a[0] = std_cell.Cell{ .ch = 'A', .fg = 1, .bg = 3, .attr = 0 };
+    cells_a[1] = std_cell.Cell{ .ch = 'B', .fg = 1, .bg = 3, .attr = 0 };
+    var cells_b: [3]std_cell.Cell = undefined;
+    cells_b[0] = std_cell.Cell{ .ch = 'C', .fg = 2, .bg = 3, .attr = 0 };
+    cells_b[1] = std_cell.Cell{ .ch = ' ', .fg = 2, .bg = 3, .attr = 0 };
+    cells_b[2] = std_cell.Cell{ .ch = 'D', .fg = 2, .bg = 3, .attr = 0 };
+    var cells_c: [1]std_cell.Cell = undefined;
+    cells_c[0] = std_cell.Cell{ .ch = 'E', .fg = 1, .bg = 4, .attr = 0 };
+    var cells_d: [2]std_cell.Cell = undefined;
+    cells_d[0] = std_cell.Cell{ .ch = 'F', .fg = 1, .bg = 3, .attr = 0 };
+    cells_d[1] = std_cell.Cell{ .ch = ' ', .fg = 1, .bg = 3, .attr = 0 };
+
+    var runs: [4]std_cell.Run = undefined;
+    runs[0] = std_cell.Run{ .x = 0, .y = 0, .len = 2, .fg = 1, .bg = 3,
+        .attr = 0, .cells = cells_a[0..] };
+    runs[1] = std_cell.Run{ .x = 2, .y = 0, .len = 3, .fg = 2, .bg = 3,
+        .attr = 0, .cells = cells_b[0..] };
+    runs[2] = std_cell.Run{ .x = 5, .y = 0, .len = 1, .fg = 1, .bg = 4,
+        .attr = 0, .cells = cells_c[0..] };
+    runs[3] = std_cell.Run{ .x = 0, .y = 1, .len = 2, .fg = 1, .bg = 3,
+        .attr = 0, .cells = cells_d[0..] };
+
+    var counts: std_present.D3d7RunQuadCounts = undefined;
+    ck(std_present.d3d7CountRunQuads(runs[0..], 8, 4, &counts), "count runs ok");
+    ck(counts.runs == 4 and counts.cells == 8, "count runs/cells");
+    ck(counts.fills == 3, "count merged fills across same row/bg");
+    ck(counts.glyphs == 6, "count non-space glyphs");
+
+    var empty: [0]std_cell.Run = undefined;
+    ck(std_present.d3d7CountRunQuads(empty[0..], 8, 4, &counts), "count empty ok");
+    ck(counts.runs == 0 and counts.cells == 0 and counts.fills == 0 and
+        counts.glyphs == 0, "count empty zeros");
+
+    var bad: [1]std_cell.Run = undefined;
+    bad[0] = std_cell.Run{ .x = 0, .y = 0, .len = 0, .fg = 1, .bg = 3,
+        .attr = 0, .cells = cells_a[0..] };
+    ck(!std_present.d3d7CountRunQuads(bad[0..], 8, 4, &counts), "count reject zero len");
+    bad[0] = std_cell.Run{ .x = 0, .y = 0, .len = 2, .fg = 1, .bg = 3,
+        .attr = 0, .cells = cells_a[0..1] };
+    ck(!std_present.d3d7CountRunQuads(bad[0..], 8, 4, &counts), "count reject short cells");
+    bad[0] = std_cell.Run{ .x = 7, .y = 0, .len = 2, .fg = 1, .bg = 3,
+        .attr = 0, .cells = cells_a[0..] };
+    ck(!std_present.d3d7CountRunQuads(bad[0..], 8, 4, &counts), "count reject x overflow");
+    bad[0] = std_cell.Run{ .x = 0, .y = 4, .len = 1, .fg = 1, .bg = 3,
+        .attr = 0, .cells = cells_a[0..] };
+    ck(!std_present.d3d7CountRunQuads(bad[0..], 8, 4, &counts), "count reject y overflow");
+    ck(!std_present.d3d7CountRunQuads(runs[0..], 0, 4, &counts), "count reject zero cols");
+    ck(!std_present.d3d7CountRunQuads(runs[0..], 8, 0, &counts), "count reject zero rows");
+}
+
 fn testSelectionStatusCleanup() void {
     ck(@enumToInt(std_present.D3d7Status.unavailable) == 0, "status unavailable ordinal");
     ck(@enumToInt(std_present.D3d7Status.ready) == 1, "status ready ordinal");
@@ -399,6 +471,7 @@ pub fn main() void {
     testAlphaFixup();
     testMaskContrast();
     testColorsAndQuads();
+    testCellBatchPlanning();
     testSelectionStatusCleanup();
     std.io.write("present d3d7 ok\n");
 }

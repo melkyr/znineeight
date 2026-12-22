@@ -19,6 +19,7 @@
 // d3d7Open returns Unavailable and the accessors are inert.
 
 const std_present = @import("std_present.zig");
+const std_cell = @import("std_cell.zig");
 const win = if (@isWindows()) @import("std_gfx_core_pal.zig") else std_present;
 
 pub const D3d7Error = error{ Unavailable, DeviceFailed, SurfaceFailed, OutOfMemory };
@@ -53,6 +54,10 @@ pub const D3d7State = struct {
     client_h: u32,
     atlas_w: u32,
     atlas_h: u32,
+    theme: u8,
+    need_clear: bool,
+    state_dirty: bool,
+    in_cell_scene: bool,
     open: bool,
     lost: bool,
 };
@@ -62,6 +67,7 @@ pub const D3d7 = struct { opaque: *D3d7State };
 var g_state: D3d7State = undefined;
 var g_handle: D3d7 = undefined;
 var g_opened: bool = false;
+var g_cell_verts: [std_present.D3D7_BATCH_MAX_VERTS]std_present.D3d7Vertex = undefined;
 
 // --- constants (ddraw.h / d3dtypes.h numeric values) -----------------------
 const S_OK: u32 = 0;
@@ -125,6 +131,7 @@ const D3DTSS_ADDRESSV: u32 = 14;
 const D3DTSS_MAGFILTER: u32 = 16;
 const D3DTSS_MINFILTER: u32 = 17;
 const D3DTSS_MIPFILTER: u32 = 18;
+const D3DTOP_SELECTARG2: u32 = 3;
 const D3DTOP_MODULATE: u32 = 4;
 const D3DTA_DIFFUSE: u32 = 0;
 const D3DTA_TEXTURE: u32 = 2;
@@ -319,7 +326,7 @@ const Dd7Vtbl = struct {
     GetAvailableVidMem: extern "stdcall" fn() void,
     GetSurfaceFromDC: extern "stdcall" fn() void,
     RestoreAllSurfaces: extern "stdcall" fn() void,
-    TestCooperativeLevel: extern "stdcall" fn() void,
+    TestCooperativeLevel: extern "stdcall" fn(iface: *void) u32,
     GetDeviceIdentifier: extern "stdcall" fn() void,
     StartModeTest: extern "stdcall" fn() void,
     EvaluateMode: extern "stdcall" fn() void,
@@ -353,7 +360,7 @@ const Surface7Vtbl = struct {
     GetAttachedSurface: extern "stdcall" fn() void,
     GetBltStatus: extern "stdcall" fn() void,
     GetCaps: extern "stdcall" fn() void,
-    GetClipper: extern "stdcall" fn() void,
+    GetClipper: extern "stdcall" fn(iface: *void, out: **void) u32,
     GetColorKey: extern "stdcall" fn() void,
     GetDC: extern "stdcall" fn() void,
     GetFlipStatus: extern "stdcall" fn() void,
@@ -508,6 +515,10 @@ fn resetState() void {
     s.client_h = 0;
     s.atlas_w = 0;
     s.atlas_h = 0;
+    s.theme = 0;
+    s.need_clear = false;
+    s.state_dirty = true;
+    s.in_cell_scene = false;
     s.open = false;
     s.lost = false;
 }
@@ -783,6 +794,58 @@ fn applyState(s: *D3d7State) bool {
     return false;
 }
 
+// Background quads use the same 28-byte XYZRHW|DIFFUSE|TEX1 vertex layout,
+// but SELECTARG2 takes the vertex diffuse directly so atlas texel (0,0) is
+// never sampled and alpha test is off. Glyph quads switch back to MODULATE
+// texture*diffuse with alpha test enabled.
+fn applyFillStage(s: *D3d7State) bool {
+    if (@isWindows()) {
+        const dev = device7Vtbl(s.device);
+        var ok = true;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_COLOROP, D3DTOP_SELECTARG2) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_COLORARG1, D3DTA_DIFFUSE) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_COLORARG2, D3DTA_DIFFUSE) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG2) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE) != S_OK) ok = false;
+        if (dev.SetRenderState(s.device, D3DRS_ALPHATESTENABLE, 0) != S_OK) ok = false;
+        return ok;
+    }
+    return false;
+}
+
+fn applyGlyphStage(s: *D3d7State) bool {
+    if (@isWindows()) {
+        const dev = device7Vtbl(s.device);
+        var ok = true;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_COLOROP, D3DTOP_MODULATE) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_COLORARG1, D3DTA_TEXTURE) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_COLORARG2, D3DTA_DIFFUSE) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_ALPHAOP, D3DTOP_MODULATE) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE) != S_OK) ok = false;
+        if (dev.SetRenderState(s.device, D3DRS_ALPHATESTENABLE, 1) != S_OK) ok = false;
+        return ok;
+    }
+    return false;
+}
+
+fn applyViewport(s: *D3d7State) bool {
+    if (@isWindows()) {
+        var vp = D3dViewport7{
+            .x = 0,
+            .y = 0,
+            .width = s.client_w,
+            .height = s.client_h,
+            .min_z = 0.0,
+            .max_z = 1.0,
+        };
+        return device7Vtbl(s.device).SetViewport(s.device,
+            @ptrCast(*void, &vp)) == S_OK;
+    }
+    return false;
+}
+
 fn presentTarget(s: *D3d7State) bool {
     if (@isWindows()) {
         if (isNull(s.primary) or isNull(s.target) or isNull(s.hwnd)) return false;
@@ -796,7 +859,8 @@ fn presentTarget(s: *D3d7State) bool {
         const bh: i32 = @intCast(i32, s.client_h);
         if (cw > bw) cw = bw;
         if (ch > bh) ch = bh;
-        if (cw <= 0 or ch <= 0) return false;
+        // Minimized/0x0 client: nothing to present, not a failure.
+        if (cw <= 0 or ch <= 0) return true;
         var dest = Rect{ .left = origin.x, .top = origin.y, .right = origin.x + cw, .bottom = origin.y + ch };
         var src = Rect{ .left = 0, .top = 0, .right = cw, .bottom = ch };
         const hr = surfaceVtbl(s.primary).Blt(s.primary, @ptrCast(*void, &dest),
@@ -833,9 +897,22 @@ fn openWindows(cfg: *const D3d7Config) D3d7Error!D3d7 {
     s.atlas_w = @intCast(u32, aw);
     s.atlas_h = @intCast(u32, ah);
 
-    if (!isNull(cfg.ddraw7)) {
+    // Borrowed ddraw7/primary are a pair from the cell Gfx: DDSCL_NORMAL was
+    // already set on ddraw7 and the primary has a clipper. Validate both
+    // preconditions instead of silently proceeding on mismatched handles.
+    const borrow_dd7 = !isNull(cfg.ddraw7);
+    const borrow_primary = !isNull(cfg.primary);
+    if (borrow_dd7 != borrow_primary) {
+        resetState();
+        return error.DeviceFailed;
+    }
+    if (borrow_dd7) {
         s.dd7 = cfg.ddraw7;
         s.owned_dd7 = false;
+        if (dd7Vtbl(s.dd7).TestCooperativeLevel(s.dd7) != S_OK) {
+            cleanupState();
+            return error.DeviceFailed;
+        }
     } else {
         var dll_name: [16]u8 = undefined;
         copyCstr("ddraw.dll", dll_name[0..]);
@@ -876,9 +953,15 @@ fn openWindows(cfg: *const D3d7Config) D3d7Error!D3d7 {
         }
     }
 
-    if (!isNull(cfg.primary)) {
+    if (borrow_primary) {
         s.primary = cfg.primary;
         s.owned_primary = false;
+        var check_clip: *void = nullVoid();
+        const chr = surfaceVtbl(s.primary).GetClipper(s.primary, &check_clip);
+        if (chr != S_OK or isNull(check_clip)) {
+            cleanupState();
+            return error.SurfaceFailed;
+        }
     } else {
         s.primary = makePrimary(s);
         if (isNull(s.primary)) {
@@ -929,15 +1012,7 @@ fn openWindows(cfg: *const D3d7Config) D3d7Error!D3d7 {
         cleanupState();
         return error.DeviceFailed;
     }
-    var vp = D3dViewport7{
-        .x = 0,
-        .y = 0,
-        .width = cfg.client_w,
-        .height = cfg.client_h,
-        .min_z = 0.0,
-        .max_z = 1.0,
-    };
-    if (device7Vtbl(s.device).SetViewport(s.device, @ptrCast(*void, &vp)) != S_OK) {
+    if (!applyViewport(s)) {
         cleanupState();
         return error.DeviceFailed;
     }
@@ -955,6 +1030,9 @@ fn openWindows(cfg: *const D3d7Config) D3d7Error!D3d7 {
         cleanupState();
         return error.SurfaceFailed;
     }
+    s.need_clear = true;
+    s.state_dirty = true;
+    s.in_cell_scene = false;
     s.open = true;
     g_handle.opaque = s;
     g_opened = true;
@@ -1011,6 +1089,12 @@ pub fn d3d7Restore(d: D3d7) bool {
         if (!g_opened) return false;
         const s = &g_state;
         if (!s.open or isNull(s.target) or isNull(s.atlas) or isNull(s.primary)) return false;
+        s.in_cell_scene = false;
+        // The atlas texture may still be bound from the last frame; unbind it
+        // before locking/re-uploading, then restore the whole device state.
+        if (!isNull(s.device)) {
+            _ = device7Vtbl(s.device).SetTexture(s.device, 0, nullVoid());
+        }
         var ok = true;
         if (surfaceVtbl(s.target).Restore(s.target) != S_OK) ok = false;
         if (surfaceVtbl(s.atlas).Restore(s.atlas) != S_OK) ok = false;
@@ -1019,18 +1103,264 @@ pub fn d3d7Restore(d: D3d7) bool {
         if (!uploadAtlas(s)) return false;
         if (!isNull(s.device)) {
             if (device7Vtbl(s.device).SetRenderTarget(s.device, s.target, 0) != S_OK) return false;
+            if (!applyViewport(s)) return false;
+            if (!applyState(s)) return false;
+            if (device7Vtbl(s.device).SetTexture(s.device, 0, s.atlas) != S_OK) return false;
         }
+        s.state_dirty = false;
+        s.need_clear = true;
         s.lost = false;
         return true;
     }
     return false;
 }
 
-// --- D1 alignment diagnostic hook -------------------------------------------
-// The D1 alignment harness renders one glyph through the same atlas and
-// pre-transformed quad path D2 will batch, presents via DD7 Blt, and reads
-// the 8x16 565 render-target cell back for pixel-exact comparison against the
-// CPU mask. D2 replaces this diagnostic use with batched cell runs.
+// --- D2 batched cell quad presenter ----------------------------------------
+// Runs arrive from std_cell with uniform fg/bg/attr per run. Fills are merged
+// across same-row/same-bg runs and drawn with SELECTARG2 (no atlas sampling);
+// glyphs are drawn as per-cell pre-transformed textured quads with point
+// filtering, alpha test (no blend), and bounded vertex batches.
+
+fn themeColor(theme: u8, idx: u8) u32 {
+    if (@isWindows()) return win.paletteRgb(theme, idx);
+    return 0;
+}
+
+fn cellFail(s: *D3d7State) bool {
+    if (@isWindows()) {
+        if (s.in_cell_scene and !isNull(s.device)) {
+            _ = device7Vtbl(s.device).EndScene(s.device);
+        }
+    }
+    s.in_cell_scene = false;
+    s.state_dirty = true;
+    return false;
+}
+
+fn cellFlush(s: *D3d7State, used: *usize) bool {
+    if (@isWindows()) {
+        if (used.* == 0) return true;
+        if (used.* > std_present.D3D7_BATCH_MAX_QUADS) return false;
+        const verts: u32 = @intCast(u32, used.* * 6);
+        const hr = device7Vtbl(s.device).DrawPrimitive(s.device,
+            D3DPT_TRIANGLELIST, std_present.D3D7_FVF,
+            @ptrCast(*void, &g_cell_verts[0]), verts, 0);
+        used.* = 0;
+        return hr == S_OK;
+    }
+    used.* = 0;
+    return false;
+}
+
+fn cellAppendQuad(q: *const std_present.D3d7Quad, used: *usize) void {
+    var tris: [6]std_present.D3d7Vertex = undefined;
+    std_present.d3d7QuadTriangles(q, &tris);
+    const base: usize = used.* * 6;
+    var i: usize = 0;
+    while (i < 6) : (i += 1) g_cell_verts[base + i] = tris[i];
+    used.* += 1;
+}
+
+fn cellEmitFill(s: *D3d7State, sx: u32, sy: u32, slen: u32, bg: u8,
+    used: *usize) bool {
+    if (used.* >= std_present.D3D7_BATCH_MAX_QUADS) {
+        if (!cellFlush(s, used)) return false;
+    }
+    const gw: u32 = std_present.D3D7_GLYPH_W;
+    const gh: u32 = std_present.D3D7_GLYPH_H;
+    const px: i32 = @intCast(i32, sx * gw);
+    const py: i32 = @intCast(i32, sy * gh);
+    const pw: i32 = @intCast(i32, slen * gw);
+    const ph: i32 = @intCast(i32, gh);
+    const diffuse = std_present.d3d7Diffuse(themeColor(s.theme, bg), 255);
+    var q: std_present.D3d7Quad = undefined;
+    if (!std_present.d3d7FillQuad(&q, px, py, pw, ph, diffuse)) return false;
+    cellAppendQuad(&q, used);
+    return true;
+}
+
+fn cellPassFills(s: *D3d7State, runs: []const std_cell.Run) bool {
+    var used: usize = 0;
+    var have = false;
+    var span_x: u32 = 0;
+    var span_y: u32 = 0;
+    var span_len: u32 = 0;
+    var span_bg: u8 = 0;
+    var i: usize = 0;
+    while (i < runs.len) : (i += 1) {
+        const r = &runs[i];
+        const x: u32 = @intCast(u32, r.x);
+        const y: u32 = @intCast(u32, r.y);
+        const l: u32 = @intCast(u32, r.len);
+        if (!have) {
+            have = true;
+            span_x = x;
+            span_y = y;
+            span_len = l;
+            span_bg = r.bg;
+        } else if (span_y == y and span_x + span_len == x and
+            span_bg == r.bg) {
+            span_len += l;
+        } else {
+            if (!cellEmitFill(s, span_x, span_y, span_len, span_bg, &used)) {
+                return false;
+            }
+            span_x = x;
+            span_y = y;
+            span_len = l;
+            span_bg = r.bg;
+        }
+    }
+    if (have) {
+        if (!cellEmitFill(s, span_x, span_y, span_len, span_bg, &used)) {
+            return false;
+        }
+    }
+    return cellFlush(s, &used);
+}
+
+fn cellPassGlyphs(s: *D3d7State, runs: []const std_cell.Run) bool {
+    var used: usize = 0;
+    const gw: u32 = std_present.D3D7_GLYPH_W;
+    const gh: u32 = std_present.D3D7_GLYPH_H;
+    var i: usize = 0;
+    while (i < runs.len) : (i += 1) {
+        const r = &runs[i];
+        const rlen: usize = @intCast(usize, r.len);
+        const rx: u32 = @intCast(u32, r.x);
+        const ry: u32 = @intCast(u32, r.y);
+        var j: usize = 0;
+        while (j < rlen) : (j += 1) {
+            const cell = r.cells[j];
+            if (cell.ch == ' ') continue;
+            if (used >= std_present.D3D7_BATCH_MAX_QUADS) {
+                if (!cellFlush(s, &used)) return false;
+            }
+            const px: i32 = @intCast(i32, (rx + @intCast(u32, j)) * gw);
+            const py: i32 = @intCast(i32, ry * gh);
+            const diffuse = std_present.d3d7Diffuse(
+                themeColor(s.theme, cell.fg), 255);
+            var q: std_present.D3d7Quad = undefined;
+            if (!std_present.d3d7GlyphQuad(&q, cell.ch, px, py,
+                @intCast(i32, gw), @intCast(i32, gh), diffuse)) return false;
+            cellAppendQuad(&q, &used);
+        }
+    }
+    return cellFlush(s, &used);
+}
+
+pub fn d3d7CellBegin(d: D3d7) bool {
+    _ = d;
+    if (@isWindows()) {
+        if (!g_opened) return false;
+        const s = &g_state;
+        if (!s.open or s.lost or s.in_cell_scene) return false;
+        if (isNull(s.device) or isNull(s.target) or isNull(s.atlas)) return false;
+        const dev = device7Vtbl(s.device);
+        if (dev.SetRenderTarget(s.device, s.target, 0) != S_OK) {
+            return cellFail(s);
+        }
+        if (s.state_dirty) {
+            if (!applyViewport(s)) return cellFail(s);
+            if (!applyState(s)) return cellFail(s);
+            if (dev.SetTexture(s.device, 0, s.atlas) != S_OK) {
+                return cellFail(s);
+            }
+            s.state_dirty = false;
+        }
+        if (dev.BeginScene(s.device) != S_OK) return cellFail(s);
+        s.in_cell_scene = true;
+        if (s.need_clear) {
+            const black = std_present.d3d7Diffuse(0, 255);
+            if (dev.Clear(s.device, 0, nullVoid(), D3DCLEAR_TARGET,
+                black, 1.0, 0) != S_OK) return cellFail(s);
+            s.need_clear = false;
+        }
+        return true;
+    }
+    return false;
+}
+
+pub fn d3d7CellRuns(d: D3d7, runs: []const std_cell.Run, cols: u16,
+    rows: u16) bool {
+    _ = d;
+    if (@isWindows()) {
+        if (!g_opened) return false;
+        const s = &g_state;
+        if (!s.open or !s.in_cell_scene) return false;
+        if (cols == 0 or rows == 0) return cellFail(s);
+        const need_w: u32 = @intCast(u32, cols) * std_present.D3D7_GLYPH_W;
+        const need_h: u32 = @intCast(u32, rows) * std_present.D3D7_GLYPH_H;
+        if (need_w > s.client_w or need_h > s.client_h) return cellFail(s);
+        var counts: std_present.D3d7RunQuadCounts = undefined;
+        if (!std_present.d3d7CountRunQuads(runs, cols, rows, &counts)) {
+            return cellFail(s);
+        }
+        if (runs.len == 0) return true;
+        if (!applyFillStage(s)) return cellFail(s);
+        if (!cellPassFills(s, runs)) return cellFail(s);
+        if (!applyGlyphStage(s)) return cellFail(s);
+        if (device7Vtbl(s.device).SetTexture(s.device, 0, s.atlas) != S_OK) {
+            return cellFail(s);
+        }
+        if (!cellPassGlyphs(s, runs)) return cellFail(s);
+        return true;
+    }
+    return false;
+}
+
+pub fn d3d7CellEnd(d: D3d7) bool {
+    _ = d;
+    if (@isWindows()) {
+        if (!g_opened) return false;
+        const s = &g_state;
+        if (!s.open or !s.in_cell_scene) return false;
+        const hr = device7Vtbl(s.device).EndScene(s.device);
+        s.in_cell_scene = false;
+        if (hr != S_OK) {
+            s.state_dirty = true;
+            return false;
+        }
+        if (!presentTarget(s)) {
+            s.state_dirty = true;
+            return false;
+        }
+        return true;
+    }
+    return false;
+}
+
+pub fn d3d7SetTheme(d: D3d7, theme_in: u8) bool {
+    _ = d;
+    if (@isWindows()) {
+        if (!g_opened) return false;
+        const s = &g_state;
+        if (!s.open) return false;
+        var theme = theme_in;
+        if (theme > 2) theme = 0;
+        if (s.theme != theme) {
+            s.theme = theme;
+            s.need_clear = true;
+        }
+        return true;
+    }
+    return false;
+}
+
+pub fn d3d7CellPaletteRgb(d: D3d7, idx: u8) u32 {
+    _ = d;
+    if (@isWindows()) {
+        if (g_opened) return win.paletteRgb(g_state.theme, idx);
+        return win.paletteRgb(0, idx);
+    }
+    return 0;
+}
+
+// --- D1 alignment and D2 cell pixel diagnostics -----------------------------
+// D1 renders one glyph through the same atlas/quad path and reads the 8x16
+// 565 render-target cell back for pixel-exact comparison against the CPU mask.
+// D2 adds the batched cell-run presenter and a rectangular target readback
+// used by the operator cell pixel-equivalence harness.
 
 pub fn d3d7AtlasMask(d: D3d7) []const u8 {
     _ = d;
@@ -1039,6 +1369,47 @@ pub fn d3d7AtlasMask(d: D3d7) []const u8 {
         return g_state.mask[0..ATLAS_MASK_BYTES];
     }
     return g_state.mask[0..0];
+}
+
+fn readTargetRect(s: *D3d7State, px: u32, py: u32, w: u32, h: u32,
+    out: []u8, out_stride: u32) bool {
+    if (!@isWindows()) return false;
+    if (isNull(s.target)) return false;
+    if (w == 0 or h == 0) return false;
+    const row_bytes: u64 = @intCast(u64, w) * 2;
+    if (@intCast(u64, out_stride) < row_bytes) return false;
+    const need: u64 = @intCast(u64, out_stride) * @intCast(u64, h);
+    if (@intCast(u64, out.len) < need) return false;
+    if (@intCast(u64, px) + @intCast(u64, w) > @intCast(u64, s.client_w)) return false;
+    if (@intCast(u64, py) + @intCast(u64, h) > @intCast(u64, s.client_h)) return false;
+    var desc = zeroDesc();
+    var hr = surfaceVtbl(s.target).Lock(s.target, nullVoid(),
+        @ptrCast(*void, &desc), DDLOCK_WAIT | DDLOCK_READONLY, nullVoid());
+    if (hr != S_OK) return false;
+    if (isNull(desc.lpSurface)) {
+        _ = surfaceVtbl(s.target).Unlock(s.target, nullVoid());
+        return false;
+    }
+    var copy_ok = true;
+    if (@intCast(u64, desc.lPitch) < @intCast(u64, s.client_w) * 2) copy_ok = false;
+    if (copy_ok) {
+        const base: [*]u8 = @ptrCast([*]u8, desc.lpSurface);
+        var row: u32 = 0;
+        while (row < h) : (row += 1) {
+            const sy: u32 = py + row;
+            const src_off: usize = @intCast(usize,
+                @intCast(u64, sy) * @intCast(u64, desc.lPitch) +
+                @intCast(u64, px) * 2);
+            const dst_off: usize = @intCast(usize,
+                @intCast(u64, row) * @intCast(u64, out_stride));
+            var col: usize = 0;
+            while (col < @intCast(usize, row_bytes)) : (col += 1) {
+                out[dst_off + col] = base[src_off + col];
+            }
+        }
+    }
+    hr = surfaceVtbl(s.target).Unlock(s.target, nullVoid());
+    return copy_ok and hr == S_OK;
 }
 
 fn alignWindows(s: *D3d7State, ch: u8, fg_colorref: u32, bg_colorref: u32,
@@ -1075,34 +1446,8 @@ fn alignWindows(s: *D3d7State, ch: u8, fg_colorref: u32, bg_colorref: u32,
     if (dev.EndScene(s.device) != S_OK) ok = false;
     if (!ok) return false;
     if (!presentTarget(s)) return false;
-
-    var desc = zeroDesc();
-    var hr = surfaceVtbl(s.target).Lock(s.target, nullVoid(),
-        @ptrCast(*void, &desc), DDLOCK_WAIT | DDLOCK_READONLY, nullVoid());
-    if (hr != S_OK) return false;
-    if (isNull(desc.lpSurface)) {
-        _ = surfaceVtbl(s.target).Unlock(s.target, nullVoid());
-        return false;
-    }
-    var copy_ok = true;
-    if (desc.lPitch < @intCast(u32, s.client_w * 2)) copy_ok = false;
-    if (copy_ok) {
-        const base: [*]u8 = @ptrCast([*]u8, desc.lpSurface);
-        var row: u32 = 0;
-        while (row < 16) : (row += 1) {
-            const sy: u32 = @intCast(u32, py) + row;
-            const sx: u32 = @intCast(u32, px);
-            const src_off: usize = @intCast(usize,
-                @intCast(u64, sy) * @intCast(u64, desc.lPitch) + @intCast(u64, sx) * 2);
-            const dst_off: usize = @intCast(usize, row * out_stride);
-            var col: usize = 0;
-            while (col < 16) : (col += 1) {
-                out[dst_off + col] = base[src_off + col];
-            }
-        }
-    }
-    hr = surfaceVtbl(s.target).Unlock(s.target, nullVoid());
-    return copy_ok and hr == S_OK;
+    return readTargetRect(s, @intCast(u32, px), @intCast(u32, py),
+        8, 16, out, out_stride);
 }
 
 pub fn d3d7AlignGlyph(d: D3d7, ch: u8, fg_colorref: u32, bg_colorref: u32,
@@ -1111,6 +1456,16 @@ pub fn d3d7AlignGlyph(d: D3d7, ch: u8, fg_colorref: u32, bg_colorref: u32,
     if (@isWindows()) {
         if (!g_opened or !g_state.open) return false;
         return alignWindows(&g_state, ch, fg_colorref, bg_colorref, px, py, out, out_stride);
+    }
+    return false;
+}
+
+pub fn d3d7ReadTarget(d: D3d7, px: u32, py: u32, w: u32, h: u32,
+    out: []u8, out_stride: u32) bool {
+    _ = d;
+    if (@isWindows()) {
+        if (!g_opened or !g_state.open) return false;
+        return readTargetRect(&g_state, px, py, w, h, out, out_stride);
     }
     return false;
 }

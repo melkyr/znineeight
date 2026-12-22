@@ -26,6 +26,117 @@ const std_present = @import("std_present.zig");
 const core = @import("std_gfx_core_pal.zig");
 const text_pal = @import("std_gfx_text_pal.zig");
 const clip_pal = @import("std_gfx_clip_pal.zig");
+const d3d7_pal = @import("std_gfx_d3d7_pal.zig");
+
+const BACKEND_NONE: u8 = 0;
+const BACKEND_DDRAW: u8 = 1;
+const BACKEND_GDI: u8 = 2;
+const EK_RESIZE: u8 = 6;
+
+var g_cell_d3d7: d3d7_pal.D3d7 = undefined;
+var g_cell_d3d7_active: bool = false;
+
+fn cellD3d7Close() void {
+    if (g_cell_d3d7_active) {
+        d3d7_pal.d3d7Close(g_cell_d3d7);
+        g_cell_d3d7_active = false;
+    }
+}
+
+fn cellD3d7ClientW(st: *State) u32 {
+    if (st.last_client_w != 0) return st.last_client_w;
+    return st.cols * st.cw;
+}
+
+fn cellD3d7ClientH(st: *State) u32 {
+    if (st.last_client_h != 0) return st.last_client_h;
+    return st.rows * st.ch;
+}
+
+fn cellD3d7Open(st: *State) bool {
+    if (g_cell_d3d7_active) return true;
+    if (st.backend != BACKEND_DDRAW) return false;
+    if (!std_present.d3d7CellMetricsOk(st.cw, st.ch)) return false;
+    if (@ptrToInt(st.hwnd) == 0 or @ptrToInt(st.dd7) == 0 or
+        @ptrToInt(st.primary) == 0) return false;
+    const bw = cellD3d7ClientW(st);
+    const bh = cellD3d7ClientH(st);
+    if (bw == 0 or bh == 0) return false;
+    const cfg = d3d7_pal.D3d7Config{
+        .hwnd = st.hwnd,
+        .ddraw7 = st.dd7,
+        .primary = st.primary,
+        .client_w = bw,
+        .client_h = bh,
+        .atlas_w = 1024,
+        .atlas_h = 32,
+    };
+    const d = d3d7_pal.d3d7Open(&cfg) catch return false;
+    if (d3d7_pal.d3d7Lost(d)) {
+        d3d7_pal.d3d7Close(d);
+        return false;
+    }
+    g_cell_d3d7 = d;
+    g_cell_d3d7_active = true;
+    _ = d3d7_pal.d3d7SetTheme(d, st.theme);
+    return true;
+}
+
+pub fn presenterFallback(st: *State) bool {
+    return core.presenterFallback(st);
+}
+
+pub fn frameNeedsPresent(st: *State) bool {
+    return core.frameNeedsPresent(st);
+}
+
+pub fn framePresentDone(st: *State) void {
+    core.framePresentDone(st);
+}
+
+pub fn frameCleanSkip(st: *State) void {
+    core.frameCleanSkip(st);
+}
+
+pub fn d3d7Fallback(st: *State) void {
+    cellD3d7Close();
+    var kind = std_present.PresenterKind.glyph;
+    if (st.backend == BACKEND_GDI) {
+        kind = .gdi;
+    } else if (st.backend == BACKEND_NONE) {
+        kind = .memory;
+    }
+    const cache_ok = if (kind == .glyph) text_pal.glyphCacheEligible(st) else false;
+    core.setPresenter(st, kind, cache_ok);
+    core.markPresenterFallback(st);
+}
+
+pub fn presenterRestore(st: *State) bool {
+    if (!g_cell_d3d7_active) return true;
+    if (d3d7_pal.d3d7Lost(g_cell_d3d7)) {
+        if (!d3d7_pal.d3d7Restore(g_cell_d3d7)) {
+            d3d7Fallback(st);
+            return true;
+        }
+    }
+    return true;
+}
+
+pub fn d3d7Begin(st: *State) bool {
+    if (!g_cell_d3d7_active) return false;
+    return d3d7_pal.d3d7CellBegin(g_cell_d3d7);
+}
+
+pub fn d3d7Runs(st: *State, runs: []const std_cell.Run, cols: u16,
+    rows: u16) bool {
+    if (!g_cell_d3d7_active) return false;
+    return d3d7_pal.d3d7CellRuns(g_cell_d3d7, runs, cols, rows);
+}
+
+pub fn d3d7End(st: *State) bool {
+    if (!g_cell_d3d7_active) return false;
+    return d3d7_pal.d3d7CellEnd(g_cell_d3d7);
+}
 
 pub extern "stdcall" fn CreateWindowExA(ex_style: u32, cls: *void, title: *void, style: u32, x: i32, y: i32, w: i32, h: i32, parent: *void, menu: *void, inst: *void, param: *void) *void;
 
@@ -189,7 +300,13 @@ pub fn scrollGdi(st: *State, x: u32, y: u32, w: u32, h: u32, dy: i32) bool {
 }
 
 pub fn setTheme(st: *State, theme_in: u8) bool {
-    return text_pal.setTheme(st, theme_in);
+    if (!text_pal.setTheme(st, theme_in)) return false;
+    if (g_cell_d3d7_active) {
+        if (!d3d7_pal.d3d7SetTheme(g_cell_d3d7, st.theme)) {
+            d3d7Fallback(st);
+        }
+    }
+    return true;
 }
 
 pub fn getTheme(st: *State) u8 {
@@ -215,12 +332,17 @@ pub fn open(title: []const u8, cols: u32, rows: u32, st: *State) bool {
         return false;
     }
     const cache_ok = text_pal.glyphCacheEligible(st);
-    core.chooseCellPresenter(st, cache_ok);
+    var d3d7_ok = false;
+    if (core.cellPresenterPreference(st) == .d3d7) {
+        d3d7_ok = cellD3d7Open(st);
+    }
+    core.chooseCellPresenter(st, cache_ok, d3d7_ok);
     core.logBackend(st);
     return true;
 }
 
 pub fn close(st: *State) void {
+    cellD3d7Close();
     core.releaseFrameDc(st);
     text_pal.shutdown(st);
     core.closeWindow(st);
@@ -299,7 +421,14 @@ pub fn waitEvent(st: *State, timeout_ms: u32, raw: *RawEvent) bool {
 }
 
 pub fn pollEvent(st: *State, raw: *RawEvent) bool {
-    return core.pollEvent(st, raw);
+    const got = core.pollEvent(st, raw);
+    if (got and raw.kind == EK_RESIZE and g_cell_d3d7_active) {
+        // The client grid changed: recreate the D3D7 target at the new client
+        // size (borrowed ddraw7/primary remain valid); fall back if it fails.
+        cellD3d7Close();
+        if (!cellD3d7Open(st)) d3d7Fallback(st);
+    }
+    return got;
 }
 
 pub fn clipboardSet(st: *State, s: []const u8) bool {

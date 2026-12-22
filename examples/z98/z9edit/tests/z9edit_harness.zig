@@ -928,14 +928,9 @@ fn benchRunScenario(sc: metrics.Scenario, opt: *const BenchOpts,
     var presenter: []const u8 = "memory";
     var fallback = false;
     if (opt.windowed) {
-        const pst = gfx.gfxNativeState(g);
-        if (@ptrToInt(pst.primary) != 0) {
-            presenter = "glyph";
-            fallback = false;
-        } else {
-            presenter = "gdi";
-            fallback = true;
-        }
+        const info = gfx.gfxPresenterInfo(g);
+        presenter = info.name;
+        fallback = gfx.gfxPresenterFallback(g);
     }
     var sample = metrics.Sample{
         .mode = opt.mode,

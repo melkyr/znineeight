@@ -48,7 +48,7 @@ fn usage() void {
     io.write("usage: present_bench [--mode legacy|shared] [--scenario <name|all>]\n");
     io.write("                     [--frames N] [--headless|--windowed] [--verify]\n");
     io.write("                     [--presenter auto|gdi|glyph|memory|d3d7]\n");
-    io.write("                     [--d3d7-align]\n");
+    io.write("                     [--d3d7-align] [--d3d7-cell-check]\n");
     io.write("scenarios: cell_typing cell_mouse_move cell_scroll cell_full cell_theme cell_idle pixel_pan pixel_scale all\n");
 }
 
@@ -811,8 +811,7 @@ fn sharedCellPresenter(g: *gfx.Gfx, windowed: bool,
     const info = gfx.gfxPresenterInfo(g);
     presenter.* = info.name;
     if (windowed) {
-        const st = gfx.gfxNativeState(g);
-        fallback.* = @ptrToInt(st.primary) == 0;
+        fallback.* = gfx.gfxPresenterFallback(g);
     } else {
         fallback.* = false;
     }
@@ -1272,6 +1271,7 @@ fn alignFail(msg: []const u8) void {
 fn runD3d7Align() void {
     const cols: u32 = 4;
     const rows: u32 = 2;
+    setGfxPresenterEnv("glyph");
     const g = gfx.gfxOpen("z98 present_bench d3d7 align", cols, rows) catch {
         alignFail("unavailable (gfxOpen)");
         return;
@@ -1390,6 +1390,212 @@ fn runD3d7Align() void {
     io.write("present_bench d3d7-align: ok glyph=A 8x16 pixel-exact\n");
 }
 
+// --- D3D7 batched cell pixel-equivalence harness (Task D2) -----------------
+
+var g_cell_check_out: [8192]u8 = undefined;
+
+fn cellCheckFail(msg: []const u8) void {
+    io.write("present_bench d3d7-cell-check: ");
+    io.write(msg);
+    io.write("\n");
+    os.exit(1);
+}
+
+fn runD3d7CellCheck() void {
+    const cols: u32 = 8;
+    const rows: u32 = 4;
+    const width: u32 = cols * 8;
+    const height: u32 = rows * 16;
+    setGfxPresenterEnv("glyph");
+    const g = gfx.gfxOpen("z98 present_bench d3d7 cell check", cols, rows) catch {
+        cellCheckFail("unavailable (gfxOpen)");
+        return;
+    };
+    const st = gfx.gfxNativeState(g);
+    if (@ptrToInt(st.hwnd) == 0 or @ptrToInt(st.dd7) == 0 or
+        @ptrToInt(st.primary) == 0) {
+        gfx.gfxClose(g);
+        cellCheckFail("unavailable (no DirectDraw7 window)");
+        return;
+    }
+    var bw: u32 = 0;
+    var bh: u32 = 0;
+    gfx.gfxBufferSize(g, &bw, &bh);
+    if (bw < width or bh < height) {
+        gfx.gfxClose(g);
+        cellCheckFail("failed (client too small)");
+        return;
+    }
+    const cfg = gfx_d3d7.D3d7Config{
+        .hwnd = st.hwnd,
+        .ddraw7 = st.dd7,
+        .primary = st.primary,
+        .client_w = bw,
+        .client_h = bh,
+        .atlas_w = 1024,
+        .atlas_h = 32,
+    };
+    const d = gfx_d3d7.d3d7Open(&cfg) catch |err| {
+        gfx.gfxClose(g);
+        if (err == error.Unavailable) {
+            cellCheckFail("unavailable (d3d7Open)");
+        } else if (err == error.DeviceFailed) {
+            cellCheckFail("failed (device)");
+        } else if (err == error.SurfaceFailed) {
+            cellCheckFail("failed (surface/atlas)");
+        } else {
+            cellCheckFail("failed (out of memory)");
+        }
+        return;
+    };
+    if (gfx_d3d7.d3d7Lost(d)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        cellCheckFail("failed (device lost on open)");
+        return;
+    }
+    const mask = gfx_d3d7.d3d7AtlasMask(d);
+    if (mask.len != 4096) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        cellCheckFail("failed (atlas mask unavailable)");
+        return;
+    }
+
+    var palette: [16]u32 = undefined;
+    var pi: usize = 0;
+    while (pi < 16) : (pi += 1) {
+        palette[pi] = gfx_d3d7.d3d7CellPaletteRgb(d, @intCast(u8, pi));
+    }
+
+    var front: [64]scell.Cell = undefined;
+    var back: [64]scell.Cell = undefined;
+    var surf: scell.Surface = undefined;
+    if (!scell.surfaceInit(&surf, front[0..], back[0..],
+        @intCast(u16, cols), @intCast(u16, rows))) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        cellCheckFail("failed (surface init)");
+        return;
+    }
+    scell.surfaceClear(&surf, 0);
+    scell.surfaceFillRect(&surf, 0, 0, 8, 1, 0, 1);
+    scell.surfaceDrawText(&surf, 0, 0, "A B", 3, 1);
+    scell.surfaceFillRect(&surf, 0, 1, 8, 1, 14, 2);
+    scell.surfaceDrawText(&surf, 1, 1, "XYZ", 14, 2);
+    scell.surfaceFillRect(&surf, 0, 2, 8, 1, 15, 4);
+    scell.surfaceDrawText(&surf, 0, 2, "hi!?", 3, 4);
+    scell.surfaceFillRect(&surf, 0, 3, 8, 1, 1, 7);
+    scell.surfaceDrawText(&surf, 0, 3, "01234567", 1, 7);
+
+    var runs: [32]scell.Run = undefined;
+    var rects: [32]scell.Rect = undefined;
+    var dmg: scell.Damage = undefined;
+    scell.surfaceInvalidateAll(&surf);
+    if (!scell.surfaceDiff(&surf, runs[0..], rects[0..], &dmg) or
+        dmg.overflow or dmg.run_count == 0 or dmg.rect_count == 0) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        cellCheckFail("failed (surface diff)");
+        return;
+    }
+    if (!gfx_d3d7.d3d7CellBegin(d)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        cellCheckFail("failed (cell begin)");
+        return;
+    }
+    if (!gfx_d3d7.d3d7CellRuns(d, runs[0..dmg.run_count],
+        @intCast(u16, cols), @intCast(u16, rows))) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        cellCheckFail("failed (cell runs)");
+        return;
+    }
+    if (!gfx_d3d7.d3d7CellEnd(d)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        cellCheckFail("failed (cell end/present)");
+        return;
+    }
+    if (!gfx_d3d7.d3d7ReadTarget(d, 0, 0, width, height,
+        g_cell_check_out[0..], width * 2)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        cellCheckFail("failed (target readback)");
+        return;
+    }
+
+    var mismatches: u32 = 0;
+    var first_cell_x: u32 = 0;
+    var first_cell_y: u32 = 0;
+    var first_px: u32 = 0;
+    var first_py: u32 = 0;
+    var cy: u32 = 0;
+    while (cy < @intCast(u32, rows)) : (cy += 1) {
+        var cx: u32 = 0;
+        while (cx < @intCast(u32, cols)) : (cx += 1) {
+            const ci: usize = @intCast(usize, cy * @intCast(u32, cols) + cx);
+            const cell = surf.back[ci];
+            const has_glyph = cell.ch != ' ';
+            var rect = present.D3d7AtlasRect{ .x = 0, .y = 0, .w = 8, .h = 16 };
+            if (has_glyph) rect = present.d3d7AtlasGlyphRect(cell.ch);
+            const bg565 = present.d3d7Rgb565(palette[@intCast(usize, cell.bg & 15)]);
+            const fg565 = present.d3d7Rgb565(palette[@intCast(usize, cell.fg & 15)]);
+            var cpy: u32 = 0;
+            while (cpy < 16) : (cpy += 1) {
+                const my: usize = @intCast(usize, rect.y + cpy);
+                const mbase: usize = my * 128;
+                var cpx: u32 = 0;
+                while (cpx < 8) : (cpx += 1) {
+                    var on = false;
+                    if (has_glyph) {
+                        const mx: u32 = rect.x + cpx;
+                        const mbyte: u8 = mask[mbase + (mx >> 3)];
+                        on = (@intCast(u32, mbyte) &
+                            (0x80 >> (mx & 7))) != 0;
+                    }
+                    const want: u16 = if (on) fg565 else bg565;
+                    const pxx: u32 = cx * 8 + cpx;
+                    const pyy: u32 = cy * 16 + cpy;
+                    const off: usize = @intCast(usize,
+                        (pyy * width + pxx) * 2);
+                    const got: u16 = @intCast(u16,
+                        @intCast(u32, g_cell_check_out[off]) |
+                        (@intCast(u32, g_cell_check_out[off + 1]) << 8));
+                    if (got != want) {
+                        if (mismatches == 0) {
+                            first_cell_x = cx;
+                            first_cell_y = cy;
+                            first_px = cpx;
+                            first_py = cpy;
+                        }
+                        mismatches += 1;
+                    }
+                }
+            }
+        }
+    }
+    gfx_d3d7.d3d7Close(d);
+    gfx.gfxClose(g);
+    if (mismatches != 0) {
+        io.write("present_bench d3d7-cell-check: FAIL cells=8x4 mismatches=");
+        io.printInt(@intCast(i32, mismatches));
+        io.write(" cell=");
+        io.printInt(@intCast(i32, first_cell_x));
+        io.write(",");
+        io.printInt(@intCast(i32, first_cell_y));
+        io.write(" pixel=");
+        io.printInt(@intCast(i32, first_px));
+        io.write(",");
+        io.printInt(@intCast(i32, first_py));
+        io.write("\n");
+        os.exit(1);
+        return;
+    }
+    io.write("present_bench d3d7-cell-check: ok cells=8x4 pixel-exact\n");
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     os.initArgs(argc, argv);
 
@@ -1400,6 +1606,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var headless = false;
     var verify = false;
     var d3d7_align = false;
+    var d3d7_cell_check = false;
     var presenter_s: []const u8 = "auto";
 
     var i: i32 = 1;
@@ -1433,6 +1640,8 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             verify = true;
         } else if (cli.eq(a, "--d3d7-align")) {
             d3d7_align = true;
+        } else if (cli.eq(a, "--d3d7-cell-check")) {
+            d3d7_cell_check = true;
         } else if (cli.eq(a, "--presenter")) {
             if (i + 1 >= argc) failUsage("--presenter requires a value");
             i += 1;
@@ -1448,8 +1657,15 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         failUsage("--presenter must be auto|gdi|glyph|memory|d3d7");
     }
     if (headless and windowed) failUsage("choose only one of --headless or --windowed");
+    if (d3d7_align and d3d7_cell_check) {
+        failUsage("choose only one of --d3d7-align or --d3d7-cell-check");
+    }
     if (d3d7_align) {
         runD3d7Align();
+        return;
+    }
+    if (d3d7_cell_check) {
+        runD3d7CellCheck();
         return;
     }
 

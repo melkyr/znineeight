@@ -71,9 +71,11 @@ line, `gfx: backend=ddraw` or `gfx: backend=gdi`.
 The automatic fallback branch and real 16-color palette fidelity are
 **operator-hardware** checks; CI exercises the forced-GDI path with
 `Z98_GFX_SOFTWARE=1` (same windowed pixel assertions, plus the backend marker).
-The pre-D3D7 shared cell presenter chain is memory/headless, glyph/CPU (DD7
-software-blit + GDI fallback); `Z98_GFX_PRESENTER` selects a preferred kind for
-tests and falls back transparently through `std_present.choosePresenter`.
+The shared cell presenter chain is `d3d7 -> glyph/CPU (DD7 software-blit +
+GDI fallback) -> gdi -> memory`; `Z98_GFX_PRESENTER` selects a preferred kind
+for tests and falls back transparently through `std_present.choosePresenter`.
+Pixel D3D7 presentation is not implemented yet (Task D3); the pixel tier stays
+on its pre-D3D7 CPU/GDI/DD7-software path.
 
 ### Visible startup errors
 
@@ -256,6 +258,7 @@ legacy immediate APIs, dumps, and fixtures compatible:
 ```zig
 pub fn gfxPresenterInfo(g: *Gfx) std_present.PresenterInfo;
 pub fn gfxPresenterStats(g: *Gfx, out: *std_present.PresenterStats) void;
+pub fn gfxPresenterFallback(g: *Gfx) bool;
 pub fn gfxPresentCells(g: *Gfx, surface: *std_cell.Surface) bool;
 pub fn gfxScrollCells(g: *Gfx, surface: *std_cell.Surface,
     x: i32, y: i32, w: i32, h: i32, dy: i32) bool;
@@ -264,13 +267,17 @@ pub fn gfxCellSink(g: *Gfx, out: *std_present.CellSink) void;
 ```
 
 - **Presenter selection** is startup-only and restored via
-  `gfxPresenterInfo`: memory/headless is `memory`; windowed DirectDraw defaults
-  to `glyph` (CPU precomposed glyph cache + DD7 software-blit); windowed GDI
-  fallback defaults to `gdi`. The pre-D3D7 chain is memory, glyph/CPU, GDI;
-  D3D7 is not selectable until Phase D and requested `d3d7` falls back
-  transparently through `std_present.choosePresenter`. Caps are descriptive:
-  `hardware_scroll`/`hardware_scale` are false pre-D3D7 and `glyph_cache`
-  reports whether the active glyph presenter has the precomposed cache.
+  `gfxPresenterInfo`: memory/headless is `memory`; windowed DirectDraw prefers
+  `d3d7` when the fixed 8x16 cell metrics and CPU fallback hooks allow it,
+  otherwise `glyph` (CPU precomposed glyph cache + DD7 software-blit); windowed
+  GDI defaults to `gdi`. Chain is `d3d7 -> glyph/CPU -> GDI -> memory`;
+  explicit `Z98_GFX_PRESENTER=d3d7` always attempts D3D7, while explicit
+  `gdi`/`glyph`/`memory` selects that preference. `gfxPresenterFallback`
+  reports selection/runtime fallback (GDI backend, absent/failed D3D7, or a
+  runtime D3D7 failure). Caps are descriptive: `hardware_scroll` and
+  `hardware_scale` are false for the cell presenters, and `glyph_cache`
+  reports whether the active glyph presenter has the precomposed cache; the
+  D3D7 cell presenter uses its own 64 KiB alpha atlas instead.
 - **`gfxPresentCells`** compares `surface.generation` with the cell `Gfx`
   presenter generation; a mismatch force-invalidates the whole surface. It
   diffs the `std_cell` front/back, paints changed/forced runs through the
@@ -316,7 +323,10 @@ pub fn gfxCellSink(g: *Gfx, out: *std_present.CellSink) void;
   `Z98_GFX_FORCE_TEXT_FALLBACK=1` forces per-glyph text fallback,
   `Z98_GFX_NO_GLYPH_CACHE=1` forces glyph-cache fallback, and
   `Z98_GFX_PRESENTER=auto|gdi|glyph|memory|d3d7` selects the preferred cell
-  presenter for tests with transparent fallback.
+  presenter for tests with transparent fallback. Auto D3D7 preference is
+  skipped when `Z98_GFX_FORCE_TEXT_FALLBACK=1` or
+  `Z98_GFX_NO_GLYPH_CACHE=1` so the CPU fallback test hooks remain
+  deterministic; explicit `Z98_GFX_PRESENTER=d3d7` still attempts D3D7.
 
 ### Shared pixel presenter, RGB32 and pre-D3D7 scaling (Task C5)
 
@@ -383,8 +393,9 @@ pub fn gfxPxPresentScaled(g: *Gfx, scale: u8, filter: u8) bool;
 ### D3D7 device/atlas core leaf (Task D1)
 
 `sf/src/std_gfx_d3d7_pal.zig` is the isolated D3D7 device/atlas leaf added
-after the STOP `PROCEED`. It is **not yet wired into the `std_gfx` presenter
-selection** (D2 owns cell quad integration); no existing app API changed.
+after the STOP `PROCEED`. Task D2 wires its batched cell presenter into the
+`std_gfx` presenter selection and adds the `d3d7Cell*` API documented below;
+pixel D3D7 presentation remains Task D3.
 
 - **Types/API** — `D3d7Error = error{ Unavailable, DeviceFailed,
   SurfaceFailed, OutOfMemory }`, `D3d7Config { hwnd, ddraw7, primary,
@@ -398,10 +409,13 @@ selection** (D2 owns cell quad integration); no existing app API changed.
   `IDirectDraw7::QueryInterface(IID_IDirect3D7) -> CreateDevice(
   IID_IDirect3DHALDevice, 16bpp 565 offscreen render target)`, `SetRenderTarget`
   and `SetViewport`. Owned primaries get a clipper. Present is a DD7 `Blt`
-  offscreen->primary over the client rectangle; there is no Flip, no back
-  buffer, and no `CoInitialize`. Manual COM GUIDs/vtable slot constants match
-  `ddraw.h`/`d3d.h`; `ddraw.dll` remains dynamically loaded and no new Win9x
-  import is required.
+  offscreen->primary over the client rectangle (a minimized/0x0 client is a
+  successful no-op); there is no Flip, no back buffer, and no `CoInitialize`.
+  Borrowed handles must be supplied as a pair: `TestCooperativeLevel` must
+  report DDSCL_NORMAL-ready and the borrowed primary must have a clipper, else
+  open fails instead of silently violating the precondition. Manual COM
+  GUIDs/vtable slot constants match `ddraw.h`/`d3d.h`; `ddraw.dll` remains
+  dynamically loaded and no new Win9x import is required.
 - **Atlas** — one-time GDI 1bpp mask bake (SYSTEM_FIXED_FONT, ASCII 32..126)
   snapshotted with dynamically resolved `GetDIBits`, flipped top-down in the
   4 KiB mask, then locked into a 1024×32 16bpp A4R4G4B4 texture (64 KiB, 256
@@ -409,8 +423,11 @@ selection** (D2 owns cell quad integration); no existing app API changed.
   `d3d7Lost` checks target/atlas/primary `IsLost`; `d3d7Restore` restores the
   surfaces, re-uploads the atlas from the retained mask, and re-binds the
   render target. The bake rejects a degenerate all-transparent/all-opaque `'A'`
-  glyph mask. Cleanup releases owned device/atlas/target/ddraw resources and
-  never releases borrowed `ddraw7`/`primary`.
+  glyph mask. Restore first unbinds the atlas texture, restores the surfaces,
+  re-uploads the atlas, then re-binds the render target, viewport and render
+  states and marks the target for clear/full repaint. Cleanup releases owned
+  device/atlas/target/ddraw resources and never releases borrowed
+  `ddraw7`/`primary`.
 - **Host/cross guard** — every Win32/D3D7 body is `@isWindows()`-guarded; off
   Windows `d3d7Open` returns `Unavailable` and accessors are inert. The pure
   helper contract is covered by `repro/mi_matrix/stdlib_present_d3d7_xmod`;
@@ -426,11 +443,55 @@ selection** (D2 owns cell quad integration); no existing app API changed.
   transparent pixels, so an empty/all-opaque degenerate mask fails explicitly
   instead of passing vacuously. It prints
   `present_bench d3d7-align: ok glyph=A 8x16 pixel-exact` on pass, or
-  `unavailable`/`FAIL` with nonzero exit. Running it on host Wine/xvfb or
-  target Win98/P4/DD7 is operator evidence; D1 does not claim a hardware
-  validation pass (D2/D5 record the required operator alignment evidence).
-  The diagnostic `d3d7AtlasMask`/`d3d7AlignGlyph` hooks exist only for this
-  harness; D2 adds the batched `d3d7Cell*` presenter API.
+  `unavailable`/`FAIL` with nonzero exit. The harness forces
+  `Z98_GFX_PRESENTER=glyph` before opening its window so auto D3D7 selection
+  cannot claim the single static leaf handle. Running it on host Wine/xvfb or
+  target Win98/P4/DD7 is operator evidence; per operator ruling 2026-12-22
+  (Option B), D3D7 hardware validation is deferred to the single mandatory D5
+  matrix and recorded in `docs/development/ddraw-d3d7-validation.md`. D2
+  commits on host/headless/forced-fallback checks; no hardware pass is claimed
+  by the repository until D5 evidence is supplied. Diagnostic hooks
+  `d3d7AtlasMask`/`d3d7AlignGlyph`/`d3d7ReadTarget` exist for these harnesses.
+
+### D3D7 cell quad presenter (Task D2)
+
+- **Cell API** — `d3d7CellBegin(d) bool`, `d3d7CellRuns(d, runs:[]const
+  std_cell.Run, cols:u16, rows:u16) bool`, `d3d7CellEnd(d) bool`, plus
+  `d3d7SetTheme(d, theme)` (theme palette indices 0..2; theme changes mark the
+  target for clear), `d3d7CellPaletteRgb`/`d3d7ReadTarget` diagnostics.
+  `d3d7CellBegin` sets the render target/viewport/state, begins the scene, and
+  clears the target once after open/restore/theme; `d3d7CellRuns` validates runs
+  against `cols x rows` and the target, then draws two bounded passes:
+  background spans merged across same-row/same-bg runs, then non-space glyphs;
+  `d3d7CellEnd` ends the scene and presents via DD7 `Blt`.
+- **Quads/state** — 28-byte pre-transformed `XYZRHW|DIFFUSE|TEX1` vertices,
+  D3D7 half-pixel offset, no mips, point filter, no blend. Background quads
+  use the zero-UV `d3d7FillQuad` with texture stage `COLOROP/ALPHAOP =
+  SELECTARG2(DIFFUSE)` and alpha test off, so atlas texel (0,0) is never
+  sampled. Glyph quads use `d3d7GlyphQuad` with `MODULATE(texture, diffuse)`
+  and alpha test on (`ALPHAREF=0`, `GREATER`), with palette fg/bg diffuse from
+  the active theme. Vertices are flushed at `std_present.D3D7_BATCH_MAX_QUADS`
+  (1024 quads / 6144 vertices / 172032 bytes, within the 256 KiB vertex
+  budget). Only fixed 8x16 cell metrics use D3D7; other metrics stay on
+  glyph/CPU fallback.
+- **Selection/fallback** — startup selection is `d3d7 -> glyph -> gdi ->
+  memory` (explicit env honours gdi/glyph/memory/d3d7). Any begin/runs/end
+  failure (device/texture/present/loss) closes the leaf, switches to the
+  fallback presenter (`glyph` on DirectDraw, `gdi` on GDI, `memory` headless),
+  marks `gfxPresenterFallback`, force-invalidates the full retained surface,
+  and retries the frame through the CPU presenter. Theme, grid resize,
+  `gfxCellRestore`, and fallback bump the presenter generation for full
+  repaint; resize recreates the D3D7 target at the new client size. Pixel
+  D3D7/lost-device integration remains D3/D4.
+- **D5 validation requirements** — single-glyph `--d3d7-align` and batched
+  `--d3d7-cell-check` (8x4 mixed-color cell pattern rendered through
+  `d3d7Cell*`, 565 target readback compared pixel-exactly against the CPU
+  GDI-mask palette expectation) are recorded in
+  `docs/development/ddraw-d3d7-validation.md` for mandatory operator
+  Win98/Pentium 4/DirectDraw7 validation at D5. Per operator ruling 2026-12-22
+  (Option B), D2 commits on host/headless/forced-fallback checks; missing/
+  failing D5 evidence remains STOP-present and no hardware pass is claimed
+  until that evidence is supplied.
 
 ### Consumer migration and legacy `std_ddraw` status (Task M6)
 

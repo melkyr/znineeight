@@ -805,7 +805,7 @@ fn runSharedWindowTest() bool {
     gfx.gfxTestWorkReset(g);
 
     var info = gfx.gfxPresenterInfo(g);
-    shRequire(info.kind != .d3d7, "no d3d7 presenter before phase D");
+    shRequire(info.kind != .memory, "window presenter not memory");
     shRequire(strEq(info.name, std_present.presenterName(info.kind)), "presenter name");
     shRequire(!info.caps.hardware_scroll and !info.caps.hardware_scale,
         "presenter caps hardware false");
@@ -818,6 +818,11 @@ fn runSharedWindowTest() bool {
     var gc: i32 = 0;
     if (info.caps.glyph_cache) gc = 1;
     io.printInt(gc);
+    io.write("\n");
+    io.write("shared fallback=");
+    var fb: i32 = 0;
+    if (gfx.gfxPresenterFallback(g)) fb = 1;
+    io.printInt(fb);
     io.write("\n");
 
     var surf: std_cell.Surface = undefined;
@@ -1075,14 +1080,9 @@ fn runBenchScenario(sc: metrics.Scenario, opt: *const BenchOpts,
     var presenter: []const u8 = "memory";
     var fallback = false;
     if (opt.windowed) {
-        const st = gfx.gfxNativeState(g);
-        if (@ptrToInt(st.primary) != 0) {
-            presenter = "glyph";
-            fallback = false;
-        } else {
-            presenter = "gdi";
-            fallback = true;
-        }
+        const info = gfx.gfxPresenterInfo(g);
+        presenter = info.name;
+        fallback = gfx.gfxPresenterFallback(g);
     }
     var sample = benchInitSample(opt, sc, presenter, fallback);
 

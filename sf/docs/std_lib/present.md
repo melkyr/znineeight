@@ -258,7 +258,22 @@ used by `sf/src/std_gfx_d3d7_pal.zig` and the alignment harness:
   ddraw/device creation to device failure, surface/atlas creation to surface
   failure, allocation to out-of-memory, and done to none.
 
-Host fixture: `repro/mi_matrix/stdlib_present_d3d7_xmod`.
+### D3D7 cell batching helpers (Task D2)
+
+- **Batch bounds** — `D3D7_BATCH_MAX_QUADS=1024`,
+  `D3D7_BATCH_MAX_VERTS=6144`, `D3D7_BATCH_MAX_BYTES=172032` (<=256 KiB).
+  `d3d7BatchFlushCount(total_quads, max_quads)` returns the number of bounded
+  flushes (zero for zero quads or zero cap). `d3d7CellMetricsOk(cw, ch)` is
+  true only for the fixed 8x16 cell atlas metrics.
+- **Run quad planning** — `D3d7RunQuadCounts { runs, cells, fills, glyphs }`
+  and `d3d7CountRunQuads(runs, cols, rows, out) bool` validate run geometry
+  (nonzero len, `cells.len >= len`, x/y inside the grid, nonzero cols/rows)
+  and count the quads the cell batcher emits. Horizontally adjacent same-row
+  runs with equal bg merge into one background fill quad; each non-space cell
+  emits one glyph quad. Spaces keep their background and emit no glyph.
+
+Host fixture: `repro/mi_matrix/stdlib_present_d3d7_xmod` (now also imports
+`std_cell` to construct run fixtures).
 
 ## See also
 

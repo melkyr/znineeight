@@ -112,6 +112,7 @@ pub fn gfxCellRestore(g: *Gfx) bool {
     if (pal.surfaceIsLost(s.st.back)) {
         if (!pal.surfaceRestore(s.st.back)) ok = false;
     }
+    if (!pal.presenterRestore(&s.st)) ok = false;
     bumpPresenterGen(s);
     return ok;
 }
@@ -415,6 +416,12 @@ pub fn gfxPresenterStats(g: *Gfx, out: *std_present.PresenterStats) void {
     pal.presenterStats(&s.st, out);
 }
 
+pub fn gfxPresenterFallback(g: *Gfx) bool {
+    const s = g.opaque;
+    if (s.mem_only) return false;
+    return pal.presenterFallback(&s.st);
+}
+
 pub fn gfxInvalidateAll(g: *Gfx) void {
     bumpPresenterGen(g.opaque);
 }
@@ -505,6 +512,104 @@ fn presentCellsMemory(s: *GfxState, surface: *std_cell.Surface) bool {
     return true;
 }
 
+const D3D7_RUN_BATCH: usize = 512;
+
+const D3d7PresentCtx = struct {
+    s: *GfxState,
+    surface: *std_cell.Surface,
+    started: bool,
+    failed: bool,
+    runs: [D3D7_RUN_BATCH]std_cell.Run,
+    n: usize,
+    changed: u32,
+    runs_count: u32,
+    fills: u32,
+    glyphs: u32,
+};
+
+fn d3d7CountAndFlush(ctx: *D3d7PresentCtx) bool {
+    if (ctx.n == 0) return true;
+    const slice = ctx.runs[0..ctx.n];
+    var counts: std_present.D3d7RunQuadCounts = undefined;
+    if (!std_present.d3d7CountRunQuads(slice, ctx.surface.cols,
+        ctx.surface.rows, &counts)) {
+        ctx.failed = true;
+        return false;
+    }
+    if (!pal.d3d7Runs(&ctx.s.st, slice, ctx.surface.cols,
+        ctx.surface.rows)) {
+        ctx.failed = true;
+        return false;
+    }
+    ctx.changed += counts.cells;
+    ctx.runs_count += counts.runs;
+    ctx.fills += counts.fills;
+    ctx.glyphs += counts.glyphs;
+    ctx.n = 0;
+    return true;
+}
+
+fn d3d7RunFn(ctx_arg: *void, run: *const std_cell.Run) bool {
+    var ctx: *D3d7PresentCtx = @ptrCast(*D3d7PresentCtx, ctx_arg);
+    if (!ctx.started) {
+        if (!pal.d3d7Begin(&ctx.s.st)) {
+            ctx.failed = true;
+            return false;
+        }
+        ctx.started = true;
+    }
+    ctx.runs[ctx.n] = run.*;
+    ctx.n += 1;
+    if (ctx.n >= D3D7_RUN_BATCH) {
+        if (!d3d7CountAndFlush(ctx)) return false;
+    }
+    return true;
+}
+
+fn d3d7RectFn(ctx_arg: *void, rect: *const std_cell.Rect) bool {
+    _ = ctx_arg;
+    _ = rect;
+    return true;
+}
+
+fn presentCellsD3d7(s: *GfxState, surface: *std_cell.Surface) bool {
+    var ctx = D3d7PresentCtx{
+        .s = s,
+        .surface = surface,
+        .started = false,
+        .failed = false,
+        .runs = undefined,
+        .n = 0,
+        .changed = 0,
+        .runs_count = 0,
+        .fills = 0,
+        .glyphs = 0,
+    };
+    const sink = std_cell.DiffSink{
+        .ctx = @ptrCast(*void, &ctx),
+        .run_fn = d3d7RunFn,
+        .rect_fn = d3d7RectFn,
+    };
+    const emitted = std_cell.surfaceDiffEmit(surface, &sink);
+    if (!emitted or ctx.failed) return false;
+    if (!d3d7CountAndFlush(&ctx)) return false;
+    const needs = ctx.started or pal.frameNeedsPresent(&s.st);
+    if (!needs) {
+        pal.frameCleanSkip(&s.st);
+        return true;
+    }
+    if (!ctx.started) {
+        if (!pal.d3d7Begin(&s.st)) return false;
+    }
+    if (!pal.d3d7End(&s.st)) return false;
+    s.st.stats.changed_cells += ctx.changed;
+    s.st.stats.cell_runs += ctx.runs_count;
+    s.st.stats.fill_calls += ctx.fills;
+    s.st.stats.glyph_blits += ctx.glyphs;
+    pal.framePresentDone(&s.st);
+    return true;
+}
+
 pub fn gfxPresentCells(g: *Gfx, surface: *std_cell.Surface) bool {
     const s = g.opaque;
     if (surface.cols == 0 or surface.rows == 0) return false;
@@ -515,6 +620,21 @@ pub fn gfxPresentCells(g: *Gfx, surface: *std_cell.Surface) bool {
         s.present_gen = surface.generation;
     }
     if (s.mem_only) return presentCellsMemory(s, surface);
+    if (pal.presenterInfo(&s.st).kind == .d3d7) {
+        if (surface.force_all or surface.force_count != 0) {
+            pal.requestPresent(&s.st);
+        }
+        if (presentCellsD3d7(s, surface)) {
+            std_cell.surfaceCommit(surface);
+            mirrorCells(s, surface);
+            return true;
+        }
+        // Transparent runtime fallback: drop D3D7, select glyph/GDI/memory,
+        // and force a full repaint because the CPU back surface is stale.
+        pal.d3d7Fallback(&s.st);
+        std_cell.surfaceInvalidateAll(surface);
+        s.present_gen = surface.generation;
+    }
     if (surface.force_all or surface.force_count != 0) pal.requestPresent(&s.st);
     var ctx = SharedCtx{ .s = s, .started = false, .failed = false };
     const sink = std_cell.DiffSink{

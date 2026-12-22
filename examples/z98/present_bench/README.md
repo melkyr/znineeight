@@ -18,8 +18,8 @@ names, and order in both modes:
   conversion, FNV-1a hashing, and deterministic scenario models shared with the
   host tests.
 - `examples/z98/present_bench/main.zig` — legacy+shared benchmark executable
-  and `--d3d7-align` D3D7 single-glyph alignment diagnostic (Windows no-CRT
-  cross target; runs on Win9x or host Wine).
+  `--d3d7-align` single-glyph and `--d3d7-cell-check` batched-cell D3D7
+  pixel diagnostics (Windows no-CRT cross target; runs on Win9x or host Wine).
 - `examples/z98/present_bench/tests/present_bench_test.zig` — native host pure
   tests (format/parse roundtrip including shared lines/glyph/memory fields,
   malformed rejection, scenario order, pinned model hashes/counts, idle zero
@@ -35,7 +35,7 @@ names, and order in both modes:
 ```text
 present_bench [--mode legacy|shared] [--scenario <name|all>] [--frames N]
               [--headless|--windowed] [--verify] [--presenter <kind>]
-              [--d3d7-align]
+              [--d3d7-align] [--d3d7-cell-check]
 ```
 
 Defaults: `--mode legacy`, `--scenario all`, `--frames 30`, `--headless`,
@@ -59,10 +59,11 @@ no `--verify`, `--presenter auto`.
   modes. Legacy mode does not override backend selection; it reports the actual
   legacy path documented below. Shared windowed cell mode honors a non-`auto`
   value by setting `Z98_GFX_PRESENTER` before `gfxOpen`, then reports the
-  actual `gfxPresenterInfo` kind/name (unavailable D3D7 falls back through
-  `std_present.choosePresenter` pre-Phase-D; headless stays `memory`). Shared
-  pixel mode reports `gfxPxPresenterInfo`/state fallback (memory headless, GDI
-  windowed pre-D3D7; no D3D7 kind is reported).
+  actual `gfxPresenterInfo` kind/name and `gfxPresenterFallback(g)` (D2 cell
+  chain `d3d7 -> glyph -> gdi -> memory`; absent/failed D3D7 falls back with
+  `fallback=1`, headless stays `memory`). Shared pixel mode reports
+  `gfxPxPresenterInfo`/state fallback (memory headless, GDI windowed; pixel
+  D3D7 arrives in Task D3 and no D3D7 pixel kind is reported yet).
 - `PRESENT_HARDWARE` env sets the schema `hardware=` id (default
   `unspecified`). Operator target runs use e.g.
   `PRESENT_HARDWARE=win98-p4-dd7`.
@@ -79,8 +80,23 @@ no `--verify`, `--presenter auto`.
   `unavailable (...)`/`FAIL ...` (exit 1). It requires a real DirectDraw7
   window; it does not emit `PRESENT_METRIC` lines and is not a STOP metric.
   Host Wine/xvfb or target Win98/P4/DD7 execution is evidence only; D1 does
-  not claim operator hardware validation (D2/D5 record the required target
-  alignment pass).
+  not claim operator hardware validation (the mandatory D5 validation matrix
+  records the required target alignment pass). The harness forces
+  `Z98_GFX_PRESENTER=glyph` before
+  `gfxOpen` so auto D3D7 selection cannot take the single static leaf handle.
+- `--d3d7-cell-check` runs the Task D2 batched cell pixel-equivalence
+  diagnostic instead of metrics. It opens the cell window (also forcing
+  `Z98_GFX_PRESENTER=glyph` before `open`), borrows the window DirectDraw7/
+  primary into `std_gfx_d3d7_pal`, builds an 8x4 `std_cell.Surface` with mixed
+  backgrounds, spaces, invalid-ish punctuation and multiple palette fg/bg
+  combinations (including same-row same-bg runs that exercise background
+  merging), force-invalidates all cells, renders through
+  `d3d7CellBegin`/`d3d7CellRuns`/`d3d7CellEnd`, reads back the 64x64 565
+  render target, and compares every pixel with the CPU expectation derived
+  from the same GDI glyph mask and palette (background for spaces, fg on
+  opaque mask bits, bg on transparent bits). Output is
+  `present_bench d3d7-cell-check: ok cells=8x4 pixel-exact` (exit 0) or
+  `unavailable (...)`/`FAIL ...` (exit 1); it emits no `PRESENT_METRIC` lines.
 
 Scenario order (exact):
 
@@ -219,18 +235,21 @@ Shared mode has no fabricated counters; all fields come from the shared
 presenter state or the deterministic model:
 
 - **Presenter/fallback** — `presenter` is `gfxPresenterInfo(g).name` for cell
-  scenarios (memory/headless or glyph/gdi windowed pre-Phase-D) and
-  `gfxPxPresenterInfo(g).name` for pixel scenarios (memory/headless or gdi
-  windowed pre-Phase-D). Cell `fallback` is `1` when windowed has no DDraw
-  primary (`gfxNativeState(g).primary` null), else `0`; pixel `fallback` is the
-  actual `GfxState.fallback` flag published by the shared pixel presenter after
-  bind/run (0 headless). No D3D7 kind is reported before Phase D.
+  scenarios (`memory` headless; `d3d7` on capable windowed target, else
+  `glyph`/`gdi`) and `gfxPxPresenterInfo(g).name` for pixel scenarios
+  (memory/headless or gdi windowed; pixel D3D7 is Task D3). Cell `fallback` is
+  `gfxPresenterFallback(g)` (selection/runtime D3D7 or GDI fallback), so an
+  absent/failed D3D7 reports `fallback=1`; pixel `fallback` is the actual
+  `GfxState.fallback` flag published by the shared pixel presenter after
+  bind/run (0 headless). Headless cell stays `presenter=memory fallback=0`.
 - **Cell counts** — `cells`=`PresenterStats.changed_cells`,
   `runs`=`PresenterStats.cell_runs`, `presents`=`PresenterStats.presents`,
   `skips`=`PresenterStats.clean_skips`, `fills`=`PresenterStats.fill_calls`,
   `glyph_blits`=`PresenterStats.glyph_blits`,
   `glyph_hits`=`PresenterStats.glyph_cache_hits`,
-  `glyph_misses`=`PresenterStats.glyph_cache_misses`. Counts are retained-diff/
+  `glyph_misses`=`PresenterStats.glyph_cache_misses`. D3D7 cell presentation
+  reports merged background fill spans in `fills`, non-space glyph quads in
+  `glyph_blits`, and zero CPU glyph-cache hits/misses. Counts are retained-diff/
   presenter results and can differ from legacy scripted weights (for example
   memory shared counts run fills; windowed DDraw `cell_scroll` force-invalidates
   the requested rect and reports the fallback repaint run count). Memory mode

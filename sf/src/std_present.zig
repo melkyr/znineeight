@@ -152,6 +152,10 @@ pub const D3D7_ASCII_COUNT: u32 = 95;
 pub const D3D7_VERTEX_BYTES: usize = 28;
 pub const D3D7_FVF: u32 = 0x144;
 pub const D3D7_HALF_PIXEL: f32 = -0.5;
+pub const D3D7_BATCH_MAX_QUADS: usize = 1024;
+pub const D3D7_BATCH_MAX_VERTS: usize = D3D7_BATCH_MAX_QUADS * 6;
+pub const D3D7_BATCH_MAX_BYTES: usize =
+    D3D7_BATCH_MAX_VERTS * D3D7_VERTEX_BYTES;
 
 pub const D3d7AtlasRect = struct {
     x: u32,
@@ -392,6 +396,82 @@ pub fn d3d7QuadTriangles(q: *const D3d7Quad, out: *[6]D3d7Vertex) void {
     out[3] = q.v[0];
     out[4] = q.v[2];
     out[5] = q.v[3];
+}
+
+// The D3D7 cell atlas is a fixed 8x16 grid; other cell metrics stay on the
+// glyph/CPU fallback path so D3D7 pixels remain exact.
+pub fn d3d7CellMetricsOk(cw: u32, ch: u32) bool {
+    return cw == D3D7_GLYPH_W and ch == D3D7_GLYPH_H;
+}
+
+// Number of bounded DrawPrimitive flushes needed for a quad count drawn at
+// D3D7_BATCH_MAX_QUADS or a caller-supplied positive cap. Zero quads or a zero
+// cap perform no flush.
+pub fn d3d7BatchFlushCount(total_quads: usize, max_quads: usize) usize {
+    if (total_quads == 0 or max_quads == 0) return 0;
+    return (total_quads + max_quads - 1) / max_quads;
+}
+
+pub const D3d7RunQuadCounts = struct {
+    runs: u32,
+    cells: u32,
+    fills: u32,
+    glyphs: u32,
+};
+
+// Validate run geometry against the cell grid and count the quads the cell
+// batcher emits. Horizontally adjacent same-row runs with the same bg merge
+// into one background fill quad; non-space cells emit one glyph quad each.
+pub fn d3d7CountRunQuads(runs: []const std_cell.Run, cols: u16, rows: u16,
+    out: *D3d7RunQuadCounts) bool {
+    out.runs = 0;
+    out.cells = 0;
+    out.fills = 0;
+    out.glyphs = 0;
+    if (cols == 0 or rows == 0) return false;
+    const cols_u: u32 = @intCast(u32, cols);
+    const rows_u: u32 = @intCast(u32, rows);
+    var have_span = false;
+    var span_x: u32 = 0;
+    var span_y: u32 = 0;
+    var span_len: u32 = 0;
+    var span_bg: u8 = 0;
+    var i: usize = 0;
+    while (i < runs.len) : (i += 1) {
+        const r = &runs[i];
+        if (r.len == 0) return false;
+        const rlen: usize = @intCast(usize, r.len);
+        if (r.cells.len < rlen) return false;
+        const x: u32 = @intCast(u32, r.x);
+        const y: u32 = @intCast(u32, r.y);
+        const l: u32 = @intCast(u32, r.len);
+        if (y >= rows_u) return false;
+        if (x + l > cols_u) return false;
+        var j: usize = 0;
+        while (j < rlen) : (j += 1) {
+            if (r.cells[j].ch != ' ') out.glyphs += 1;
+        }
+        out.runs += 1;
+        out.cells += l;
+        if (!have_span) {
+            have_span = true;
+            span_x = x;
+            span_y = y;
+            span_len = l;
+            span_bg = r.bg;
+            out.fills += 1;
+        } else if (span_y == y and span_x + span_len == x and
+            span_bg == r.bg) {
+            span_len += l;
+        } else {
+            span_x = x;
+            span_y = y;
+            span_len = l;
+            span_bg = r.bg;
+            out.fills += 1;
+        }
+    }
+    return true;
 }
 
 pub fn d3d7StatusName(status: D3d7Status) []const u8 {

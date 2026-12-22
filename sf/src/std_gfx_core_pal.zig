@@ -233,7 +233,7 @@ const PAL_DARK: [16]u32 = [16]u32{
     rgb(0xff, 0xff, 0xff),
 };
 
-fn paletteRgb(theme: u8, idx: u8) u32 {
+pub fn paletteRgb(theme: u8, idx: u8) u32 {
     const i = @intCast(usize, idx & 15);
     if (theme == THEME_SOLARIZED) return PAL_SOLARIZED[i];
     if (theme == THEME_DARK) return PAL_DARK[i];
@@ -722,6 +722,7 @@ pub const State = struct {
     first_present: bool,
     presenter_kind: std_present.PresenterKind,
     presenter_caps: std_present.PresenterCaps,
+    presenter_fallback: bool,
     stats: std_present.PresenterStats,
     title: [128]u8,
     class_name: [32]u8,
@@ -794,6 +795,30 @@ pub fn setPresenter(st: *State, kind: std_present.PresenterKind, cache_ok: bool)
         .hardware_scale = false,
         .glyph_cache = (kind == .glyph) and cache_ok,
     };
+}
+
+pub fn presenterFallback(st: *State) bool {
+    return st.presenter_fallback;
+}
+
+pub fn markPresenterFallback(st: *State) void {
+    st.presenter_fallback = true;
+}
+
+pub fn frameNeedsPresent(st: *State) bool {
+    return st.frame_dirty or st.present_forced or st.first_present;
+}
+
+pub fn framePresentDone(st: *State) void {
+    st.stats.presents += 1;
+    if (st.present_forced) st.stats.forced_presents += 1;
+    st.frame_dirty = false;
+    st.present_forced = false;
+    st.first_present = false;
+}
+
+pub fn frameCleanSkip(st: *State) void {
+    st.stats.clean_skips += 1;
 }
 
 pub fn workReset() void {
@@ -882,29 +907,34 @@ fn envIs(name_lit: []const u8, value_lit: []const u8) bool {
     return true;
 }
 
-// Startup-only cell presenter selection. Pre-D3D7 chains are memory/headless
-// and glyph/CPU (DD7 software-blit + GDI fallback); Z98_GFX_PRESENTER overrides
-// the preferred kind for tests and falls back transparently through
-// std_present.choosePresenter. D3D7 is unavailable until Phase D.
-pub fn chooseCellPresenter(st: *State, cache_ok: bool) void {
-    var pref: std_present.PresenterKind = .memory;
+// Startup-only cell presenter preference. Windowed DirectDraw defaults to
+// D3D7 when the fixed 8x16 atlas metrics and CPU test hooks allow it; explicit
+// Z98_GFX_PRESENTER overrides the preference. D3D7 -> glyph/CPU -> GDI ->
+// memory fallback is applied by chooseCellPresenter/choosePresenter.
+pub fn cellPresenterPreference(st: *State) std_present.PresenterKind {
+    if (envIs("Z98_GFX_PRESENTER", "gdi")) return .gdi;
+    if (envIs("Z98_GFX_PRESENTER", "glyph")) return .glyph;
+    if (envIs("Z98_GFX_PRESENTER", "memory")) return .memory;
+    if (envIs("Z98_GFX_PRESENTER", "d3d7")) return .d3d7;
+    if (st.backend == BACKEND_GDI) return .gdi;
     if (st.backend == BACKEND_DDRAW) {
-        pref = .glyph;
-    } else if (st.backend == BACKEND_GDI) {
-        pref = .gdi;
+        if (!std_present.d3d7CellMetricsOk(st.cw, st.ch)) return .glyph;
+        if (envIs("Z98_GFX_FORCE_TEXT_FALLBACK", "1")) return .glyph;
+        if (envIs("Z98_GFX_NO_GLYPH_CACHE", "1")) return .glyph;
+        return .d3d7;
     }
-    if (envIs("Z98_GFX_PRESENTER", "gdi")) {
-        pref = .gdi;
-    } else if (envIs("Z98_GFX_PRESENTER", "glyph")) {
-        pref = .glyph;
-    } else if (envIs("Z98_GFX_PRESENTER", "memory")) {
-        pref = .memory;
-    } else if (envIs("Z98_GFX_PRESENTER", "d3d7")) {
-        pref = .d3d7;
-    }
-    const avail: u8 = 1 | 2 | 4;
+    return .memory;
+}
+
+pub fn chooseCellPresenter(st: *State, cache_ok: bool, d3d7_ok: bool) void {
+    const pref = cellPresenterPreference(st);
+    var avail: u8 = 1 | 2 | 4;
+    if (d3d7_ok) avail |= 8;
     const kind = std_present.choosePresenter(pref, avail);
     setPresenter(st, kind, cache_ok);
+    var fallback = std_present.d3d7FallbackRequired(pref, kind);
+    if (st.backend == BACKEND_GDI) fallback = true;
+    st.presenter_fallback = fallback;
 }
 
 
@@ -981,6 +1011,7 @@ pub fn clearState(st: *State) void {
         .hardware_scale = false,
         .glyph_cache = false,
     };
+    st.presenter_fallback = false;
     statsReset(st);
     work_state_ptr = st;
     work_state_valid = true;
@@ -1304,6 +1335,7 @@ pub fn openWindow(title: []const u8, cols: u32, rows: u32, st: *State, create_wi
         .hardware_scale = false,
         .glyph_cache = false,
     };
+    st.presenter_fallback = false;
     statsReset(st);
     work_state_ptr = st;
     work_state_valid = true;

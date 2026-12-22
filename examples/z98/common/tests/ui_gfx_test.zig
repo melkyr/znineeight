@@ -190,7 +190,7 @@ fn sharedChecks(adapter: *ui_gfx.Adapter, g: *gfx.Gfx) void {
     ck("shared_first_runs", stats.changed_cells == 30 and stats.cell_runs == 3 and
         stats.fill_calls >= 3 and stats.fill_calls <= 4);
     const pinfo = gfx.gfxPresenterInfo(g);
-    ck("shared_presenter_info", pinfo.kind != .d3d7 and pinfo.name.len > 0);
+    ck("shared_presenter_info", pinfo.name.len > 0);
     ck("shared_work_map", workMapOk(g));
 
     // Second frame: only two style runs change (0..1 same style, 4 distinct).

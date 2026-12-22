@@ -50,9 +50,11 @@ FORCED_GDI=0
 if [ "$FORCED_GDI" -eq 1 ]; then
     EXPECT_BACKEND='gfx: backend=gdi'
     REJECT_BACKEND='gfx: backend=ddraw'
+    CPU_PRESENTER=gdi
 else
     EXPECT_BACKEND='gfx: backend=ddraw'
     REJECT_BACKEND='gfx: backend=gdi'
+    CPU_PRESENTER=glyph
 fi
 
 PASSES=0
@@ -428,7 +430,8 @@ else
         # clean_skips/forced_presents/fill_calls sequence on the retained
         # shared surface, with explicit C4 GfxWork mirror mapping per step.
         PRESENT_LOG="$SHOT_DIR/present.log"
-        ( cd "$SHOT_DIR" && timeout 90 wine "$EXE" --present-test ) >"$PRESENT_LOG" 2>&1
+        ( cd "$SHOT_DIR" && Z98_GFX_PRESENTER="$CPU_PRESENTER" \
+            timeout 90 wine "$EXE" --present-test ) >"$PRESENT_LOG" 2>&1
         PRESENT_RC=$?
         PRESENT_OK=1
         grep -qx 'PRESENT_TEST OK' "$PRESENT_LOG" || PRESENT_OK=0
@@ -452,6 +455,7 @@ else
         TEXT_LOG="$SHOT_DIR/text.log"
         # Normal run must not inherit the fallback switch from the caller.
         ( cd "$SHOT_DIR" && unset Z98_GFX_FORCE_TEXT_FALLBACK && \
+            Z98_GFX_PRESENTER="$CPU_PRESENTER" \
             timeout 90 wine "$EXE" --text-test ) >"$TEXT_LOG" 2>&1
         TEXT_RC=$?
         TEXT_OK=1
@@ -473,6 +477,7 @@ else
         # the identical grid.
         TEXT_FB_LOG="$SHOT_DIR/text_fallback.log"
         ( cd "$SHOT_DIR" && Z98_GFX_FORCE_TEXT_FALLBACK=1 \
+            Z98_GFX_PRESENTER="$CPU_PRESENTER" \
             timeout 90 wine "$EXE" --text-test ) >"$TEXT_FB_LOG" 2>&1
         TEXT_FB_RC=$?
         TEXT_FB_OK=1
@@ -577,9 +582,17 @@ else
         SHARED_D3D7_OK=1
         grep -qx 'SHARED_TEST OK' "$SHARED_D3D7_LOG" || SHARED_D3D7_OK=0
         ! grep -q '^FAIL - ' "$SHARED_D3D7_LOG" || SHARED_D3D7_OK=0
-        grep -qx 'shared info kind=glyph glyph_cache=1' "$SHARED_D3D7_LOG" || SHARED_D3D7_OK=0
+        if grep -qx 'shared info kind=d3d7 glyph_cache=0' "$SHARED_D3D7_LOG"; then
+            grep -qx 'shared fallback=0' "$SHARED_D3D7_LOG" || SHARED_D3D7_OK=0
+        elif grep -qx 'shared info kind=glyph glyph_cache=1' "$SHARED_D3D7_LOG"; then
+            grep -qx 'shared fallback=1' "$SHARED_D3D7_LOG" || SHARED_D3D7_OK=0
+        elif grep -qx 'shared info kind=gdi glyph_cache=0' "$SHARED_D3D7_LOG"; then
+            grep -qx 'shared fallback=1' "$SHARED_D3D7_LOG" || SHARED_D3D7_OK=0
+        else
+            SHARED_D3D7_OK=0
+        fi
         if [ "$SHARED_D3D7_RC" -eq 0 ] && [ "$SHARED_D3D7_OK" -eq 1 ]; then
-            pass_case "shared presenter Z98_GFX_PRESENTER=d3d7 transparent fallback"
+            pass_case "shared presenter Z98_GFX_PRESENTER=d3d7 selection/transparent fallback"
         else
             fail_case "shared presenter=d3d7 run failed (rc=$SHARED_D3D7_RC; see $SHARED_D3D7_LOG)"
             sed 's/^/       /' "$SHARED_D3D7_LOG"
