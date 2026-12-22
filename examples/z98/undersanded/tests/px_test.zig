@@ -40,7 +40,7 @@ const W: usize = 640;
 const H: usize = 480;
 
 var fails: usize = 0;
-var arena_buf: [64 * 1024]u8 = undefined;
+var arena_buf: [128 * 1024]u8 = undefined;
 var arena: arena_mod.Arena = undefined;
 var empty_px: [1]u8 = [1]u8{0};
 var core_canvas: [640 * 480 * 2]u8 = undefined;
@@ -410,6 +410,10 @@ fn tHybridSourceWiring() bool {
     if (!srcContains(px_src, "d3d7PixelDestroy(")) return false;
     if (!srcContains(px_src, "Z98_GFX_PRESENTER")) return false;
     if (!srcContains(px_src, "gfxPxRestore")) return false;
+    const d3_src = readSrc("sf/src/std_gfx_d3d7_pal.zig") orelse return false;
+    if (!srcContains(d3_src, "target_rgb32")) return false;
+    if (!srcContains(d3_src, "d3d7ReadTarget32(")) return false;
+    if (!srcContains(d3_src, "SetTexture(s.device, 0, nullVoid())")) return false;
     return true;
 }
 

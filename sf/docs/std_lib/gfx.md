@@ -383,8 +383,9 @@ pub fn gfxPxPresentScaled(g: *Gfx, scale: u8, filter: u8) bool;
 - **`gfxPxPresentScaled(g, scale, filter)`** supports RGB32 scale 1..4 with
   `filter = 0` (nearest). Other scales or a non-zero filter (bilinear is not
   approved) return `false`. Memory mode records the present in stats; windowed
-  D3D7 renders a nearest-filtered textured quad into the shared 565 render
-  target (scaled destination clipped to the client); without D3D7, windowed mode
+  D3D7 renders a nearest-filtered textured quad into the format-matched render
+  target (32bpp BGRX for RGB32, scaled destination clipped to the client);
+  without D3D7, windowed mode
   expands through the pure core nearest scaler into a cached same-format DD7
   software staging offscreen then 1:1 `Blt`s to the primary, and falls back
   transparently to the banded CPU/GDI nearest path (clipped to the client) on
@@ -515,36 +516,51 @@ integration documented below.
   `w*bpp` bytes per row honoring source and surface pitch, and rejects short
   buffers/pitches. `d3d7PixelPresent` validates source bounds and `filter=0`
   (nearest only; bilinear/unapproved values return false), draws one
-  pre-transformed `XYZRHW|DIFFUSE|TEX1` quad into the 565 render target with
-  texture `SELECTARG1(TEXTURE)`, point filtering, no mips and alpha test/blend
-  off, and blits the clipped destination rect to the primary. The shared
-  `d3d7ReadTarget` provides 565 readback for pixel diagnostics. Destination may
-  extend past the client for nearest-scaled clipping; damage rects pass matching
-  destination/source rects and preserve target pixels outside the rect.
-  `d3d7PixelDestroy` releases only the pixel texture.
+  pre-transformed `XYZRHW|DIFFUSE|TEX1` quad with texture
+  `SELECTARG1(TEXTURE)`, point filtering, no mips and alpha test/blend off,
+  and blits the clipped destination rect to the primary. Cell/RGB565 keep the
+  16bpp 565 offscreen target; RGB32 presentation selects a format-matched
+  32bpp BGRX offscreen target in the same static D3D7 state, recreating the
+  target when pixel format or client size changes (cell begin/align force the
+  565 target; pixel present chooses by texture format). `d3d7ReadTarget`
+  provides 565 readback and `d3d7ReadTarget32` provides exact RGB32/BGRX
+  readback for diagnostics. Destination may extend past the client for
+  nearest-scaled clipping; damage rects pass matching destination/source rects
+  and preserve target pixels outside the rect. `d3d7PixelDestroy`/recreate and
+  cleanup unbind texture stage 0 before releasing the pixel texture.
 - **Integration/fallback** — `std_gfx_px` owns one pixel D3D7 handle/texture and
   prefers D3D7 for auto/`Z98_GFX_PRESENTER=d3d7` when the window DirectDraw7/
   primary is available; explicit `gdi|glyph|memory` and auto with
   `Z98_GFX_SOFTWARE=1` or `Z98_GFX_FORCE_TEXT_FALLBACK=1` keep the pre-D3D7
   path. When the cell D3D7 presenter already owns the single static D3D7 state
   for the same window/client (undersanded attached pixel), the pixel presenter
-  reuses that handle without closing it. `gfxPxPresent`/`gfxPxPresentRects`
-  upload the current px surface to the D3D7 texture and present 1:1/damage rects;
-  `gfxPxPresentScaled` presents the nearest-scaled quad for RGB32 scales 1..4.
-  Any open/device/texture/update/present/loss/restore failure drops the pixel
-  D3D7 state (borrowed handle only destroys its texture), marks `fallback=1`,
-  arms full repaint, and transparently presents the full frame through the
-  existing DD7-software/GDI path; restore re-creates/restores D3D7 surfaces and
-  the next present re-uploads the texture, with `gfxPxNeedsFullRepaint` armed.
+  reuses that handle without closing it; if the cell owner closes/recreates
+  the shared state and releases the pixel texture, the next present recreates
+  the pixel texture when the shared state still matches the window/client, or
+  falls back cleanly with full repaint on resize/state loss, and restore
+  revalidates shared state before full repaint. `gfxPxPresent`/
+  `gfxPxPresentRects` upload the current px surface to the D3D7 texture and
+  present 1:1/damage rects; `gfxPxPresentScaled` presents the nearest-scaled
+  quad for RGB32 scales 1..4. Any open/device/texture/update/present/loss/
+  restore failure drops the pixel D3D7 state (borrowed handle only destroys its
+  texture), marks `fallback=1`, arms full repaint, and transparently presents
+  the full frame through the existing DD7-software/GDI path; restore
+  re-creates/restores D3D7 surfaces and the next present re-uploads the
+  texture, with `gfxPxNeedsFullRepaint` armed.
   Caps/kind are reported by `gfxPxPresenterInfo`; existing 565/RGB32 memory/GDI/
   DD7-software paths, attach/standalone, damage/restore, and API behavior are
   preserved. No app-specific presenter branch is required.
 - **D5 validation requirements** — `present_bench --d3d7-pixel-check` verifies
-  both 565/RGB32 texture update, 1:1/damage-rect readback, nearest scales 1..4,
-  and rejection of unapproved filters; `docs/development/ddraw-d3d7-validation.md`
-  records it (plus z9gb/z98view/undersanded target scaling/metrics) for the
-  mandatory D5 Win98/Pentium 4/DirectDraw7 matrix. No hardware pass is claimed
-  by D3; host Wine cannot create a D3D7 device in this container.
+  both 565/RGB32 texture update, format-matched target switching, exact
+  non-565 RGB32 32-bit readback, damage-rect readback, nearest scales 1..4,
+  and rejection of unapproved filters; `present_bench --d3d7-px-wrapper-check`
+  verifies wrapper `gfxPxOpenRgb32`/present/rects/scaled exactness, presenter/
+  caps/stats, restore full repaint, forced present/update failure fallback,
+  and shared attached cell+pixel reuse/resize invalidation.
+  `docs/development/ddraw-d3d7-validation.md` records both (plus z9gb/z98view/
+  undersanded target scaling/metrics) for the mandatory D5 Win98/Pentium 4/
+  DirectDraw7 matrix. No hardware pass is claimed by D3; host Wine cannot
+  create a D3D7 device in this container.
 
 ### Consumer migration and legacy `std_ddraw` status (Task M6)
 

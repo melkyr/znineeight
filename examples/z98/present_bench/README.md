@@ -36,6 +36,7 @@ names, and order in both modes:
 present_bench [--mode legacy|shared] [--scenario <name|all>] [--frames N]
               [--headless|--windowed] [--verify] [--presenter <kind>]
               [--d3d7-align] [--d3d7-cell-check] [--d3d7-pixel-check]
+              [--d3d7-px-wrapper-check]
 ```
 
 Defaults: `--mode legacy`, `--scenario all`, `--frames 30`, `--headless`,
@@ -102,17 +103,35 @@ no `--verify`, `--presenter auto`.
 - `--d3d7-pixel-check` runs the Task D3 pixel texture/update/scaling/readback
   diagnostic instead of metrics. It opens the cell window (forcing
   `Z98_GFX_PRESENTER=glyph`), borrows DirectDraw7/primary into
-  `std_gfx_d3d7_pal`, and for both `rgb565` and `rgb32` creates the pixel
-  texture with a padded source pitch, updates a deterministic 8x4 pattern,
-  presents 1:1 and reads back the 565 render target pixel-exactly, republishes
-  a patched sub-rect through a damage-rect present and verifies the outside
-  pixels are retained, presents nearest-scaled quads for scales 1..4 and
-  compares every scaled pixel to `src[x/scale,y/scale]`, rejects unapproved
-  filters 1/2 and invalid texture format 2, and destroys/recreates the texture
-  per format. Output is
+  `std_gfx_d3d7_pal`, and runs `rgb565` -> `rgb32` -> `rgb565` target-format
+  switching (16bpp 565 target for 565/cell, format-matched 32bpp BGRX target
+  for RGB32). RGB32 inputs are non-565-representable arbitrary 24-bit values
+  and read back exactly through `d3d7ReadTarget32` (RGB lanes masked
+  `0x00FFFFFF`); 565 readback uses `d3d7ReadTarget`. It creates textures with a
+  padded source pitch, updates a deterministic 8x4 pattern, presents 1:1 and
+  reads back pixel-exactly, republishes a patched sub-rect through a
+  damage-rect present and verifies outside pixels are retained, presents
+  nearest-scaled quads for scales 1..4 and compares every scaled pixel to
+  `src[x/scale,y/scale]`, rejects unapproved filters 1/2 and invalid texture
+  format 2, and destroys/recreates textures per format. Output is
   `present_bench d3d7-pixel-check: ok formats=565,rgb32 scales=1..4 pixel-exact`
   (exit 0) or `unavailable (...)`/`FAIL ...` (exit 1); it emits no
   `PRESENT_METRIC` lines and requires a real DirectDraw7 device (D5 target).
+- `--d3d7-px-wrapper-check` runs the Task D3 wrapper integration diagnostic
+  instead of metrics. With `Z98_GFX_PRESENTER=d3d7`, it opens a standalone
+  RGB32 pixel window through `gfxPxOpenRgb32`, verifies `d3d7` presenter
+  info/caps/fallback/stats, drives `gfxPxPresent` (1:1), `gfxPxPresentRects`
+  (coalesced damage rect) and `gfxPxPresentScaled` (nearest 2x) with exact
+  non-565 RGB32 target readback, exercises `gfxPxTestRestore`/`gfxPxRestore`
+  forced full repaint, forces present failure (undersized leaf texture) and
+  update failure (`d3d7PixelDestroy`) to verify transparent GDI fallback +
+  full repaint, and opens a cell D3D7 window with `gfxPxAttach` to verify
+  shared attached 565 reuse, cell-resize external shared-state invalidation,
+  fallback full repaint, and that closing the pixel does not close the shared
+  cell D3D7 state. Output is
+  `present_bench d3d7-px-wrapper-check: ok presenter=d3d7 exact-rgb32 shared-reuse fallback-full-repaint`
+  (exit 0) or `unavailable (...)`/`FAIL ...` (exit 1); no `PRESENT_METRIC`
+  lines; requires a real DirectDraw7 device (D5 target).
 
 Scenario order (exact):
 

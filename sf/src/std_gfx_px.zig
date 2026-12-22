@@ -177,6 +177,17 @@ fn d3d7ReadyUpload(s: *core.GfxState) bool {
         if (!d3d7_pal.d3d7Restore(g_px_d3d7)) return false;
         core.pxCoreMarkRestored(s);
     }
+    if (uploadD3d7(s)) return true;
+    if (!g_px_d3d7_shared) return false;
+    // The cell owner may have closed/recreated D3D7 on resize/restore and
+    // released the shared pixel texture. Reuse the same shared state when it
+    // still matches this window/client by recreating the pixel texture;
+    // otherwise let the caller fall back cleanly with full repaint.
+    if (d3d7_pal.d3d7CurrentFor(s.win, s.w, s.h) == null) return false;
+    if (!d3d7_pal.d3d7PixelCreate(g_px_d3d7, @enumToInt(s.format), s.w, s.h)) {
+        return false;
+    }
+    core.pxCoreMarkRestored(s);
     return uploadD3d7(s);
 }
 
@@ -859,8 +870,17 @@ pub fn gfxPxRestore(g: *Gfx) bool {
     const px_null = @ptrToInt(s.px_surface) == 0;
     const px_lost = px_null or core.pxCoreSurfaceLost(s) or pal.surfaceIsLost(s.px_surface);
     const primary_lost = pal.surfaceIsLost(s.primary);
+    var shared_lost = false;
+    if (g_px_d3d7_active and g_px_d3d7_shared and
+        d3d7_pal.d3d7CurrentFor(s.win, s.w, s.h) == null) {
+        // Shared cell D3D7 was closed/recreated at a different size; drop the
+        // borrowed pixel presenter and let the legacy CPU/GDI path repaint.
+        dropD3d7(s);
+        s.fallback = true;
+        shared_lost = true;
+    }
     const d3d7_lost = g_px_d3d7_active and d3d7_pal.d3d7Lost(g_px_d3d7);
-    if (!px_lost and !primary_lost and !d3d7_lost) return true;
+    if (!px_lost and !primary_lost and !d3d7_lost and !shared_lost) return true;
     core.pxCoreMarkSurfaceLost(s);
     if (s.locked) {
         if (!px_null and !pxpal.pxUnlock(s.px_surface)) return false;

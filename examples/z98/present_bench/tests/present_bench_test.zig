@@ -516,6 +516,9 @@ fn testD3d7PixelContract() void {
     ck("d3d7_host_update_false", !d3d7.d3d7PixelUpdate(d, pixbuf[0..], 16));
     ck("d3d7_host_present_false",
         !d3d7.d3d7PixelPresent(d, 0, 0, 8, 8, 0, 0, 8, 8, 0));
+    var readbuf: [256]u8 = undefined;
+    ck("d3d7_host_read32_false",
+        !d3d7.d3d7ReadTarget32(d, 0, 0, 8, 4, readbuf[0..], 32));
     d3d7.d3d7PixelDestroy(d);
 }
 

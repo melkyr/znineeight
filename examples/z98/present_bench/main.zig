@@ -49,6 +49,7 @@ fn usage() void {
     io.write("                     [--frames N] [--headless|--windowed] [--verify]\n");
     io.write("                     [--presenter auto|gdi|glyph|memory|d3d7]\n");
     io.write("                     [--d3d7-align] [--d3d7-cell-check] [--d3d7-pixel-check]\n");
+    io.write("                     [--d3d7-px-wrapper-check]\n");
     io.write("scenarios: cell_typing cell_mouse_move cell_scroll cell_full cell_theme cell_idle pixel_pan pixel_scale all\n");
 }
 
@@ -1630,19 +1631,40 @@ fn pixCheckAlt565(x: u32, y: u32) u16 {
     return @intCast(u16, (r << 11) | (g << 5) | b);
 }
 
+// Arbitrary 24-bit RGB32 values intentionally include low bits that a 565
+// target would truncate, so exact RGB32 readback proves format matching.
+fn pixCheck32(x: u32, y: u32) u32 {
+    const r: u32 = (x * 37 + y * 13 + 0x45) & 255;
+    const g: u32 = (x * 17 + y * 29 + 0x7B) & 255;
+    const b: u32 = (x * 23 + y * 41 + 0xA3) & 255;
+    return (r << 16) | (g << 8) | b;
+}
+
+fn pixCheckAlt32(x: u32, y: u32) u32 {
+    const r: u32 = (x * 53 + y * 19 + 0x1D) & 255;
+    const g: u32 = (x * 31 + y * 43 + 0x93) & 255;
+    const b: u32 = (x * 11 + y * 59 + 0xC7) & 255;
+    return (r << 16) | (g << 8) | b;
+}
+
+fn pixCheckRgb32Non565(v: u32) bool {
+    const c = rgb565FromRgb32(v);
+    return rgb32From565(c) != v;
+}
+
 fn pixCheckFill(format: u8, pitch: u32) void {
     var y: u32 = 0;
     while (y < D3D7_PIX_H) : (y += 1) {
         const row: usize = @intCast(usize, y) * @intCast(usize, pitch);
         var x: u32 = 0;
         while (x < D3D7_PIX_W) : (x += 1) {
-            const c = pixCheck565(x, y);
             if (format == 0) {
+                const c = pixCheck565(x, y);
                 const off = row + @intCast(usize, x * 2);
                 g_px_check_src[off] = @intCast(u8, c & 255);
                 g_px_check_src[off + 1] = @intCast(u8, (c >> 8) & 255);
             } else {
-                const v = rgb32From565(c);
+                const v = pixCheck32(x, y);
                 const off = row + @intCast(usize, x * 4);
                 g_px_check_src[off] = @intCast(u8, v & 255);
                 g_px_check_src[off + 1] = @intCast(u8, (v >> 8) & 255);
@@ -1659,13 +1681,13 @@ fn pixCheckPatchAlt(format: u8, pitch: u32) void {
         const row: usize = @intCast(usize, y) * @intCast(usize, pitch);
         var x: u32 = 2;
         while (x < 5) : (x += 1) {
-            const c = pixCheckAlt565(x, y);
             if (format == 0) {
+                const c = pixCheckAlt565(x, y);
                 const off = row + @intCast(usize, x * 2);
                 g_px_check_src[off] = @intCast(u8, c & 255);
                 g_px_check_src[off + 1] = @intCast(u8, (c >> 8) & 255);
             } else {
-                const v = rgb32From565(c);
+                const v = pixCheckAlt32(x, y);
                 const off = row + @intCast(usize, x * 4);
                 g_px_check_src[off] = @intCast(u8, v & 255);
                 g_px_check_src[off + 1] = @intCast(u8, (v >> 8) & 255);
@@ -1681,6 +1703,15 @@ fn read565At(buf: []const u8, x: u32, y: u32, stride: u32) u16 {
         @intCast(usize, x * 2);
     return @intCast(u16, @intCast(u32, buf[off]) |
         (@intCast(u32, buf[off + 1]) << 8));
+}
+
+fn read32At(buf: []const u8, x: u32, y: u32, stride: u32) u32 {
+    const off: usize = @intCast(usize, y) * @intCast(usize, stride) +
+        @intCast(usize, x * 4);
+    return @intCast(u32, buf[off]) |
+        (@intCast(u32, buf[off + 1]) << 8) |
+        (@intCast(u32, buf[off + 2]) << 16) |
+        (@intCast(u32, buf[off + 3]) << 24);
 }
 
 fn runD3d7PixelCheck() void {
@@ -1742,8 +1773,10 @@ fn runD3d7PixelCheck() void {
         return;
     }
 
-    var format: u8 = 0;
-    while (format < 2) : (format += 1) {
+    // 565 -> RGB32 -> 565 covers target format switching in both directions.
+    var pass: u8 = 0;
+    while (pass < 3) : (pass += 1) {
+        const format: u8 = if (pass == 1) 1 else 0;
         const pitch: u32 = if (format == 0) 20 else 40;
         const need: usize = @intCast(usize, pitch) * D3D7_PIX_H;
         pixCheckFill(format, pitch);
@@ -1761,22 +1794,46 @@ fn runD3d7PixelCheck() void {
             pixelCheckFail(if (format == 0) "failed (present 1:1 565)" else "failed (present 1:1 rgb32)");
             return;
         }
-        const stride_full: u32 = D3D7_PIX_W * 2;
-        if (!gfx_d3d7.d3d7ReadTarget(d, 0, 0, D3D7_PIX_W, D3D7_PIX_H,
-            g_px_check_out[0..], stride_full)) {
+        const bpp: u32 = if (format == 0) 2 else 4;
+        const stride_full: u32 = D3D7_PIX_W * bpp;
+        var full_ok = false;
+        if (format == 0) {
+            full_ok = gfx_d3d7.d3d7ReadTarget(d, 0, 0, D3D7_PIX_W, D3D7_PIX_H,
+                g_px_check_out[0..], stride_full);
+        } else {
+            full_ok = gfx_d3d7.d3d7ReadTarget32(d, 0, 0, D3D7_PIX_W,
+                D3D7_PIX_H, g_px_check_out[0..], stride_full);
+        }
+        if (!full_ok) {
             pixelCheckFail("failed (readback 1:1)");
             return;
         }
+        var saw_non565 = false;
         var y: u32 = 0;
         while (y < D3D7_PIX_H) : (y += 1) {
             var x: u32 = 0;
             while (x < D3D7_PIX_W) : (x += 1) {
-                const got = read565At(g_px_check_out[0..], x, y, stride_full);
-                if (got != pixCheck565(x, y)) {
-                    pixelCheckFail(if (format == 0) "FAIL 1:1 565 mismatch" else "FAIL 1:1 rgb32 mismatch");
-                    return;
+                if (format == 0) {
+                    const got = read565At(g_px_check_out[0..], x, y, stride_full);
+                    if (got != pixCheck565(x, y)) {
+                        pixelCheckFail("FAIL 1:1 565 mismatch");
+                        return;
+                    }
+                } else {
+                    const want = pixCheck32(x, y);
+                    if (pixCheckRgb32Non565(want)) saw_non565 = true;
+                    const got = read32At(g_px_check_out[0..], x, y, stride_full) &
+                        0x00FFFFFF;
+                    if (got != want) {
+                        pixelCheckFail("FAIL 1:1 rgb32 mismatch");
+                        return;
+                    }
                 }
             }
+        }
+        if (format == 1 and !saw_non565) {
+            pixelCheckFail("FAIL rgb32 pattern was 565-representable");
+            return;
         }
 
         pixCheckPatchAlt(format, pitch);
@@ -1788,8 +1845,15 @@ fn runD3d7PixelCheck() void {
             pixelCheckFail("failed (damage present)");
             return;
         }
-        if (!gfx_d3d7.d3d7ReadTarget(d, 0, 0, D3D7_PIX_W, D3D7_PIX_H,
-            g_px_check_out[0..], stride_full)) {
+        var damage_ok = false;
+        if (format == 0) {
+            damage_ok = gfx_d3d7.d3d7ReadTarget(d, 0, 0, D3D7_PIX_W,
+                D3D7_PIX_H, g_px_check_out[0..], stride_full);
+        } else {
+            damage_ok = gfx_d3d7.d3d7ReadTarget32(d, 0, 0, D3D7_PIX_W,
+                D3D7_PIX_H, g_px_check_out[0..], stride_full);
+        }
+        if (!damage_ok) {
             pixelCheckFail("failed (damage readback)");
             return;
         }
@@ -1798,10 +1862,20 @@ fn runD3d7PixelCheck() void {
             var x: u32 = 0;
             while (x < D3D7_PIX_W) : (x += 1) {
                 const in_rect = x >= 2 and x < 5 and y >= 1 and y < 3;
-                const want = if (in_rect) pixCheckAlt565(x, y) else pixCheck565(x, y);
-                if (read565At(g_px_check_out[0..], x, y, stride_full) != want) {
-                    pixelCheckFail("FAIL damage rect mismatch");
-                    return;
+                if (format == 0) {
+                    const want = if (in_rect) pixCheckAlt565(x, y) else pixCheck565(x, y);
+                    if (read565At(g_px_check_out[0..], x, y, stride_full) != want) {
+                        pixelCheckFail("FAIL damage rect 565 mismatch");
+                        return;
+                    }
+                } else {
+                    const want = if (in_rect) pixCheckAlt32(x, y) else pixCheck32(x, y);
+                    const got = read32At(g_px_check_out[0..], x, y, stride_full) &
+                        0x00FFFFFF;
+                    if (got != want) {
+                        pixelCheckFail("FAIL damage rect rgb32 mismatch");
+                        return;
+                    }
                 }
             }
         }
@@ -1821,9 +1895,16 @@ fn runD3d7PixelCheck() void {
                 pixelCheckFail("failed (scaled present)");
                 return;
             }
-            const stride: u32 = dw * 2;
-            if (!gfx_d3d7.d3d7ReadTarget(d, 0, 0, dw, dh,
-                g_px_check_out[0..], stride)) {
+            const stride: u32 = dw * bpp;
+            var read_ok = false;
+            if (format == 0) {
+                read_ok = gfx_d3d7.d3d7ReadTarget(d, 0, 0, dw, dh,
+                    g_px_check_out[0..], stride);
+            } else {
+                read_ok = gfx_d3d7.d3d7ReadTarget32(d, 0, 0, dw, dh,
+                    g_px_check_out[0..], stride);
+            }
+            if (!read_ok) {
                 pixelCheckFail("failed (scaled readback)");
                 return;
             }
@@ -1831,11 +1912,21 @@ fn runD3d7PixelCheck() void {
             while (y < dh) : (y += 1) {
                 var x: u32 = 0;
                 while (x < dw) : (x += 1) {
-                    const want = pixCheck565(x / @intCast(u32, scale),
-                        y / @intCast(u32, scale));
-                    if (read565At(g_px_check_out[0..], x, y, stride) != want) {
-                        pixelCheckFail("FAIL scaled nearest mismatch");
-                        return;
+                    const sx = x / @intCast(u32, scale);
+                    const sy = y / @intCast(u32, scale);
+                    if (format == 0) {
+                        if (read565At(g_px_check_out[0..], x, y, stride) !=
+                            pixCheck565(sx, sy)) {
+                            pixelCheckFail("FAIL scaled nearest 565 mismatch");
+                            return;
+                        }
+                    } else {
+                        const got = read32At(g_px_check_out[0..], x, y, stride) &
+                            0x00FFFFFF;
+                        if (got != pixCheck32(sx, sy)) {
+                            pixelCheckFail("FAIL scaled nearest rgb32 mismatch");
+                            return;
+                        }
                     }
                 }
             }
@@ -1856,6 +1947,410 @@ fn runD3d7PixelCheck() void {
     io.write("present_bench d3d7-pixel-check: ok formats=565,rgb32 scales=1..4 pixel-exact\n");
 }
 
+// --- D3D7 pixel wrapper integration diagnostic (Task D3) -------------------
+// Drives the public gfxPx* wrapper against the real D3D7 presenter: exact RGB32
+// readback (format-matched 32bpp target), 1:1/damage/scaled present, restore
+// full repaint, forced present/update failure fallback, and shared attached
+// cell+pixel reuse with external shared-state resize invalidation.
+
+const D3D7_WRAP_W: u32 = 32;
+const D3D7_WRAP_H: u32 = 16;
+var g_wrap_out: [4096]u8 = undefined;
+
+fn wrapFail(msg: []const u8) void {
+    io.write("present_bench d3d7-px-wrapper-check: ");
+    io.write(msg);
+    io.write("\n");
+    os.exit(1);
+}
+
+fn wrapFill32(g: *px.Gfx, alt: bool) bool {
+    const lock_opt = px.gfxPxRgb32Lock(g);
+    if (lock_opt) |slice0| {
+        var slice = slice0;
+        if (slice.len < @intCast(usize, D3D7_WRAP_W * D3D7_WRAP_H)) {
+            px.gfxPxRgb32Unlock(g);
+            return false;
+        }
+        var y: u32 = 0;
+        while (y < D3D7_WRAP_H) : (y += 1) {
+            var x: u32 = 0;
+            while (x < D3D7_WRAP_W) : (x += 1) {
+                slice[@intCast(usize, y * D3D7_WRAP_W + x)] =
+                    if (alt) pixCheckAlt32(x, y) else pixCheck32(x, y);
+            }
+        }
+        px.gfxPxRgb32Unlock(g);
+        return true;
+    }
+    return false;
+}
+
+fn wrapPatchAlt32(g: *px.Gfx) bool {
+    const lock_opt = px.gfxPxRgb32Lock(g);
+    if (lock_opt) |slice0| {
+        var slice = slice0;
+        if (slice.len < @intCast(usize, D3D7_WRAP_W * D3D7_WRAP_H)) {
+            px.gfxPxRgb32Unlock(g);
+            return false;
+        }
+        var y: u32 = 2;
+        while (y < 6) : (y += 1) {
+            var x: u32 = 4;
+            while (x < 12) : (x += 1) {
+                slice[@intCast(usize, y * D3D7_WRAP_W + x)] =
+                    pixCheckAlt32(x, y);
+            }
+        }
+        px.gfxPxRgb32Unlock(g);
+        return true;
+    }
+    return false;
+}
+
+fn wrapReadTarget32(d: gfx_d3d7.D3d7) bool {
+    return gfx_d3d7.d3d7ReadTarget32(d, 0, 0, D3D7_WRAP_W, D3D7_WRAP_H,
+        g_wrap_out[0..], D3D7_WRAP_W * 4);
+}
+
+fn wrapVerify32(d: gfx_d3d7.D3d7, patched: bool, scaled: bool) bool {
+    if (!wrapReadTarget32(d)) return false;
+    var saw_non565 = false;
+    var y: u32 = 0;
+    while (y < D3D7_WRAP_H) : (y += 1) {
+        var x: u32 = 0;
+        while (x < D3D7_WRAP_W) : (x += 1) {
+            var want: u32 = undefined;
+            if (scaled) {
+                const sx = x / 2;
+                const sy = y / 2;
+                want = pixCheck32(sx, sy);
+            } else if (patched and x >= 4 and x < 12 and y >= 2 and y < 6) {
+                want = pixCheckAlt32(x, y);
+            } else {
+                want = pixCheck32(x, y);
+            }
+            if (pixCheckRgb32Non565(want)) saw_non565 = true;
+            const got = read32At(g_wrap_out[0..], x, y, D3D7_WRAP_W * 4) &
+                0x00FFFFFF;
+            if (got != want) return false;
+        }
+    }
+    return saw_non565;
+}
+
+fn wrapCell565Present(p: *px.Gfx, d: gfx_d3d7.D3d7) bool {
+    const sf = px.gfxPxLock(p) catch return false;
+    var y: u32 = 0;
+    while (y < 4) : (y += 1) {
+        const row = sf.pixels + @intCast(usize, y) * @intCast(usize, sf.pitch);
+        var x: u32 = 0;
+        while (x < 8) : (x += 1) {
+            const c = pixCheck565(x, y);
+            const off = @intCast(usize, x * 2);
+            row[off] = @intCast(u8, c & 255);
+            row[off + 1] = @intCast(u8, (c >> 8) & 255);
+        }
+    }
+    px.gfxPxUnlock(p);
+    px.gfxPxDamage(p, 0, 0, 8, 4);
+    px.gfxPxPresent(p, 0, 0, 8, 4);
+    var out: [64]u8 = undefined;
+    if (!gfx_d3d7.d3d7ReadTarget(d, 0, 0, 8, 4, out[0..], 16)) return false;
+    y = 0;
+    while (y < 4) : (y += 1) {
+        var x: u32 = 0;
+        while (x < 8) : (x += 1) {
+            const want = pixCheck565(x, y);
+            const off: usize = @intCast(usize, y * 16 + x * 2);
+            const got: u16 = @intCast(u16, @intCast(u32, out[off]) |
+                (@intCast(u32, out[off + 1]) << 8));
+            if (got != want) return false;
+        }
+    }
+    return true;
+}
+
+fn runD3d7PxWrapperCheck() void {
+    setGfxPresenterEnv("d3d7");
+    const g = px.gfxPxOpenRgb32("z98 present_bench d3d7 px wrapper",
+        D3D7_WRAP_W, D3D7_WRAP_H) catch {
+        wrapFail("unavailable (gfxPxOpenRgb32)");
+        return;
+    };
+    const hwnd = px.gfxPxWindowHandle(g);
+    if (@ptrToInt(hwnd) == 0) {
+        px.gfxPxClose(g);
+        wrapFail("failed (window handle)");
+        return;
+    }
+    const info = px.gfxPxPresenterInfo(g);
+    if (@enumToInt(info.kind) != 3 or !cli.eq(info.name, "d3d7") or
+        !info.caps.hardware_scale or info.caps.hardware_scroll or
+        info.caps.glyph_cache or g.opaque.fallback or !g.opaque.d3d7_active) {
+        px.gfxPxClose(g);
+        wrapFail("failed (presenter selection/caps)");
+        return;
+    }
+    const d = gfx_d3d7.d3d7CurrentFor(hwnd, D3D7_WRAP_W, D3D7_WRAP_H) orelse {
+        px.gfxPxClose(g);
+        wrapFail("failed (no d3d7 leaf state)");
+        return;
+    };
+    var st: px.PresenterStats = undefined;
+    px.gfxPxPresenterStats(g, &st);
+    if (st.presents != 0 or st.pixel_rects != 0 or st.forced_presents != 0) {
+        wrapFail("failed (fresh stats)");
+        return;
+    }
+
+    if (!wrapFill32(g, false)) {
+        wrapFail("failed (rgb32 fill)");
+        return;
+    }
+    px.gfxPxDamage(g, 0, 0, @intCast(i32, D3D7_WRAP_W),
+        @intCast(i32, D3D7_WRAP_H));
+    px.gfxPxPresent(g, 0, 0, @intCast(i32, D3D7_WRAP_W),
+        @intCast(i32, D3D7_WRAP_H));
+    if (!wrapVerify32(d, false, false)) {
+        wrapFail("FAIL wrapper gfxPxPresent rgb32 exact mismatch");
+        return;
+    }
+    px.gfxPxPresenterStats(g, &st);
+    if (st.presents != 1 or st.pixel_rects != 1 or st.forced_presents != 0 or
+        g.opaque.damage_count != 0) {
+        wrapFail("failed (1:1 stats)");
+        return;
+    }
+
+    if (!wrapPatchAlt32(g)) {
+        wrapFail("failed (rgb32 patch)");
+        return;
+    }
+    var rects: [2]px.PxRect = undefined;
+    rects[0] = px.PxRect{ .x = 4, .y = 2, .w = 4, .h = 4 };
+    rects[1] = px.PxRect{ .x = 8, .y = 2, .w = 4, .h = 4 };
+    px.gfxPxDamage(g, 4, 2, 4, 4);
+    px.gfxPxDamage(g, 8, 2, 4, 4);
+    px.gfxPxPresentRects(g, rects[0..]);
+    if (!wrapVerify32(d, true, false)) {
+        wrapFail("FAIL wrapper gfxPxPresentRects rgb32 mismatch");
+        return;
+    }
+    px.gfxPxPresenterStats(g, &st);
+    if (st.presents != 2 or st.pixel_rects != 2 or g.opaque.damage_count != 0) {
+        wrapFail("failed (damage rect stats)");
+        return;
+    }
+
+    if (!wrapFill32(g, false)) {
+        wrapFail("failed (rgb32 scale fill)");
+        return;
+    }
+    if (!px.gfxPxPresentScaled(g, 2, 0)) {
+        wrapFail("failed (wrapper scaled present)");
+        return;
+    }
+    if (!wrapVerify32(d, false, true)) {
+        wrapFail("FAIL wrapper gfxPxPresentScaled rgb32 mismatch");
+        return;
+    }
+    px.gfxPxPresenterStats(g, &st);
+    if (st.presents != 3 or st.pixel_rects != 3) {
+        wrapFail("failed (scaled stats)");
+        return;
+    }
+    if (px.gfxPxPresentScaled(g, 2, 1)) {
+        wrapFail("failed (unapproved filter accepted)");
+        return;
+    }
+
+    if (!px.gfxPxTestRestore(g) or !px.gfxPxRestore(g) or
+        !px.gfxPxNeedsFullRepaint(g)) {
+        wrapFail("failed (restore full repaint arm)");
+        return;
+    }
+    if (!wrapFill32(g, false)) {
+        wrapFail("failed (restore fill)");
+        return;
+    }
+    px.gfxPxDamage(g, 0, 0, @intCast(i32, D3D7_WRAP_W),
+        @intCast(i32, D3D7_WRAP_H));
+    px.gfxPxPresent(g, 0, 0, @intCast(i32, D3D7_WRAP_W),
+        @intCast(i32, D3D7_WRAP_H));
+    if (!wrapVerify32(d, false, false)) {
+        wrapFail("FAIL wrapper restore rgb32 mismatch");
+        return;
+    }
+    px.gfxPxPresenterStats(g, &st);
+    if (st.presents != 4 or st.pixel_rects != 4 or st.forced_presents != 1 or
+        !px.gfxPxNeedsFullRepaint(g)) {
+        wrapFail("failed (restore forced stats)");
+        return;
+    }
+    px.gfxPxClearFullRepaint(g);
+
+    // Forced present failure: replace the leaf texture with an 8x4 texture so
+    // update succeeds but the wrapper's 32x16 source rect fails bounds checks.
+    if (!gfx_d3d7.d3d7PixelCreate(d, 1, 8, 4)) {
+        wrapFail("failed (force present failure setup)");
+        return;
+    }
+    px.gfxPxDamage(g, 0, 0, @intCast(i32, D3D7_WRAP_W),
+        @intCast(i32, D3D7_WRAP_H));
+    px.gfxPxPresent(g, 0, 0, @intCast(i32, D3D7_WRAP_W),
+        @intCast(i32, D3D7_WRAP_H));
+    const fail_info = px.gfxPxPresenterInfo(g);
+    if (@enumToInt(fail_info.kind) != 2 or
+        !cli.eq(fail_info.name, "gdi") or
+        fail_info.caps.hardware_scale or
+        !g.opaque.fallback or g.opaque.d3d7_active or
+        !px.gfxPxNeedsFullRepaint(g) or g.opaque.damage_count != 0) {
+        wrapFail("failed (present failure fallback)");
+        return;
+    }
+    px.gfxPxPresenterStats(g, &st);
+    if (st.presents != 5 or st.forced_presents != 2) {
+        wrapFail("failed (present failure stats)");
+        return;
+    }
+    px.gfxPxClearFullRepaint(g);
+    px.gfxPxClose(g);
+
+    // Forced update failure (texture disappeared) on a fresh standalone pixel.
+    setGfxPresenterEnv("d3d7");
+    const g2 = px.gfxPxOpenRgb32("z98 present_bench d3d7 px wrapper 2",
+        D3D7_WRAP_W, D3D7_WRAP_H) catch {
+        wrapFail("unavailable (gfxPxOpenRgb32 update)");
+        return;
+    };
+    const hwnd2 = px.gfxPxWindowHandle(g2);
+    const d2 = gfx_d3d7.d3d7CurrentFor(hwnd2, D3D7_WRAP_W, D3D7_WRAP_H) orelse {
+        px.gfxPxClose(g2);
+        wrapFail("failed (no d3d7 leaf state update)");
+        return;
+    };
+    if (!wrapFill32(g2, false)) {
+        wrapFail("failed (update fill)");
+        return;
+    }
+    px.gfxPxDamage(g2, 0, 0, @intCast(i32, D3D7_WRAP_W),
+        @intCast(i32, D3D7_WRAP_H));
+    px.gfxPxPresent(g2, 0, 0, @intCast(i32, D3D7_WRAP_W),
+        @intCast(i32, D3D7_WRAP_H));
+    gfx_d3d7.d3d7PixelDestroy(d2);
+    px.gfxPxDamage(g2, 0, 0, @intCast(i32, D3D7_WRAP_W),
+        @intCast(i32, D3D7_WRAP_H));
+    px.gfxPxPresent(g2, 0, 0, @intCast(i32, D3D7_WRAP_W),
+        @intCast(i32, D3D7_WRAP_H));
+    const up_info = px.gfxPxPresenterInfo(g2);
+    if (@enumToInt(up_info.kind) != 2 or !cli.eq(up_info.name, "gdi") or
+        up_info.caps.hardware_scale or !g2.opaque.fallback or
+        g2.opaque.d3d7_active or !px.gfxPxNeedsFullRepaint(g2) or
+        g2.opaque.damage_count != 0) {
+        wrapFail("failed (update failure fallback)");
+        return;
+    }
+    var st2: px.PresenterStats = undefined;
+    px.gfxPxPresenterStats(g2, &st2);
+    if (st2.presents != 2 or st2.forced_presents != 1) {
+        wrapFail("failed (update failure stats)");
+        return;
+    }
+    px.gfxPxClearFullRepaint(g2);
+    px.gfxPxClose(g2);
+
+    // Shared attached cell+pixel reuse, then external cell resize invalidates
+    // the shared state and the pixel wrapper must fall back with full repaint.
+    setGfxPresenterEnv("d3d7");
+    const cell = gfx.gfxOpen("z98 present_bench d3d7 wrapper cell", 80, 30) catch {
+        wrapFail("unavailable (cell gfxOpen)");
+        return;
+    };
+    const cinfo = gfx.gfxPresenterInfo(cell);
+    if (@enumToInt(cinfo.kind) != 3) {
+        gfx.gfxClose(cell);
+        wrapFail("failed (cell d3d7 selection)");
+        return;
+    }
+    const p = px.gfxPxAttach(cell) orelse {
+        gfx.gfxClose(cell);
+        wrapFail("failed (attached pixel open)");
+        return;
+    };
+    const pinfo = px.gfxPxPresenterInfo(p);
+    if (@enumToInt(pinfo.kind) != 3 or !cli.eq(pinfo.name, "d3d7") or
+        !pinfo.caps.hardware_scale or pinfo.caps.hardware_scroll or
+        pinfo.caps.glyph_cache or p.opaque.fallback or !p.opaque.d3d7_active) {
+        px.gfxPxClose(p);
+        gfx.gfxClose(cell);
+        wrapFail("failed (shared attached presenter)");
+        return;
+    }
+    const chwnd = gfx.gfxNativeState(cell).hwnd;
+    const shared = gfx_d3d7.d3d7CurrentFor(chwnd, 640, 480) orelse {
+        px.gfxPxClose(p);
+        gfx.gfxClose(cell);
+        wrapFail("failed (shared leaf handle)");
+        return;
+    };
+    if (!wrapCell565Present(p, shared)) {
+        px.gfxPxClose(p);
+        gfx.gfxClose(cell);
+        wrapFail("FAIL shared attached 565 present mismatch");
+        return;
+    }
+    if (!gfx.gfxTestResize(cell, 81, 30)) {
+        px.gfxPxClose(p);
+        gfx.gfxClose(cell);
+        wrapFail("failed (cell resize)");
+        return;
+    }
+    var saw_resize = false;
+    var guard: u32 = 0;
+    while (guard < 64) : (guard += 1) {
+        var ev: gfx.Event = undefined;
+        if (!gfx.gfxPollEvent(cell, &ev)) break;
+        if (ev.kind == .resize) {
+            saw_resize = true;
+            break;
+        }
+    }
+    if (!saw_resize) {
+        px.gfxPxClose(p);
+        gfx.gfxClose(cell);
+        wrapFail("failed (cell resize event)");
+        return;
+    }
+    if (!px.gfxPxTestRestore(p) or !px.gfxPxRestore(p) or
+        !px.gfxPxNeedsFullRepaint(p)) {
+        px.gfxPxClose(p);
+        gfx.gfxClose(cell);
+        wrapFail("failed (shared restore invalidation)");
+        return;
+    }
+    const sp_info = px.gfxPxPresenterInfo(p);
+    const c_after = gfx.gfxPresenterInfo(cell);
+    if (@enumToInt(sp_info.kind) != 2 or !cli.eq(sp_info.name, "gdi") or
+        sp_info.caps.hardware_scale or !p.opaque.fallback or
+        p.opaque.d3d7_active or @enumToInt(c_after.kind) != 3) {
+        px.gfxPxClose(p);
+        gfx.gfxClose(cell);
+        wrapFail("failed (shared resize fallback)");
+        return;
+    }
+    px.gfxPxClearFullRepaint(p);
+    px.gfxPxClose(p);
+    const c_closed = gfx.gfxPresenterInfo(cell);
+    if (@enumToInt(c_closed.kind) != 3) {
+        gfx.gfxClose(cell);
+        wrapFail("failed (pixel close damaged shared cell d3d7)");
+        return;
+    }
+    gfx.gfxClose(cell);
+    io.write("present_bench d3d7-px-wrapper-check: ok presenter=d3d7 exact-rgb32 shared-reuse fallback-full-repaint\n");
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     os.initArgs(argc, argv);
 
@@ -1868,6 +2363,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var d3d7_align = false;
     var d3d7_cell_check = false;
     var d3d7_pixel_check = false;
+    var d3d7_px_wrapper_check = false;
     var presenter_s: []const u8 = "auto";
 
     var i: i32 = 1;
@@ -1905,6 +2401,8 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             d3d7_cell_check = true;
         } else if (cli.eq(a, "--d3d7-pixel-check")) {
             d3d7_pixel_check = true;
+        } else if (cli.eq(a, "--d3d7-px-wrapper-check")) {
+            d3d7_px_wrapper_check = true;
         } else if (cli.eq(a, "--presenter")) {
             if (i + 1 >= argc) failUsage("--presenter requires a value");
             i += 1;
@@ -1924,8 +2422,9 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     if (d3d7_align) diagnostic_count += 1;
     if (d3d7_cell_check) diagnostic_count += 1;
     if (d3d7_pixel_check) diagnostic_count += 1;
+    if (d3d7_px_wrapper_check) diagnostic_count += 1;
     if (diagnostic_count > 1) {
-        failUsage("choose only one of --d3d7-align, --d3d7-cell-check, --d3d7-pixel-check");
+        failUsage("choose only one of --d3d7-align, --d3d7-cell-check, --d3d7-pixel-check, --d3d7-px-wrapper-check");
     }
     if (d3d7_align) {
         runD3d7Align();
@@ -1937,6 +2436,10 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     }
     if (d3d7_pixel_check) {
         runD3d7PixelCheck();
+        return;
+    }
+    if (d3d7_px_wrapper_check) {
+        runD3d7PxWrapperCheck();
         return;
     }
 

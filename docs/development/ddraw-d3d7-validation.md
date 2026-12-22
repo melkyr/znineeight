@@ -26,8 +26,14 @@ single final Win98/Pentium 4/DirectDraw7 hardware round:
    fallback); forced/absent-device fallback remains covered by host tests.
 4. **Pixel scaling/filter exactness** — `present_bench --d3d7-pixel-check`
    must pass on target for both 565/RGB32 texture update/1:1/damage-rect
-   readback and nearest (`filter=0`) scales 1..4, rejecting unapproved filter
-   1/2; unscaled and nearest-scaled output at scales 1..4 must match CPU/GDI
+   readback (RGB32 uses non-565-representable values and exact 32-bit BGRX
+   target readback; 565/cell keep the 16bpp target; target format switch is
+   exercised) and nearest (`filter=0`) scales 1..4, rejecting unapproved
+   filter 1/2; `present_bench --d3d7-px-wrapper-check` must pass on target for
+   wrapper `gfxPxPresent`/`gfxPxPresentRects`/`gfxPxPresentScaled` exact RGB32
+   readback, presenter/caps/stats, restore/full-repaint, forced present/update
+   failure fallback, and shared attached cell+pixel reuse/resize invalidation;
+   unscaled and nearest-scaled output at scales 1..4 must match CPU/GDI
    nearest output pixel-exactly; z9gb framebuffer/readback and
    z98view/undersanded goldens/BMP geometry/esc behavior remain unchanged;
    approved filter is nearest only.
@@ -53,13 +59,13 @@ claim hardware validation from host/Wine checks.
 From the worktree root (fresh seed-built compiler, no-CRT Win9x cross build):
 
 ```sh
-bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/ddraw_seed_D2
+bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/ddraw_seed_D3
 ROOT=$PWD DUMP_TARGET="-osw" EXTRA_CFLAGS="-O2" EXTRA_LIBS="-luser32 -lgdi32" \
-  bash scripts/win32_cross/cross_nocrt.sh /tmp/ddraw_seed_D2/zig1_5_clean \
-  examples/z98/present_bench/main.zig /tmp/d2_target_work \
-  /tmp/d2_target_out/present_bench.exe
+  bash scripts/win32_cross/cross_nocrt.sh /tmp/ddraw_seed_D3/zig1_5_clean \
+  examples/z98/present_bench/main.zig /tmp/d3_target_work \
+  /tmp/d3_target_out/present_bench.exe
 bash scripts/win32_cross/check_win9x_imports.sh \
-  /tmp/d2_target_out/present_bench.exe 9x
+  /tmp/d3_target_out/present_bench.exe 9x
 ```
 
 The resulting `present_bench.exe` is a PE32 i386 Win9x executable importing
@@ -87,6 +93,10 @@ present_bench.exe --d3d7-pixel-check > d3_pixel.txt
 if errorlevel 1 echo FAIL > d3_pixel_rc.txt
 if not errorlevel 1 echo OK > d3_pixel_rc.txt
 
+present_bench.exe --d3d7-px-wrapper-check > d3_wrapper.txt
+if errorlevel 1 echo FAIL > d3_wrapper_rc.txt
+if not errorlevel 1 echo OK > d3_wrapper_rc.txt
+
 set PRESENT_HARDWARE=win98-p4-dd7
 present_bench.exe --mode shared --scenario all --windowed --frames 30 --verify > d2_metrics.txt
 if errorlevel 1 echo FAIL > d2_metrics_rc.txt
@@ -106,6 +116,9 @@ Expected target output:
 - `d3_pixel.txt`:
   `present_bench d3d7-pixel-check: ok formats=565,rgb32 scales=1..4 pixel-exact`;
   `d3_pixel_rc.txt` contains `OK`.
+- `d3_wrapper.txt`:
+  `present_bench d3d7-px-wrapper-check: ok presenter=d3d7 exact-rgb32 shared-reuse fallback-full-repaint`;
+  `d3_wrapper_rc.txt` contains `OK`.
 - `d2_metrics.txt` / `d2_metrics_d3d7.txt`: eight schema-v2
   `PRESENT_METRIC` lines in canonical scenario order; `d2_metrics_rc.txt` and
   `d2_metrics_d3d7_rc.txt` contain `OK`; cell scenarios with
@@ -122,6 +135,11 @@ Expected target output:
       scenarios plus `d2_metrics_rc.txt` / `d2_metrics_d3d7_rc.txt`.
 - [ ] D5 D3D7 pixel texture/scaling check: `d3_pixel.txt` output and
       `d3_pixel_rc.txt` recorded below.
+- [ ] D5 D3D7 pixel wrapper integration check: `d3_wrapper.txt` output and
+      `d3_wrapper_rc.txt` recorded below (format-matched 32bpp RGB32 target,
+      exact RGB32 readback, wrapper present/rects/scaled, presenter/caps/stats,
+      restore/full-repaint, forced present/update fallback, shared attached
+      cell+pixel reuse/resize invalidation).
 - [ ] D5 pixel scaling/filter exactness evidence (nearest scale 1..4 vs
       CPU/GDI nearest; z9gb/z98view/undersanded goldens/readback unchanged;
       D3D7 pixel presenter target metrics `presenter=d3d7 fallback=0`).
@@ -144,9 +162,12 @@ Expected target output:
 
 - D2/D3 implementation is committed on host/headless/forced-fallback checks
   only (operator ruling 2026-12-22, Option B); D5 hardware validation is
-  pending. D3 adds the `--d3d7-pixel-check` diagnostic above (565/RGB32
-  texture update, 1:1/damage readback, nearest scales 1..4, filter rejection)
-  and the pixel presenter/scaling/restore fallback path; no target hardware
+  pending. D3 adds the `--d3d7-pixel-check` (565/RGB32 texture update,
+  1:1/damage exact readback with non-565 RGB32 values on a format-matched
+  32bpp BGRX target, nearest scales 1..4, filter rejection) and
+  `--d3d7-px-wrapper-check` (wrapper present/rects/scaled, presenter/caps/stats,
+  restore/full-repaint, forced present/update failure fallback, shared attached
+  cell+pixel reuse/resize invalidation) diagnostics above; no target hardware
   evidence is claimed yet.
 - Host Linux/Wine-only checks cannot create a D3D7 device in this container;
   they are compile/import/forced-fallback evidence only, not Win98/P4/DD7

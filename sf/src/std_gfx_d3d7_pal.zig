@@ -47,6 +47,7 @@ pub const D3d7State = struct {
     owned_primary: bool,
     clipper: *void,
     target: *void,
+    target_rgb32: bool,
     atlas: *void,
     pix_tex: *void,
     pix_w: u32,
@@ -516,6 +517,7 @@ fn resetState() void {
     s.owned_primary = false;
     s.clipper = nullVoid();
     s.target = nullVoid();
+    s.target_rgb32 = false;
     s.atlas = nullVoid();
     s.pix_tex = nullVoid();
     s.pix_w = 0;
@@ -560,9 +562,13 @@ fn cleanupState() void {
             .has_lib = !isNull(s.dd_lib),
         };
         if (!isNull(s.pix_tex)) {
+            if (!isNull(s.device)) {
+                _ = device7Vtbl(s.device).SetTexture(s.device, 0, nullVoid());
+            }
             _ = surfaceVtbl(s.pix_tex).Release(s.pix_tex);
             s.pix_tex = nullVoid();
         }
+        s.pix_stage_ready = false;
         const plan = std_present.d3d7CleanupPlan(owned);
         if (plan.release_device) {
             _ = device7Vtbl(s.device).Release(s.device);
@@ -616,7 +622,7 @@ fn makePrimary(s: *D3d7State) *void {
     return nullVoid();
 }
 
-fn makeTarget(s: *D3d7State, w: u32, h: u32) *void {
+fn makeTarget(s: *D3d7State, w: u32, h: u32, rgb32: bool) *void {
     if (@isWindows()) {
         var ddsd = zeroDesc();
         ddsd.dwFlags = DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH | DDSD_PIXELFORMAT;
@@ -624,11 +630,19 @@ fn makeTarget(s: *D3d7State, w: u32, h: u32) *void {
         ddsd.dwWidth = w;
         ddsd.pfSize = 32;
         ddsd.pfFlags = DDPF_RGB;
-        ddsd.pfBitCount = 16;
-        ddsd.pfRMask = 0xF800;
-        ddsd.pfGMask = 0x07E0;
-        ddsd.pfBMask = 0x001F;
-        ddsd.pfAMask = 0;
+        if (rgb32) {
+            ddsd.pfBitCount = 32;
+            ddsd.pfRMask = 0x00FF0000;
+            ddsd.pfGMask = 0x0000FF00;
+            ddsd.pfBMask = 0x000000FF;
+            ddsd.pfAMask = 0;
+        } else {
+            ddsd.pfBitCount = 16;
+            ddsd.pfRMask = 0xF800;
+            ddsd.pfGMask = 0x07E0;
+            ddsd.pfBMask = 0x001F;
+            ddsd.pfAMask = 0;
+        }
         ddsd.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE;
         return createSurface(s, &ddsd);
     }
@@ -1008,7 +1022,8 @@ fn openWindows(cfg: *const D3d7Config) D3d7Error!D3d7 {
         }
     }
 
-    s.target = makeTarget(s, cfg.client_w, cfg.client_h);
+    s.target = makeTarget(s, cfg.client_w, cfg.client_h, false);
+    s.target_rgb32 = false;
     if (isNull(s.target)) {
         cleanupState();
         return error.SurfaceFailed;
@@ -1283,6 +1298,7 @@ pub fn d3d7CellBegin(d: D3d7) bool {
         const s = &g_state;
         if (!s.open or s.lost or s.in_cell_scene) return false;
         if (isNull(s.device) or isNull(s.target) or isNull(s.atlas)) return false;
+        if (!ensureTarget(s, s.client_w, s.client_h, false)) return cellFail(s);
         const dev = device7Vtbl(s.device);
         if (dev.SetRenderTarget(s.device, s.target, 0) != S_OK) {
             return cellFail(s);
@@ -1389,10 +1405,11 @@ pub fn d3d7CellPaletteRgb(d: D3d7, idx: u8) u32 {
 // --- D3D7 pixel texture surface / update / present / scaling ---------------
 // Pixel surfaces use 565/RGB32 textures matching the shared PixelFormat enum
 // values (0=rgb565, 1=rgb32), a pre-transformed textured quad with nearest
-// point filtering and no mips/blend, and the shared 565 render target. The
-// destination may extend past the client for nearest-scaled clipping; the
-// source rect must lie inside the texture. Present blits the clipped target
-// region through the DD7 primary.
+// point filtering and no mips/blend, and a format-matched render target
+// (16bpp 565 for cell/RGB565, 32bpp BGRX for RGB32). The destination may
+// extend past the client for nearest-scaled clipping; the source rect must
+// lie inside the texture. Present blits the clipped target region through the
+// DD7 primary.
 
 pub fn d3d7CurrentFor(hwnd: *void, client_w: u32, client_h: u32) ?D3d7 {
     if (@isWindows()) {
@@ -1407,6 +1424,10 @@ pub fn d3d7CurrentFor(hwnd: *void, client_w: u32, client_h: u32) ?D3d7 {
 fn releasePixTex(s: *D3d7State) void {
     if (@isWindows()) {
         if (!isNull(s.pix_tex)) {
+            if (!isNull(s.device)) {
+                _ = device7Vtbl(s.device).SetTexture(s.device, 0, nullVoid());
+            }
+            s.pix_stage_ready = false;
             _ = surfaceVtbl(s.pix_tex).Release(s.pix_tex);
         }
     }
@@ -1468,9 +1489,14 @@ pub fn d3d7PixelCreate(d: D3d7, format: u8, w: u32, h: u32) bool {
         s.pix_h = h;
         s.pix_format = format;
         s.pix_need_clear = true;
-        s.pix_stage_ready = false;
         if (!isNull(old)) {
+            if (!isNull(s.device)) {
+                _ = device7Vtbl(s.device).SetTexture(s.device, 0, nullVoid());
+            }
+            s.pix_stage_ready = false;
             _ = surfaceVtbl(old).Release(old);
+        } else {
+            s.pix_stage_ready = false;
         }
         return true;
     }
@@ -1572,11 +1598,12 @@ fn currentClientSize(s: *D3d7State, out_w: *u32, out_h: *u32) bool {
     return false;
 }
 
-fn ensurePixelTarget(s: *D3d7State, cw: u32, ch: u32) bool {
+fn ensureTarget(s: *D3d7State, cw: u32, ch: u32, want_rgb32: bool) bool {
     if (!@isWindows()) return false;
     if (cw == 0 or ch == 0 or cw > 0x7FFF or ch > 0x7FFF) return false;
-    if (cw == s.client_w and ch == s.client_h and !isNull(s.target)) return true;
-    const nt = makeTarget(s, cw, ch);
+    if (cw == s.client_w and ch == s.client_h and !isNull(s.target) and
+        s.target_rgb32 == want_rgb32) return true;
+    const nt = makeTarget(s, cw, ch, want_rgb32);
     if (isNull(nt)) return false;
     if (!isNull(s.device)) {
         if (device7Vtbl(s.device).SetRenderTarget(s.device, nt, 0) != S_OK) {
@@ -1586,6 +1613,7 @@ fn ensurePixelTarget(s: *D3d7State, cw: u32, ch: u32) bool {
     }
     const old = s.target;
     s.target = nt;
+    s.target_rgb32 = want_rgb32;
     if (!isNull(old)) {
         _ = surfaceVtbl(old).Release(old);
     }
@@ -1662,7 +1690,8 @@ pub fn d3d7PixelPresent(d: D3d7, x: i32, y: i32, w: i32, h: i32,
         var cw: u32 = 0;
         var ch: u32 = 0;
         if (!currentClientSize(s, &cw, &ch)) return true;
-        if (!ensurePixelTarget(s, cw, ch)) return false;
+        const want_rgb32 = s.pix_format == 1;
+        if (!ensureTarget(s, cw, ch, want_rgb32)) return false;
         const dev = device7Vtbl(s.device);
         if (dev.SetRenderTarget(s.device, s.target, 0) != S_OK) {
             s.state_dirty = true;
@@ -1757,12 +1786,12 @@ pub fn d3d7AtlasMask(d: D3d7) []const u8 {
     return g_state.mask[0..0];
 }
 
-fn readTargetRect(s: *D3d7State, px: u32, py: u32, w: u32, h: u32,
-    out: []u8, out_stride: u32) bool {
+fn readTargetRectBpp(s: *D3d7State, px: u32, py: u32, w: u32, h: u32,
+    bpp: u32, out: []u8, out_stride: u32) bool {
     if (!@isWindows()) return false;
     if (isNull(s.target)) return false;
-    if (w == 0 or h == 0) return false;
-    const row_bytes: u64 = @intCast(u64, w) * 2;
+    if (w == 0 or h == 0 or bpp == 0) return false;
+    const row_bytes: u64 = @intCast(u64, w) * @intCast(u64, bpp);
     if (@intCast(u64, out_stride) < row_bytes) return false;
     const need: u64 = @intCast(u64, out_stride) * @intCast(u64, h);
     if (@intCast(u64, out.len) < need) return false;
@@ -1777,7 +1806,8 @@ fn readTargetRect(s: *D3d7State, px: u32, py: u32, w: u32, h: u32,
         return false;
     }
     var copy_ok = true;
-    if (@intCast(u64, desc.lPitch) < @intCast(u64, s.client_w) * 2) copy_ok = false;
+    const min_pitch: u64 = @intCast(u64, s.client_w) * @intCast(u64, bpp);
+    if (@intCast(u64, desc.lPitch) < min_pitch) copy_ok = false;
     if (copy_ok) {
         const base: [*]u8 = @ptrCast([*]u8, desc.lpSurface);
         var row: u32 = 0;
@@ -1785,7 +1815,7 @@ fn readTargetRect(s: *D3d7State, px: u32, py: u32, w: u32, h: u32,
             const sy: u32 = py + row;
             const src_off: usize = @intCast(usize,
                 @intCast(u64, sy) * @intCast(u64, desc.lPitch) +
-                @intCast(u64, px) * 2);
+                @intCast(u64, px) * @intCast(u64, bpp));
             const dst_off: usize = @intCast(usize,
                 @intCast(u64, row) * @intCast(u64, out_stride));
             var col: usize = 0;
@@ -1798,6 +1828,20 @@ fn readTargetRect(s: *D3d7State, px: u32, py: u32, w: u32, h: u32,
     return copy_ok and hr == S_OK;
 }
 
+fn readTargetRect(s: *D3d7State, px: u32, py: u32, w: u32, h: u32,
+    out: []u8, out_stride: u32) bool {
+    if (!@isWindows()) return false;
+    if (s.target_rgb32) return false;
+    return readTargetRectBpp(s, px, py, w, h, 2, out, out_stride);
+}
+
+fn readTargetRect32(s: *D3d7State, px: u32, py: u32, w: u32, h: u32,
+    out: []u8, out_stride: u32) bool {
+    if (!@isWindows()) return false;
+    if (!s.target_rgb32) return false;
+    return readTargetRectBpp(s, px, py, w, h, 4, out, out_stride);
+}
+
 fn alignWindows(s: *D3d7State, ch: u8, fg_colorref: u32, bg_colorref: u32,
     px: i32, py: i32, out: []u8, out_stride: u32) bool {
     if (!@isWindows()) return false;
@@ -1808,6 +1852,7 @@ fn alignWindows(s: *D3d7State, ch: u8, fg_colorref: u32, bg_colorref: u32,
     const gw: i32 = @intCast(i32, std_present.D3D7_GLYPH_W);
     const gh: i32 = @intCast(i32, std_present.D3D7_GLYPH_H);
     if (px + gw > @intCast(i32, s.client_w) or py + gh > @intCast(i32, s.client_h)) return false;
+    if (!ensureTarget(s, s.client_w, s.client_h, false)) return false;
     const dev = device7Vtbl(s.device);
     if (dev.SetRenderTarget(s.device, s.target, 0) != S_OK) return false;
     if (!applyState(s)) return false;
@@ -1852,6 +1897,16 @@ pub fn d3d7ReadTarget(d: D3d7, px: u32, py: u32, w: u32, h: u32,
     if (@isWindows()) {
         if (!g_opened or !g_state.open) return false;
         return readTargetRect(&g_state, px, py, w, h, out, out_stride);
+    }
+    return false;
+}
+
+pub fn d3d7ReadTarget32(d: D3d7, px: u32, py: u32, w: u32, h: u32,
+    out: []u8, out_stride: u32) bool {
+    _ = d;
+    if (@isWindows()) {
+        if (!g_opened or !g_state.open) return false;
+        return readTargetRect32(&g_state, px, py, w, h, out, out_stride);
     }
     return false;
 }
