@@ -232,6 +232,10 @@ used by `sf/src/std_gfx_d3d7_pal.zig` and the alignment harness:
   Honors arbitrary row strides, ignores mask bits past `w`, leaves dst padding
   bytes untouched, and returns `false` for zero dimensions, short strides, or
   short slices (overflow-safe bounds checks).
+- **`d3d7MaskRectHasContrast(mask, mask_stride, rect) bool`** — validates that
+  the mask rectangle (for example a glyph cell) contains both set and clear
+  bits, rejecting all-transparent/all-opaque degenerate masks used by the
+  alignment harness and atlas bake.
 - **Vertex/quad geometry** — `D3d7Vertex` is the 28-byte pre-transformed
   `XYZRHW|DIFFUSE|TEX1` layout (`x,y,z,rhw:f32`, `diffuse:u32`, `u,v:f32`);
   `D3D7_VERTEX_BYTES=28`, `D3D7_FVF=0x144`, `D3D7_HALF_PIXEL=-0.5`.

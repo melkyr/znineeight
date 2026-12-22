@@ -1327,6 +1327,13 @@ fn runD3d7Align() void {
         return;
     }
     const glyph: u8 = 'A';
+    const rect = present.d3d7AtlasGlyphRect(glyph);
+    if (!present.d3d7MaskRectHasContrast(mask, 128, rect)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        alignFail("failed (degenerate atlas mask)");
+        return;
+    }
     const glyph_x: i32 = 8;
     const glyph_y: i32 = 8;
     const fg_ref: u32 = 0x0000FFFF;
@@ -1339,7 +1346,6 @@ fn runD3d7Align() void {
         alignFail("failed (render/present/readback)");
         return;
     }
-    const rect = present.d3d7AtlasGlyphRect(glyph);
     const fg565 = present.d3d7Rgb565(fg_ref);
     const bg565 = present.d3d7Rgb565(bg_ref);
     var mismatches: u32 = 0;

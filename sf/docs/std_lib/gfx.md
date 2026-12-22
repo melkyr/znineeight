@@ -408,7 +408,8 @@ selection** (D2 owns cell quad integration); no existing app API changed.
   8×16 slots, 95 ASCII used) through `std_present.d3d7AtlasAlphaFixup`.
   `d3d7Lost` checks target/atlas/primary `IsLost`; `d3d7Restore` restores the
   surfaces, re-uploads the atlas from the retained mask, and re-binds the
-  render target. Cleanup releases owned device/atlas/target/ddraw resources and
+  render target. The bake rejects a degenerate all-transparent/all-opaque `'A'`
+  glyph mask. Cleanup releases owned device/atlas/target/ddraw resources and
   never releases borrowed `ddraw7`/`primary`.
 - **Host/cross guard** — every Win32/D3D7 body is `@isWindows()`-guarded; off
   Windows `d3d7Open` returns `Unavailable` and accessors are inert. The pure
@@ -420,7 +421,10 @@ selection** (D2 owns cell quad integration); no existing app API changed.
   `'A'` glyph through a pre-transformed textured quad using the D3D7 state
   block (alpha test, point filter, no mips, no blend), presents via DD7 Blt,
   reads back the 8×16 565 render-target cell, and compares it pixel-exactly
-  against the CPU expected pixels derived from the same GDI mask. It prints
+  against the CPU expected pixels derived from the same GDI mask. The baked
+  mask and harness both require the `'A'` glyph rect to contain both opaque and
+  transparent pixels, so an empty/all-opaque degenerate mask fails explicitly
+  instead of passing vacuously. It prints
   `present_bench d3d7-align: ok glyph=A 8x16 pixel-exact` on pass, or
   `unavailable`/`FAIL` with nonzero exit. Running it on host Wine/xvfb or
   target Win98/P4/DD7 is operator evidence; D1 does not claim a hardware

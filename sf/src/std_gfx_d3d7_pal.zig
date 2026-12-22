@@ -716,6 +716,8 @@ fn bakeMask(s: *D3d7State) bool {
             c = 0;
             while (c < ATLAS_ROW_BYTES) : (c += 1) s.mask[r1 + c] = tmp[c];
         }
+        if (!std_present.d3d7MaskRectHasContrast(s.mask[0..], ATLAS_MASK_STRIDE,
+            std_present.d3d7AtlasGlyphRect('A'))) return false;
         s.mask_ok = true;
         return true;
     }

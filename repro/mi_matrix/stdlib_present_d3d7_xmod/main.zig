@@ -172,6 +172,51 @@ fn testAlphaFixup() void {
         "fixup reject short mask slice");
 }
 
+fn testMaskContrast() void {
+    var m: [8]u8 = undefined;
+    const r2 = std_present.D3d7AtlasRect{ .x = 0, .y = 0, .w = 8, .h = 2 };
+
+    fillBytes(m[0..], 0x00);
+    ck(!std_present.d3d7MaskRectHasContrast(m[0..4], 2, r2), "contrast all clear");
+    fillBytes(m[0..], 0xFF);
+    ck(!std_present.d3d7MaskRectHasContrast(m[0..4], 2, r2), "contrast all set");
+    fillBytes(m[0..], 0x00);
+    m[0] = 0x80;
+    ck(std_present.d3d7MaskRectHasContrast(m[0..4], 2, r2), "contrast one set");
+    fillBytes(m[0..], 0xFF);
+    m[2] = 0x7F;
+    ck(std_present.d3d7MaskRectHasContrast(m[0..4], 2, r2), "contrast one clear");
+
+    const r_edge = std_present.D3d7AtlasRect{ .x = 0, .y = 0, .w = 5, .h = 1 };
+    fillBytes(m[0..], 0xFF);
+    ck(!std_present.d3d7MaskRectHasContrast(m[0..1], 1, r_edge),
+        "contrast ignores bits beyond width");
+    m[0] = 0xF8;
+    ck(!std_present.d3d7MaskRectHasContrast(m[0..1], 1, r_edge),
+        "contrast clear bit beyond width ignored");
+    m[0] = 0xEF;
+    ck(std_present.d3d7MaskRectHasContrast(m[0..1], 1, r_edge),
+        "contrast in-width clear bit detected");
+
+    const ra = std_present.d3d7AtlasGlyphRect('A');
+    fillBytes(g_atlas_mask[0..], 0x00);
+    g_atlas_mask[@intCast(usize, (ra.y + 1) * 128 + (ra.x >> 3))] =
+        @intCast(u8, 0x80 >> @intCast(u32, ra.x & 7));
+    ck(std_present.d3d7MaskRectHasContrast(g_atlas_mask[0..], 128, ra),
+        "contrast A rect mixed");
+    fillBytes(g_atlas_mask[0..], 0x00);
+    ck(!std_present.d3d7MaskRectHasContrast(g_atlas_mask[0..], 128, ra),
+        "contrast A rect empty");
+
+    ck(!std_present.d3d7MaskRectHasContrast(m[0..1], 1,
+        std_present.D3d7AtlasRect{ .x = 0, .y = 0, .w = 0, .h = 1 }),
+        "contrast reject zero width");
+    ck(!std_present.d3d7MaskRectHasContrast(m[0..3], 2, r2),
+        "contrast reject short mask");
+    ck(!std_present.d3d7MaskRectHasContrast(m[0..4], 0, r2),
+        "contrast reject zero stride");
+}
+
 fn testColorsAndQuads() void {
     ck(std_present.d3d7Diffuse(0x000000FF, 255) == 0xFFFF0000, "diffuse red opaque");
     ck(std_present.d3d7Diffuse(0x00563412, 0x80) == 0x80123456, "diffuse rgb order");
@@ -352,6 +397,7 @@ pub fn main() void {
     testConstants();
     testGlyphLayout();
     testAlphaFixup();
+    testMaskContrast();
     testColorsAndQuads();
     testSelectionStatusCleanup();
     std.io.write("present d3d7 ok\n");

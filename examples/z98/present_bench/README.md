@@ -71,7 +71,10 @@ no `--verify`, `--presenter auto`.
   `std_gfx_d3d7_pal` with the borrowed DirectDraw7/primary, renders one `'A'`
   glyph through a pre-transformed textured quad with the D3D7 atlas/state, DD7
   Blt presents it, reads back the 8×16 565 render-target cell, and compares it
-  pixel-exactly against CPU pixels derived from the same GDI 1bpp mask. Output
+  pixel-exactly against CPU pixels derived from the same GDI 1bpp mask. The
+  `'A'` mask rect must contain both opaque and transparent pixels; an
+  empty/all-opaque degenerate mask fails explicitly rather than passing
+  vacuously. Output
   is `present_bench d3d7-align: ok glyph=A 8x16 pixel-exact` (exit 0) or
   `unavailable (...)`/`FAIL ...` (exit 1). It requires a real DirectDraw7
   window; it does not emit `PRESENT_METRIC` lines and is not a STOP metric.

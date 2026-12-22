@@ -242,6 +242,38 @@ pub fn d3d7AtlasGlyphRect(ch: u8) D3d7AtlasRect {
     };
 }
 
+// A degenerate glyph mask (all transparent or all opaque) cannot prove atlas
+// alignment/content; require both bit values inside `rect`.
+pub fn d3d7MaskRectHasContrast(mask: []const u8, mask_stride: u32,
+    rect: D3d7AtlasRect) bool {
+    if (rect.w == 0 or rect.h == 0 or mask_stride == 0) return false;
+    const x_end: u64 = @intCast(u64, rect.x) + @intCast(u64, rect.w);
+    const y_end: u64 = @intCast(u64, rect.y) + @intCast(u64, rect.h);
+    if (@intCast(u64, mask_stride) < (x_end + 7) / 8) return false;
+    const need: u64 = @intCast(u64, mask_stride) * y_end;
+    if (@intCast(u64, mask.len) < need) return false;
+    var seen_set = false;
+    var seen_clear = false;
+    var y: u32 = 0;
+    while (y < rect.h) : (y += 1) {
+        const row: usize = @intCast(usize,
+            (@intCast(u64, rect.y) + @intCast(u64, y)) * @intCast(u64, mask_stride));
+        var x: u32 = 0;
+        while (x < rect.w) : (x += 1) {
+            const mx: u32 = rect.x + x;
+            const mbyte: u8 = mask[row + @intCast(usize, mx >> 3)];
+            const on: bool = (@intCast(u32, mbyte) & (0x80 >> (mx & 7))) != 0;
+            if (on) {
+                seen_set = true;
+            } else {
+                seen_clear = true;
+            }
+            if (seen_set and seen_clear) return true;
+        }
+    }
+    return false;
+}
+
 pub fn d3d7AtlasAlphaFixup(dst: []u8, dst_stride: u32, mask: []const u8,
     mask_stride: u32, w: u32, h: u32) bool {
     if (w == 0 or h == 0) return false;
