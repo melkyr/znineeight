@@ -152,6 +152,7 @@ Hard stops: unapproved golden/behavior change; missed consumer; failed C89/Win9x
 - Seed v184 after shared CPU phase; seed v185 required in D5 because D3D7 changes stdlib (cancelled if STOP).
 - Operator ruling 2026-12-22 (Option B): defer all D3D7 operator Win98/P4/DD7 hardware validation to D5 single final matrix; remove D2 pre-batching hardware gate; missing/failing D5 evidence remains STOP-present.
 - Operator ruling 2026-12-22 (Option A, D3): keep the 16bpp 565 offscreen target for cell/RGB565; RGB32 pixel presentation uses a format-matched 32bpp BGRX offscreen render target within the same static D3D7 state, switching/recreating targets as needed and testing non-565-representable RGB32 exactness.
+- Operator ruling 2026-12-22 (D5 final package/kit): authorized minimal updates to DDraw STOP package/verify/refresh scripts for mode `final`/seed v185 at ignored `lin_bin/ddraw_stop/final_v185/`; final bench handoff is minimal benchmark runtime (needed `.exe`/ini/config/data/fixtures/assets + manifest/README/COMMAND.COM-safe validation script, no full source kit embedded); kit generator emits slim kit (prebuilt apps + ini/config + CRLF README + OWC/MSVC/MinGW compilation source/wrappers + per-app README; no tests/fixtures/cookbook/unused duplicate copies).
 - Evaluation tasks lock migration path/blast radius/success metrics before implementation waves.
 
 ## 11. Left to the implementation plan
