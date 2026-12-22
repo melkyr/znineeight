@@ -958,6 +958,9 @@ fn openWindows(cfg: *const D3d7Config) D3d7Error!D3d7 {
         s.owned_primary = false;
         var check_clip: *void = nullVoid();
         const chr = surfaceVtbl(s.primary).GetClipper(s.primary, &check_clip);
+        if (!isNull(check_clip)) {
+            _ = clipperVtbl(check_clip).Release(check_clip);
+        }
         if (chr != S_OK or isNull(check_clip)) {
             cleanupState();
             return error.SurfaceFailed;

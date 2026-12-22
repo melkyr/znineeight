@@ -494,17 +494,21 @@ else
         SHARED_LOG="$SHOT_DIR/shared.log"
         if [ "$FORCED_GDI" -eq 1 ]; then
             SHARED_KIND='shared info kind=gdi glyph_cache=0'
+            SHARED_FALLBACK='shared fallback=1'
         else
             SHARED_KIND='shared info kind=glyph glyph_cache=1'
+            SHARED_FALLBACK='shared fallback=0'
         fi
-        ( cd "$SHOT_DIR" && unset Z98_GFX_PRESENTER Z98_GFX_NO_GLYPH_CACHE && \
+        ( cd "$SHOT_DIR" && unset Z98_GFX_NO_GLYPH_CACHE && \
             unset Z98_GFX_FORCE_DDRAW Z98_GFX_FORCE_TEXT_FALLBACK && \
+            Z98_GFX_PRESENTER="$CPU_PRESENTER" \
             timeout 90 wine "$EXE" --shared-test ) >"$SHARED_LOG" 2>&1
         SHARED_RC=$?
         SHARED_OK=1
         grep -qx 'SHARED_TEST OK' "$SHARED_LOG" || SHARED_OK=0
         ! grep -q '^FAIL - ' "$SHARED_LOG" || SHARED_OK=0
         grep -qx "$SHARED_KIND" "$SHARED_LOG" || SHARED_OK=0
+        grep -qx "$SHARED_FALLBACK" "$SHARED_LOG" || SHARED_OK=0
         for pat in 'ok - shared mem info' 'ok - shared mem present' \
             'ok - shared mem idle' 'ok - shared mem invalidation' \
             'ok - shared mem scroll' 'ok - shared mem sink' \
