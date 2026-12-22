@@ -9,18 +9,18 @@
 #     prebuilt/<app>/<app>.exe + minimal config/sample + tests/
 #     src/<app>/ emitted C/H, runtime, OWC/MinGW/MSVC wrappers + tests/
 #
-# The prebuilt tree is no-CRT MinGW PE32 built with the seed v183 (P5M5
-# post-audit stdlib batch) fixed-point compiler (md5
+# The prebuilt tree is no-CRT MinGW PE32 built with the seed v184
+# (rotated shared CPU stdlib) fixed-point compiler (md5
 # f6f7fc8adecc6c38802e2acfa04000aa, -ffast).
 # The source tree contains the M4/M5 apps plus z98time, so OWC/MinGW/MSVC
 # wrappers are available. No EXE/OBJ/log is placed in the source tree.
 #
 # Env:
-#   ZIG  required seed v183 (P5M5 post-audit stdlib batch) compiler path
+#   ZIG  required seed v184 (rotated shared CPU stdlib) compiler path
 #        (no default; set ZIG=/path/to/zig1_5_clean)
 #   KIT  output directory (default <repo>/lin_bin/p5_all_kit)
-#   KIT_SEED_LABEL  seed label for generated docs (default v183)
-#   KIT_SEED_DESC   seed description for generated docs (default seed <label> ...)
+#   KIT_SEED_LABEL  seed label for generated docs (default v184)
+#   KIT_SEED_DESC   seed description for generated docs (default seed <label> rotated shared CPU stdlib)
 #
 # Run from anywhere. Exit non-zero on generation or build failure.
 
@@ -30,8 +30,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 ZIG="${ZIG:-}"
 KIT="${KIT:-$ROOT/lin_bin/p5_all_kit}"
-KIT_SEED_LABEL="${KIT_SEED_LABEL:-v183}"
-KIT_SEED_DESC="${KIT_SEED_DESC:-seed $KIT_SEED_LABEL (P5M5 post-audit stdlib batch)}"
+KIT_SEED_LABEL="${KIT_SEED_LABEL:-v184}"
+KIT_SEED_DESC="${KIT_SEED_DESC:-seed $KIT_SEED_LABEL (rotated shared CPU stdlib)}"
 BUILD="$KIT/.build"
 SRC="$KIT/src"
 PRE="$KIT/prebuilt"
@@ -174,7 +174,7 @@ write_prebuilt_readme() {
     } | write_crlf > "$dir/README.txt"
 }
 
-# ---- inlined M4/M2 source-kit generation (seed v183 fixed-point canonical) --
+# ---- inlined M4/M2 source-kit generation (seed v184 fixed-point canonical) --
 write_bat() {
     while IFS= read -r line; do
         printf '%s\r\n' "$line"
@@ -2102,7 +2102,10 @@ expected_wrapper_count="$(cat "$M4_VARIANTS" "$Z98TIME_VARIANTS" | grep -c .)"
 generated_ch="$(find "$SRC" -type f \( -name '*.c' -o -name '*.h' \) | wc -l | tr -d ' ')"
 # Derived from the A7 generator run over the 20-app row list (not guessed).
 # E3 adds z98view --present-bench (present_metrics + std_time modules): +7 C/H.
-EXPECTED_GENERATED_CH=2245
+# S1 v184 rotates the shared CPU stdlib: std_ui/std_gfx apps now emit
+# std_cell/std_present (and cell Gfx pulls std_gpa/std_page/std_page_pal):
+# +71 C/H across the 20-app row list vs the v183 baseline kit (2245 -> 2316).
+EXPECTED_GENERATED_CH=2316
 [ "$generated_ch" = "$EXPECTED_GENERATED_CH" ] || fail "expected $EXPECTED_GENERATED_CH generated C/H files, got $generated_ch"
 [ -f "$SRC/manifest.txt" ] || fail "source manifest.txt missing"
 [ -f "$SRC/check_logs.sh" ] || fail "source check_logs.sh missing"

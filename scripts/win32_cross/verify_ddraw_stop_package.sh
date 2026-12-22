@@ -110,7 +110,10 @@ fi
 rm -f "$HASH_LIST" "$ACTUAL_LIST" "$HASH_LIST.paths"
 
 # Command contract: required app/scenario/mode/display forms, Win98 target
-# hardware id, no host-wine command mislabeled as target.
+# hardware id, no host-wine command mislabeled as target. Baseline packages
+# freeze legacy commands; shared packages freeze shared-mode commands.
+CMD_MODE="legacy"
+[ "$MAN_LABEL" = "shared" ] && CMD_MODE="shared"
 CMD_TMP="$(mktemp)"
 grep '^command=' "$MAN" > "$CMD_TMP" || true
 require_cmd() {
@@ -124,32 +127,32 @@ require_cmd() {
 }
 CMD_MISS=0
 for sc in cell_typing cell_mouse_move cell_scroll cell_theme cell_idle; do
-    require_cmd z9edit "$sc" legacy headless || { echo "       missing command z9edit|$sc|legacy|headless"; CMD_MISS=$((CMD_MISS+1)); }
-    require_cmd z9edit "$sc" legacy windowed || { echo "       missing command z9edit|$sc|legacy|windowed"; CMD_MISS=$((CMD_MISS+1)); }
+    require_cmd z9edit "$sc" "$CMD_MODE" headless || { echo "       missing command z9edit|$sc|$CMD_MODE|headless"; CMD_MISS=$((CMD_MISS+1)); }
+    require_cmd z9edit "$sc" "$CMD_MODE" windowed || { echo "       missing command z9edit|$sc|$CMD_MODE|windowed"; CMD_MISS=$((CMD_MISS+1)); }
 done
 for sc in cell_full cell_idle; do
-    require_cmd gfx_demo "$sc" legacy headless || { echo "       missing command gfx_demo|$sc|legacy|headless"; CMD_MISS=$((CMD_MISS+1)); }
-    require_cmd gfx_demo "$sc" legacy windowed || { echo "       missing command gfx_demo|$sc|legacy|windowed"; CMD_MISS=$((CMD_MISS+1)); }
+    require_cmd gfx_demo "$sc" "$CMD_MODE" headless || { echo "       missing command gfx_demo|$sc|$CMD_MODE|headless"; CMD_MISS=$((CMD_MISS+1)); }
+    require_cmd gfx_demo "$sc" "$CMD_MODE" windowed || { echo "       missing command gfx_demo|$sc|$CMD_MODE|windowed"; CMD_MISS=$((CMD_MISS+1)); }
 done
 for sc in pixel_pan pixel_scale; do
-    require_cmd z98view "$sc" legacy windowed || { echo "       missing command z98view|$sc|legacy|windowed"; CMD_MISS=$((CMD_MISS+1)); }
+    require_cmd z98view "$sc" "$CMD_MODE" windowed || { echo "       missing command z98view|$sc|$CMD_MODE|windowed"; CMD_MISS=$((CMD_MISS+1)); }
 done
 for sc in cell_typing cell_full; do
-    require_cmd undersanded "$sc" legacy windowed || { echo "       missing command undersanded|$sc|legacy|windowed"; CMD_MISS=$((CMD_MISS+1)); }
+    require_cmd undersanded "$sc" "$CMD_MODE" windowed || { echo "       missing command undersanded|$sc|$CMD_MODE|windowed"; CMD_MISS=$((CMD_MISS+1)); }
 done
 for scale in 1 2 3 4; do
-    if awk -F'|' -v s="pixel_scale" -v sc="$scale" '
-        $1 == "command=z9gb" && $2 == s && $3 == "legacy" && $4 == "windowed" && index($5, "--scale " sc) { found = 1 }
+    if awk -F'|' -v s="pixel_scale" -v sc="$scale" -v m="$CMD_MODE" '
+        $1 == "command=z9gb" && $2 == s && $3 == m && $4 == "windowed" && index($5, "--scale " sc) { found = 1 }
         END { exit found ? 0 : 1 }' "$CMD_TMP"; then
         :
     else
-        echo "       missing command z9gb|pixel_scale|legacy|windowed scale=$scale"
+        echo "       missing command z9gb|pixel_scale|$CMD_MODE|windowed scale=$scale"
         CMD_MISS=$((CMD_MISS+1))
     fi
 done
 for sc in pixel_scale; do
-    require_cmd present_bench all legacy headless || { echo "       missing command present_bench|all|legacy|headless"; CMD_MISS=$((CMD_MISS+1)); }
-    require_cmd present_bench all legacy windowed || { echo "       missing command present_bench|all|legacy|windowed"; CMD_MISS=$((CMD_MISS+1)); }
+    require_cmd present_bench all "$CMD_MODE" headless || { echo "       missing command present_bench|all|$CMD_MODE|headless"; CMD_MISS=$((CMD_MISS+1)); }
+    require_cmd present_bench all "$CMD_MODE" windowed || { echo "       missing command present_bench|all|$CMD_MODE|windowed"; CMD_MISS=$((CMD_MISS+1)); }
 done
 if [ "$CMD_MISS" -eq 0 ]; then
     pass_case "manifest has required app/scenario commands"

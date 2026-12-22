@@ -28,15 +28,15 @@ it is not an active build/test input.
 
 ## Seed build
 
-Current seed: **v183** (P5M5 post-audit stdlib batch, 2026-12-19). Full seed
+Current seed: **v184** (rotated shared CPU stdlib, 2026-12-22). Full seed
 facts and rotation recipes are in `release/seed/CHANGELOG.md` and the archive's
 `zig1-seed/SEED_README.txt`.
 
 - fixed point: `f6f7fc8adecc6c38802e2acfa04000aa`
-- archive md5: `87cc316158d6f5c59240387a04c43cda`
-- Win9x zip md5: `d458c3babcb71ae0869765dd2f075811`
-- `lib/`: 130 std `.zig` (manifest md5 `c4d2cc2d2b3cbc662dd9f3d033cb75f0`)
-- fixture pin: 532 dirs (`scripts/stdlib/expected_dirs.txt`)
+- archive md5: `7cd8286ad0ac62b75265d59586614aaf`
+- Win9x zip md5: `0ef86df606c179ef8e19ebde302e2045`
+- `lib/`: 132 std `.zig` (manifest md5 `b5f08cf7c902d0f0d1ebcfd0b24a838a`)
+- fixture pin: 538 dirs (`scripts/stdlib/expected_dirs.txt`)
 
 ```bash
 # Build compiler under test into a fresh directory
@@ -129,7 +129,7 @@ ZIG=<out_dir>/zig1_5_clean
 
 # Stdlib runtime fixtures + crosscheck + binding ownership
 bash scripts/stdlib/verify_stdlib.sh "$ZIG"
-bash scripts/stdlib/run_fixtures.sh "$ZIG"                 # all 532 pinned dirs
+bash scripts/stdlib/run_fixtures.sh "$ZIG"                 # all 538 pinned dirs
 bash scripts/stdlib/run_fixtures.sh "$ZIG" <fixture-dir>   # targeted
 bash scripts/stdlib/run_crosscheck.sh "$ZIG" <module>
 
@@ -158,7 +158,7 @@ bash scripts/closeout/verify_upgraded.sh "$ZIG"   # upgraded examples closeout b
 Stdlib fixture contract: fixtures live at
 `repro/mi_matrix/stdlib_<module>_<name>_xmod/` or `stdlib_test/<name>/`;
 `expected.txt` (stdout) + `expected.rc` (exit code) are required and the dir set
-is pinned in `scripts/stdlib/expected_dirs.txt` (532 dirs, updated only on
+is pinned in `scripts/stdlib/expected_dirs.txt` (538 dirs, updated only on
 intentional add/remove). `run_fixtures.sh --capture "$ZIG" <dir>` writes
 observed output/rc, but refuses undeclared nonzero rc; inspect the fixture's
 expected contract before committing a capture. Fixtures binding TCP ports ship
