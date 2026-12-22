@@ -48,6 +48,12 @@ pub const D3d7State = struct {
     clipper: *void,
     target: *void,
     atlas: *void,
+    pix_tex: *void,
+    pix_w: u32,
+    pix_h: u32,
+    pix_format: u8,
+    pix_need_clear: bool,
+    pix_stage_ready: bool,
     mask: [4096]u8,
     mask_ok: bool,
     client_w: u32,
@@ -131,6 +137,7 @@ const D3DTSS_ADDRESSV: u32 = 14;
 const D3DTSS_MAGFILTER: u32 = 16;
 const D3DTSS_MINFILTER: u32 = 17;
 const D3DTSS_MIPFILTER: u32 = 18;
+const D3DTOP_SELECTARG1: u32 = 2;
 const D3DTOP_SELECTARG2: u32 = 3;
 const D3DTOP_MODULATE: u32 = 4;
 const D3DTA_DIFFUSE: u32 = 0;
@@ -510,6 +517,12 @@ fn resetState() void {
     s.clipper = nullVoid();
     s.target = nullVoid();
     s.atlas = nullVoid();
+    s.pix_tex = nullVoid();
+    s.pix_w = 0;
+    s.pix_h = 0;
+    s.pix_format = 0;
+    s.pix_need_clear = false;
+    s.pix_stage_ready = false;
     s.mask_ok = false;
     s.client_w = 0;
     s.client_h = 0;
@@ -546,6 +559,10 @@ fn cleanupState() void {
             .has_ddraw_v1 = !isNull(s.dd_v1),
             .has_lib = !isNull(s.dd_lib),
         };
+        if (!isNull(s.pix_tex)) {
+            _ = surfaceVtbl(s.pix_tex).Release(s.pix_tex);
+            s.pix_tex = nullVoid();
+        }
         const plan = std_present.d3d7CleanupPlan(owned);
         if (plan.release_device) {
             _ = device7Vtbl(s.device).Release(s.device);
@@ -1080,6 +1097,7 @@ pub fn d3d7Lost(d: D3d7) bool {
         if (surfaceLost(s.target)) lost = true;
         if (surfaceLost(s.atlas)) lost = true;
         if (surfaceLost(s.primary)) lost = true;
+        if (!isNull(s.pix_tex) and surfaceLost(s.pix_tex)) lost = true;
         s.lost = lost;
         return lost;
     }
@@ -1102,6 +1120,10 @@ pub fn d3d7Restore(d: D3d7) bool {
         if (surfaceVtbl(s.target).Restore(s.target) != S_OK) ok = false;
         if (surfaceVtbl(s.atlas).Restore(s.atlas) != S_OK) ok = false;
         if (surfaceVtbl(s.primary).Restore(s.primary) != S_OK) ok = false;
+        if (!isNull(s.pix_tex) and surfaceLost(s.pix_tex)) {
+            if (surfaceVtbl(s.pix_tex).Restore(s.pix_tex) != S_OK and
+                surfaceLost(s.pix_tex)) ok = false;
+        }
         if (!ok) return false;
         if (!uploadAtlas(s)) return false;
         if (!isNull(s.device)) {
@@ -1112,6 +1134,8 @@ pub fn d3d7Restore(d: D3d7) bool {
         }
         s.state_dirty = false;
         s.need_clear = true;
+        s.pix_need_clear = true;
+        s.pix_stage_ready = false;
         s.lost = false;
         return true;
     }
@@ -1271,6 +1295,7 @@ pub fn d3d7CellBegin(d: D3d7) bool {
             }
             s.state_dirty = false;
         }
+        s.pix_stage_ready = false;
         if (dev.BeginScene(s.device) != S_OK) return cellFail(s);
         s.in_cell_scene = true;
         if (s.need_clear) {
@@ -1300,6 +1325,7 @@ pub fn d3d7CellRuns(d: D3d7, runs: []const std_cell.Run, cols: u16,
             return cellFail(s);
         }
         if (runs.len == 0) return true;
+        s.pix_stage_ready = false;
         if (!applyFillStage(s)) return cellFail(s);
         if (!cellPassFills(s, runs)) return cellFail(s);
         if (!applyGlyphStage(s)) return cellFail(s);
@@ -1320,6 +1346,7 @@ pub fn d3d7CellEnd(d: D3d7) bool {
         if (!s.open or !s.in_cell_scene) return false;
         const hr = device7Vtbl(s.device).EndScene(s.device);
         s.in_cell_scene = false;
+        s.pix_stage_ready = false;
         if (hr != S_OK) {
             s.state_dirty = true;
             return false;
@@ -1357,6 +1384,362 @@ pub fn d3d7CellPaletteRgb(d: D3d7, idx: u8) u32 {
         return win.paletteRgb(0, idx);
     }
     return 0;
+}
+
+// --- D3D7 pixel texture surface / update / present / scaling ---------------
+// Pixel surfaces use 565/RGB32 textures matching the shared PixelFormat enum
+// values (0=rgb565, 1=rgb32), a pre-transformed textured quad with nearest
+// point filtering and no mips/blend, and the shared 565 render target. The
+// destination may extend past the client for nearest-scaled clipping; the
+// source rect must lie inside the texture. Present blits the clipped target
+// region through the DD7 primary.
+
+pub fn d3d7CurrentFor(hwnd: *void, client_w: u32, client_h: u32) ?D3d7 {
+    if (@isWindows()) {
+        if (!g_opened or !g_state.open) return null;
+        if (@ptrToInt(g_state.hwnd) != @ptrToInt(hwnd)) return null;
+        if (g_state.client_w != client_w or g_state.client_h != client_h) return null;
+        return g_handle;
+    }
+    return null;
+}
+
+fn releasePixTex(s: *D3d7State) void {
+    if (@isWindows()) {
+        if (!isNull(s.pix_tex)) {
+            _ = surfaceVtbl(s.pix_tex).Release(s.pix_tex);
+        }
+    }
+    s.pix_tex = nullVoid();
+    s.pix_w = 0;
+    s.pix_h = 0;
+    s.pix_format = 0;
+    s.pix_need_clear = false;
+    s.pix_stage_ready = false;
+}
+
+fn makePixelTexture(s: *D3d7State, format: u8, w: u32, h: u32) *void {
+    if (@isWindows()) {
+        var ddsd = zeroDesc();
+        ddsd.dwFlags = DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH | DDSD_PIXELFORMAT;
+        ddsd.dwHeight = h;
+        ddsd.dwWidth = w;
+        ddsd.pfSize = 32;
+        ddsd.pfFlags = DDPF_RGB;
+        if (format == 0) {
+            ddsd.pfBitCount = 16;
+            ddsd.pfRMask = 0xF800;
+            ddsd.pfGMask = 0x07E0;
+            ddsd.pfBMask = 0x001F;
+            ddsd.pfAMask = 0;
+        } else {
+            ddsd.pfBitCount = 32;
+            ddsd.pfRMask = 0x00FF0000;
+            ddsd.pfGMask = 0x0000FF00;
+            ddsd.pfBMask = 0x000000FF;
+            ddsd.pfAMask = 0;
+        }
+        ddsd.ddsCaps.dwCaps = DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE;
+        var surf = createSurface(s, &ddsd);
+        if (isNull(surf)) {
+            ddsd.ddsCaps.dwCaps = DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE |
+                DDSCAPS_SYSTEMMEMORY;
+            surf = createSurface(s, &ddsd);
+        }
+        return surf;
+    }
+    return nullVoid();
+}
+
+pub fn d3d7PixelCreate(d: D3d7, format: u8, w: u32, h: u32) bool {
+    _ = d;
+    if (@isWindows()) {
+        if (!g_opened) return false;
+        const s = &g_state;
+        if (!s.open) return false;
+        if (format != 0 and format != 1) return false;
+        if (w == 0 or h == 0 or w > 0x7FFF or h > 0x7FFF) return false;
+        if (isNull(s.dd7)) return false;
+        const tex = makePixelTexture(s, format, w, h);
+        if (isNull(tex)) return false;
+        const old = s.pix_tex;
+        s.pix_tex = tex;
+        s.pix_w = w;
+        s.pix_h = h;
+        s.pix_format = format;
+        s.pix_need_clear = true;
+        s.pix_stage_ready = false;
+        if (!isNull(old)) {
+            _ = surfaceVtbl(old).Release(old);
+        }
+        return true;
+    }
+    return false;
+}
+
+pub fn d3d7PixelUpdate(d: D3d7, pixels: []const u8, pitch: u32) bool {
+    _ = d;
+    if (@isWindows()) {
+        if (!g_opened) return false;
+        const s = &g_state;
+        if (!s.open or isNull(s.pix_tex)) return false;
+        if (pixels.len == 0) return false;
+        const bpp: u32 = if (s.pix_format == 0) 2 else 4;
+        const row_bytes64: u64 = @intCast(u64, s.pix_w) * @intCast(u64, bpp);
+        if (@intCast(u64, pitch) < row_bytes64) return false;
+        if (s.pix_h == 0) return false;
+        const need64: u64 = @intCast(u64, pitch) * (@intCast(u64, s.pix_h) - 1) +
+            row_bytes64;
+        if (@intCast(u64, pixels.len) < need64) return false;
+        var desc = zeroDesc();
+        var hr = surfaceVtbl(s.pix_tex).Lock(s.pix_tex, nullVoid(),
+            @ptrCast(*void, &desc), DDLOCK_WAIT | DDLOCK_WRITEONLY, nullVoid());
+        if (hr != S_OK) {
+            if (surfaceLost(s.pix_tex)) s.lost = true;
+            return false;
+        }
+        if (isNull(desc.lpSurface)) {
+            _ = surfaceVtbl(s.pix_tex).Unlock(s.pix_tex, nullVoid());
+            return false;
+        }
+        if (@intCast(u64, desc.lPitch) < row_bytes64) {
+            _ = surfaceVtbl(s.pix_tex).Unlock(s.pix_tex, nullVoid());
+            return false;
+        }
+        const srcp: [*]const u8 = pixels.ptr;
+        const dstp: [*]u8 = @ptrCast([*]u8, desc.lpSurface);
+        const row_bytes: usize = @intCast(usize, row_bytes64);
+        const src_pitch: usize = @intCast(usize, pitch);
+        const dst_pitch: usize = @intCast(usize, desc.lPitch);
+        var y: u32 = 0;
+        while (y < s.pix_h) : (y += 1) {
+            const soff: usize = @intCast(usize, y) * src_pitch;
+            const doff: usize = @intCast(usize, y) * dst_pitch;
+            var col: usize = 0;
+            while (col < row_bytes) : (col += 1) {
+                dstp[doff + col] = srcp[soff + col];
+            }
+        }
+        hr = surfaceVtbl(s.pix_tex).Unlock(s.pix_tex, nullVoid());
+        return hr == S_OK;
+    }
+    return false;
+}
+
+fn applyPixelStage(s: *D3d7State) bool {
+    if (@isWindows()) {
+        const dev = device7Vtbl(s.device);
+        var ok = true;
+        if (dev.SetRenderState(s.device, D3DRS_ALPHATESTENABLE, 0) != S_OK) ok = false;
+        if (dev.SetRenderState(s.device, D3DRS_DITHERENABLE, 0) != S_OK) ok = false;
+        if (dev.SetRenderState(s.device, D3DRS_ALPHABLENDENABLE, 0) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_COLOROP,
+            D3DTOP_SELECTARG1) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_COLORARG1,
+            D3DTA_TEXTURE) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_ALPHAOP,
+            D3DTOP_SELECTARG1) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_ALPHAARG1,
+            D3DTA_TEXTURE) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_ADDRESSU,
+            D3DTADDRESS_CLAMP) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_ADDRESSV,
+            D3DTADDRESS_CLAMP) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_MAGFILTER,
+            D3DTFG_POINT) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_MINFILTER,
+            D3DTFN_POINT) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_MIPFILTER,
+            D3DTFP_NONE) != S_OK) ok = false;
+        if (dev.SetTexture(s.device, 0, s.pix_tex) != S_OK) ok = false;
+        return ok;
+    }
+    return false;
+}
+
+fn currentClientSize(s: *D3d7State, out_w: *u32, out_h: *u32) bool {
+    if (@isWindows()) {
+        if (isNull(s.hwnd)) return false;
+        var crc = Rect{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
+        if (win.GetClientRect(s.hwnd, @ptrCast(*void, &crc)) == 0) return false;
+        const cw = crc.right - crc.left;
+        const ch = crc.bottom - crc.top;
+        if (cw <= 0 or ch <= 0) return false;
+        out_w.* = @intCast(u32, cw);
+        out_h.* = @intCast(u32, ch);
+        return true;
+    }
+    return false;
+}
+
+fn ensurePixelTarget(s: *D3d7State, cw: u32, ch: u32) bool {
+    if (!@isWindows()) return false;
+    if (cw == 0 or ch == 0 or cw > 0x7FFF or ch > 0x7FFF) return false;
+    if (cw == s.client_w and ch == s.client_h and !isNull(s.target)) return true;
+    const nt = makeTarget(s, cw, ch);
+    if (isNull(nt)) return false;
+    if (!isNull(s.device)) {
+        if (device7Vtbl(s.device).SetRenderTarget(s.device, nt, 0) != S_OK) {
+            _ = surfaceVtbl(nt).Release(nt);
+            return false;
+        }
+    }
+    const old = s.target;
+    s.target = nt;
+    if (!isNull(old)) {
+        _ = surfaceVtbl(old).Release(old);
+    }
+    s.client_w = cw;
+    s.client_h = ch;
+    s.state_dirty = true;
+    s.pix_stage_ready = false;
+    s.need_clear = true;
+    s.pix_need_clear = true;
+    return true;
+}
+
+fn presentTargetRect(s: *D3d7State, x: i32, y: i32, w: i32, h: i32) bool {
+    if (@isWindows()) {
+        if (isNull(s.primary) or isNull(s.target) or isNull(s.hwnd)) return false;
+        if (w <= 0 or h <= 0) return true;
+        var crc = Rect{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
+        if (win.GetClientRect(s.hwnd, @ptrCast(*void, &crc)) == 0) return false;
+        var origin = Point{ .x = crc.left, .y = crc.top };
+        if (win.ClientToScreen(s.hwnd, @ptrCast(*void, &origin)) == 0) return false;
+        var cw: i32 = crc.right - crc.left;
+        var ch: i32 = crc.bottom - crc.top;
+        const bw: i32 = @intCast(i32, s.client_w);
+        const bh: i32 = @intCast(i32, s.client_h);
+        if (cw > bw) cw = bw;
+        if (ch > bh) ch = bh;
+        if (cw <= 0 or ch <= 0) return true;
+        var x0 = x;
+        var y0 = y;
+        var x1 = x + w;
+        var y1 = y + h;
+        if (x0 < 0) x0 = 0;
+        if (y0 < 0) y0 = 0;
+        if (x1 > cw) x1 = cw;
+        if (y1 > ch) y1 = ch;
+        if (x1 <= x0 or y1 <= y0) return true;
+        var dest = Rect{
+            .left = origin.x + x0,
+            .top = origin.y + y0,
+            .right = origin.x + x1,
+            .bottom = origin.y + y1,
+        };
+        var src = Rect{ .left = x0, .top = y0, .right = x1, .bottom = y1 };
+        const hr = surfaceVtbl(s.primary).Blt(s.primary,
+            @ptrCast(*void, &dest), s.target, @ptrCast(*void, &src),
+            DDBLT_WAIT, nullVoid());
+        return hr == S_OK;
+    }
+    return false;
+}
+
+pub fn d3d7PixelPresent(d: D3d7, x: i32, y: i32, w: i32, h: i32,
+    sx: i32, sy: i32, sw: i32, sh: i32, filter: u8) bool {
+    _ = d;
+    if (@isWindows()) {
+        if (!g_opened) return false;
+        const s = &g_state;
+        if (!s.open) return false;
+        if (filter != 0) return false;
+        if (isNull(s.device) or isNull(s.target) or isNull(s.pix_tex)) return false;
+        if (w <= 0 or h <= 0) return true;
+        if (sw <= 0 or sh <= 0 or sx < 0 or sy < 0) return false;
+        if (x < -32768 or y < -32768 or x > 32767 or y > 32767) return false;
+        if (w > 32767 or h > 32767) return false;
+        if (x > 0 and w > 32767 - x) return false;
+        if (y > 0 and h > 32767 - y) return false;
+        const sxu: u64 = @intCast(u64, sx);
+        const syu: u64 = @intCast(u64, sy);
+        const swu: u64 = @intCast(u64, sw);
+        const shu: u64 = @intCast(u64, sh);
+        if (sxu + swu > @intCast(u64, s.pix_w)) return false;
+        if (syu + shu > @intCast(u64, s.pix_h)) return false;
+
+        var cw: u32 = 0;
+        var ch: u32 = 0;
+        if (!currentClientSize(s, &cw, &ch)) return true;
+        if (!ensurePixelTarget(s, cw, ch)) return false;
+        const dev = device7Vtbl(s.device);
+        if (dev.SetRenderTarget(s.device, s.target, 0) != S_OK) {
+            s.state_dirty = true;
+            s.pix_stage_ready = false;
+            return false;
+        }
+        if (s.state_dirty) {
+            if (!applyViewport(s)) {
+                s.state_dirty = true;
+                return false;
+            }
+            if (!applyState(s)) {
+                s.state_dirty = true;
+                return false;
+            }
+            s.state_dirty = false;
+            s.pix_stage_ready = false;
+        }
+        if (!s.pix_stage_ready) {
+            if (!applyPixelStage(s)) {
+                s.pix_stage_ready = false;
+                return false;
+            }
+            s.pix_stage_ready = true;
+        }
+        const u0: f32 = @floatCast(f32, @intToFloat(f64, sx) /
+            @intToFloat(f64, s.pix_w));
+        const v0: f32 = @floatCast(f32, @intToFloat(f64, sy) /
+            @intToFloat(f64, s.pix_h));
+        const u1: f32 = @floatCast(f32, @intToFloat(f64, sx + sw) /
+            @intToFloat(f64, s.pix_w));
+        const v1: f32 = @floatCast(f32, @intToFloat(f64, sy + sh) /
+            @intToFloat(f64, s.pix_h));
+        var q: std_present.D3d7Quad = undefined;
+        if (!std_present.d3d7QuadSetup(&q, x, y, w, h, u0, v0, u1, v1,
+            0xFFFFFFFF)) return false;
+        var tris: [6]std_present.D3d7Vertex = undefined;
+        std_present.d3d7QuadTriangles(&q, &tris);
+        var i: usize = 0;
+        while (i < 6) : (i += 1) g_cell_verts[i] = tris[i];
+        if (dev.BeginScene(s.device) != S_OK) {
+            s.state_dirty = true;
+            s.pix_stage_ready = false;
+            return false;
+        }
+        if (s.pix_need_clear) {
+            const black = std_present.d3d7Diffuse(0, 255);
+            if (dev.Clear(s.device, 0, nullVoid(), D3DCLEAR_TARGET,
+                black, 1.0, 0) != S_OK) {
+                _ = dev.EndScene(s.device);
+                s.state_dirty = true;
+                s.pix_stage_ready = false;
+                return false;
+            }
+            s.pix_need_clear = false;
+        }
+        const hr = dev.DrawPrimitive(s.device, D3DPT_TRIANGLELIST,
+            std_present.D3D7_FVF, @ptrCast(*void, &g_cell_verts[0]), 6, 0);
+        if (dev.EndScene(s.device) != S_OK or hr != S_OK) {
+            s.state_dirty = true;
+            s.pix_stage_ready = false;
+            return false;
+        }
+        if (!presentTargetRect(s, x, y, w, h)) {
+            s.state_dirty = true;
+            return false;
+        }
+        return true;
+    }
+    return false;
+}
+
+pub fn d3d7PixelDestroy(d: D3d7) void {
+    _ = d;
+    if (@isWindows()) {
+        if (g_opened) releasePixTex(&g_state);
+    }
 }
 
 // --- D1 alignment and D2 cell pixel diagnostics -----------------------------

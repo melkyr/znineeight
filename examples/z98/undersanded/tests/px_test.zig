@@ -399,8 +399,17 @@ fn tHybridSourceWiring() bool {
     if (!srcContains(app_src, "frame.drawSkeletonLine(")) return false;
     if (!srcContains(app_src, "gfx_px.gfxPxAttach(")) return false;
     if (srcContains(app_src, "gfx.gfxDrawText(")) return false;
+
     if (srcContains(app_src, "gfx.gfxBeginFrame(")) return false;
     if (srcContains(app_src, "gfx.gfxEndFrame(")) return false;
+
+    const px_src = readSrc("sf/src/std_gfx_px.zig") orelse return false;
+    if (!srcContains(px_src, "d3d7PixelCreate(")) return false;
+    if (!srcContains(px_src, "d3d7PixelUpdate(")) return false;
+    if (!srcContains(px_src, "d3d7PixelPresent(")) return false;
+    if (!srcContains(px_src, "d3d7PixelDestroy(")) return false;
+    if (!srcContains(px_src, "Z98_GFX_PRESENTER")) return false;
+    if (!srcContains(px_src, "gfxPxRestore")) return false;
     return true;
 }
 

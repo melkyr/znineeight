@@ -1,14 +1,16 @@
-// present_bench_test.zig — native pure gate for present_metrics schema v2 and
-// deterministic legacy benchmark scenario models.
+// present_bench_test.zig — native pure gate for present_metrics schema v2,
+// deterministic benchmark scenario models, and the D3D7 pixel host contract.
 //
-// No Windows/PAL imports: builds and runs on the host with the normal Linux
-// target, asserting exact schema-v2 format/parse, malformed rejection,
-// scenario name/order/expansion, deterministic model outcomes/hashes,
-// non-vacuous active counts, and zero presents for idle/mouse-move.
+// Host-only: builds and runs on Linux with the normal target, asserting exact
+// schema-v2 format/parse, malformed rejection, scenario name/order/expansion,
+// deterministic model outcomes/hashes, non-vacuous active counts, zero presents
+// for idle/mouse-move, D3D7 pixel presenter info/caps/filter/geometry, and the
+// host-inert D3D7 pixel leaf API.
 
 const std = @import("std");
 const metrics = @import("../../common/present_metrics.zig");
-
+const pxcore = @import("std_gfx_px_core.zig");
+const d3d7 = @import("std_gfx_d3d7_pal.zig");
 var g_fail: u32 = 0;
 var g_cells: [1280]metrics.ModelCell = undefined;
 
@@ -453,6 +455,69 @@ fn testModelOutcomes() void {
     };
     ck("model_dump_hash", metrics.hashBytes(d) == 0x93beb294);
 }
+fn testD3d7PixelContract() void {
+    ck("d3d7_format_565",
+        pxcore.pxCorePixelFormatOk(@enumToInt(pxcore.PixelFormat.rgb565)));
+    ck("d3d7_format_rgb32",
+        pxcore.pxCorePixelFormatOk(@enumToInt(pxcore.PixelFormat.rgb32)));
+    ck("d3d7_format_reject", !pxcore.pxCorePixelFormatOk(2));
+    ck("d3d7_bpp", pxcore.pxCorePixelFormatBpp(0) == 2 and
+        pxcore.pxCorePixelFormatBpp(1) == 4 and pxcore.pxCorePixelFormatBpp(2) == 0);
+    ck("d3d7_filter_nearest", pxcore.pxCoreD3d7PixelFilterOk(0) and
+        !pxcore.pxCoreD3d7PixelFilterOk(1) and !pxcore.pxCoreD3d7PixelFilterOk(2));
+    ck("d3d7_present_1to1",
+        pxcore.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 8, 4, 0, 0, 8, 4, 0));
+    ck("d3d7_damage_rect",
+        pxcore.pxCoreD3d7PresentRectOk(8, 4, 2, 1, 3, 2, 2, 1, 3, 2, 0));
+    ck("d3d7_scaled_dest",
+        pxcore.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 32, 16, 0, 0, 8, 4, 0));
+    ck("d3d7_reject_bilinear",
+        !pxcore.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 8, 4, 0, 0, 8, 4, 1));
+    ck("d3d7_reject_source_bounds",
+        !pxcore.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 8, 4, 1, 0, 8, 4, 0) and
+        !pxcore.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 8, 4, 0, 1, 8, 4, 0));
+
+    var s: u8 = 1;
+    while (s <= 4) : (s += 1) {
+        ck("d3d7_scale_valid", pxcore.pxCoreScaleValid(s, 0) and
+            !pxcore.pxCoreScaleValid(s, 1));
+        const sz = pxcore.pxCoreScaledSize(8, 4, s);
+        ck("d3d7_scale_size", sz.w == 8 * @intCast(u32, s) and
+            sz.h == 4 * @intCast(u32, s));
+        ck("d3d7_scale_map", pxcore.pxCoreScaleMap(@intCast(i32, s), s) == 1);
+    }
+
+    var canvas: [16 * 16 * 4]u8 = undefined;
+    const g = pxcore.gfxPxOpenRgb32Memory(16, 16, canvas[0..]) catch {
+        ck("d3d7_info_open", false);
+        return;
+    };
+    const info0 = pxcore.gfxPxPresenterInfo(g);
+    ck("d3d7_info_memory", @enumToInt(info0.kind) == 0 and
+        info0.name.len == 6 and !pxcore.pxCoreD3d7Active(g.opaque));
+    pxcore.pxCoreSetD3d7(g.opaque, true);
+    const info1 = pxcore.gfxPxPresenterInfo(g);
+    ck("d3d7_info_kind", @enumToInt(info1.kind) == 3 and
+        info1.name.len == 4 and info1.name[0] == 'd' and info1.name[1] == '3' and
+        info1.name[2] == 'd' and info1.name[3] == '7');
+    ck("d3d7_info_caps", info1.caps.hardware_scale and
+        !info1.caps.hardware_scroll and !info1.caps.glyph_cache);
+    pxcore.pxCoreSetD3d7(g.opaque, false);
+    const info2 = pxcore.gfxPxPresenterInfo(g);
+    ck("d3d7_info_back", @enumToInt(info2.kind) == 0 and
+        !pxcore.pxCoreD3d7Active(g.opaque));
+
+    var st: d3d7.D3d7State = undefined;
+    const d = d3d7.D3d7{ .opaque = &st };
+    ck("d3d7_host_create_false", !d3d7.d3d7PixelCreate(d, 0, 8, 8));
+    ck("d3d7_host_create_rgb32_false", !d3d7.d3d7PixelCreate(d, 1, 8, 8));
+    ck("d3d7_host_create_bad_format", !d3d7.d3d7PixelCreate(d, 2, 8, 8));
+    var pixbuf: [64]u8 = undefined;
+    ck("d3d7_host_update_false", !d3d7.d3d7PixelUpdate(d, pixbuf[0..], 16));
+    ck("d3d7_host_present_false",
+        !d3d7.d3d7PixelPresent(d, 0, 0, 8, 8, 0, 0, 8, 8, 0));
+    d3d7.d3d7PixelDestroy(d);
+}
 
 fn run() void {
     testFormatParse();
@@ -460,6 +525,7 @@ fn run() void {
     testScenarios();
     testMouseMotion();
     testModelOutcomes();
+    testD3d7PixelContract();
     if (g_fail != 0) {
         std.io.write("present_bench_test FAIL\n");
         std.os.exit(1);

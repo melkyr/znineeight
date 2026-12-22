@@ -35,7 +35,7 @@ names, and order in both modes:
 ```text
 present_bench [--mode legacy|shared] [--scenario <name|all>] [--frames N]
               [--headless|--windowed] [--verify] [--presenter <kind>]
-              [--d3d7-align] [--d3d7-cell-check]
+              [--d3d7-align] [--d3d7-cell-check] [--d3d7-pixel-check]
 ```
 
 Defaults: `--mode legacy`, `--scenario all`, `--frames 30`, `--headless`,
@@ -61,9 +61,11 @@ no `--verify`, `--presenter auto`.
   value by setting `Z98_GFX_PRESENTER` before `gfxOpen`, then reports the
   actual `gfxPresenterInfo` kind/name and `gfxPresenterFallback(g)` (D2 cell
   chain `d3d7 -> glyph -> gdi -> memory`; absent/failed D3D7 falls back with
-  `fallback=1`, headless stays `memory`). Shared pixel mode reports
-  `gfxPxPresenterInfo`/state fallback (memory headless, GDI windowed; pixel
-  D3D7 arrives in Task D3 and no D3D7 pixel kind is reported yet).
+  `fallback=1`, headless stays `memory`). Shared pixel mode honors the same
+  env selector before `gfxPxOpenRgb32` and reports `gfxPxPresenterInfo`/state
+  fallback (`memory` headless; `d3d7` with `hardware_scale=true` on capable
+  windowed target, else `gdi` fallback with `fallback=1` for auto/forced D3D7
+  absence; explicit `gdi|glyph|memory` keeps the pre-D3D7 path).
 - `PRESENT_HARDWARE` env sets the schema `hardware=` id (default
   `unspecified`). Operator target runs use e.g.
   `PRESENT_HARDWARE=win98-p4-dd7`.
@@ -97,6 +99,20 @@ no `--verify`, `--presenter auto`.
   opaque mask bits, bg on transparent bits). Output is
   `present_bench d3d7-cell-check: ok cells=8x4 pixel-exact` (exit 0) or
   `unavailable (...)`/`FAIL ...` (exit 1); it emits no `PRESENT_METRIC` lines.
+- `--d3d7-pixel-check` runs the Task D3 pixel texture/update/scaling/readback
+  diagnostic instead of metrics. It opens the cell window (forcing
+  `Z98_GFX_PRESENTER=glyph`), borrows DirectDraw7/primary into
+  `std_gfx_d3d7_pal`, and for both `rgb565` and `rgb32` creates the pixel
+  texture with a padded source pitch, updates a deterministic 8x4 pattern,
+  presents 1:1 and reads back the 565 render target pixel-exactly, republishes
+  a patched sub-rect through a damage-rect present and verifies the outside
+  pixels are retained, presents nearest-scaled quads for scales 1..4 and
+  compares every scaled pixel to `src[x/scale,y/scale]`, rejects unapproved
+  filters 1/2 and invalid texture format 2, and destroys/recreates the texture
+  per format. Output is
+  `present_bench d3d7-pixel-check: ok formats=565,rgb32 scales=1..4 pixel-exact`
+  (exit 0) or `unavailable (...)`/`FAIL ...` (exit 1); it emits no
+  `PRESENT_METRIC` lines and requires a real DirectDraw7 device (D5 target).
 
 Scenario order (exact):
 
@@ -223,11 +239,12 @@ documented here:
 - **Windowed pixel** — real `gfxPxOpen` standalone window (`--verify` content
   hash is not comparable because legacy has no windowed pixel readback; the
   run still enforces present-count invariants). `presents` counts scripted
-  `gfxPxPresent` calls; `presenter=gdi` is the documented legacy default for
-  the 1:1 Blt/GDI pixel path, and   `fallback` is read from the pixel state's
-  `fallback` flag after the run (1 when the legacy GDI fallback is active).
-  Cell fields and glyph/fill counts are 0; pixel work is measured in `paint_us`
-  and `present_us`.
+  `gfxPxPresent` calls; `presenter`/`fallback` come from
+  `gfxPxPresenterInfo`/the shared pixel state after the run (`d3d7` with
+  `fallback=0` on capable target, else `gdi`; `fallback=1` when auto/forced
+  D3D7 is unavailable or the legacy GDI band fallback is active). Cell fields
+  and glyph/fill counts are 0; pixel work is measured in `paint_us` and
+  `present_us`.
 
 ## Honest shared reporting
 
@@ -237,11 +254,13 @@ presenter state or the deterministic model:
 - **Presenter/fallback** — `presenter` is `gfxPresenterInfo(g).name` for cell
   scenarios (`memory` headless; `d3d7` on capable windowed target, else
   `glyph`/`gdi`) and `gfxPxPresenterInfo(g).name` for pixel scenarios
-  (memory/headless or gdi windowed; pixel D3D7 is Task D3). Cell `fallback` is
-  `gfxPresenterFallback(g)` (selection/runtime D3D7 or GDI fallback), so an
-  absent/failed D3D7 reports `fallback=1`; pixel `fallback` is the actual
-  `GfxState.fallback` flag published by the shared pixel presenter after
-  bind/run (0 headless). Headless cell stays `presenter=memory fallback=0`.
+  (`memory` headless; `d3d7` on capable windowed target, else `gdi`). Cell
+  `fallback` is `gfxPresenterFallback(g)` (selection/runtime D3D7 or GDI
+  fallback), so an absent/failed D3D7 reports `fallback=1`; pixel `fallback`
+  is the overall `GfxState.fallback` flag published by the shared pixel
+  presenter after bind/run (0 headless; 1 when auto/forced D3D7 is unavailable
+  or the legacy GDI fallback is active). Headless cell and pixel stay
+  `presenter=memory fallback=0`.
 - **Cell counts** — `cells`=`PresenterStats.changed_cells`,
   `runs`=`PresenterStats.cell_runs`, `presents`=`PresenterStats.presents`,
   `skips`=`PresenterStats.clean_skips`, `fills`=`PresenterStats.fill_calls`,

@@ -24,11 +24,13 @@ single final Win98/Pentium 4/DirectDraw7 hardware round:
 3. **D3D7 cell presenter availability** — windowed D3D7 cell runs on the
    target must report `presenter=d3d7` with `fallback=0` (no unexpected
    fallback); forced/absent-device fallback remains covered by host tests.
-4. **Pixel scaling/filter exactness** — unscaled and nearest-neighbor
-   (`filter=0`) scaled output at scales 1..4 must match CPU/GDI nearest output
-   pixel-exactly; z9gb framebuffer/readback and z98view/undersanded
-   goldens/BMP geometry/esc behavior remain unchanged; approved filter is
-   nearest only.
+4. **Pixel scaling/filter exactness** — `present_bench --d3d7-pixel-check`
+   must pass on target for both 565/RGB32 texture update/1:1/damage-rect
+   readback and nearest (`filter=0`) scales 1..4, rejecting unapproved filter
+   1/2; unscaled and nearest-scaled output at scales 1..4 must match CPU/GDI
+   nearest output pixel-exactly; z9gb framebuffer/readback and
+   z98view/undersanded goldens/BMP geometry/esc behavior remain unchanged;
+   approved filter is nearest only.
 5. **Fallback/restore/scroll** — D3D7 -> glyph/CPU -> GDI -> memory chain,
    transparent fallback on open/device/surface/texture/present failure/loss,
    full repaint on restore/theme/resize/fallback, GPU scroll or full-redraw
@@ -62,9 +64,9 @@ bash scripts/win32_cross/check_win9x_imports.sh \
 
 The resulting `present_bench.exe` is a PE32 i386 Win9x executable importing
 only `GDI32.DLL`, `KERNEL32.DLL`, and `USER32.DLL` (ddraw.dll is loaded
-dynamically); it is the current D2 reference harness artifact for the D5
-validation matrix (D3/D4 add pixel/scaling/scroll commands and the final D5
-package adds the remaining validation-matrix commands).
+dynamically); it is the current D2/D3 reference harness artifact for the D5
+validation matrix (D4 adds scroll commands and the final D5 package adds the
+remaining validation-matrix commands).
 
 ## Current D2 reference harness commands for the D5 matrix
 
@@ -80,6 +82,10 @@ if not errorlevel 1 echo OK > d2_align_rc.txt
 present_bench.exe --d3d7-cell-check > d2_cell.txt
 if errorlevel 1 echo FAIL > d2_cell_rc.txt
 if not errorlevel 1 echo OK > d2_cell_rc.txt
+
+present_bench.exe --d3d7-pixel-check > d3_pixel.txt
+if errorlevel 1 echo FAIL > d3_pixel_rc.txt
+if not errorlevel 1 echo OK > d3_pixel_rc.txt
 
 set PRESENT_HARDWARE=win98-p4-dd7
 present_bench.exe --mode shared --scenario all --windowed --frames 30 --verify > d2_metrics.txt
@@ -97,6 +103,9 @@ Expected target output:
   `d2_align_rc.txt` contains `OK`.
 - `d2_cell.txt`: `present_bench d3d7-cell-check: ok cells=8x4 pixel-exact`;
   `d2_cell_rc.txt` contains `OK`.
+- `d3_pixel.txt`:
+  `present_bench d3d7-pixel-check: ok formats=565,rgb32 scales=1..4 pixel-exact`;
+  `d3_pixel_rc.txt` contains `OK`.
 - `d2_metrics.txt` / `d2_metrics_d3d7.txt`: eight schema-v2
   `PRESENT_METRIC` lines in canonical scenario order; `d2_metrics_rc.txt` and
   `d2_metrics_d3d7_rc.txt` contain `OK`; cell scenarios with
@@ -111,8 +120,11 @@ Expected target output:
 - [ ] D5 D3D7 cell presenter metrics: `d2_metrics.txt` /
       `d2_metrics_d3d7.txt` lines showing `presenter=d3d7 fallback=0` for cell
       scenarios plus `d2_metrics_rc.txt` / `d2_metrics_d3d7_rc.txt`.
+- [ ] D5 D3D7 pixel texture/scaling check: `d3_pixel.txt` output and
+      `d3_pixel_rc.txt` recorded below.
 - [ ] D5 pixel scaling/filter exactness evidence (nearest scale 1..4 vs
-      CPU/GDI nearest; z9gb/z98view/undersanded goldens/readback unchanged).
+      CPU/GDI nearest; z9gb/z98view/undersanded goldens/readback unchanged;
+      D3D7 pixel presenter target metrics `presenter=d3d7 fallback=0`).
 - [ ] D5 fallback/restore/scroll evidence (D3D7 -> glyph/CPU -> GDI -> memory,
       forced/absent-device fallback, full repaint, GPU scroll/fallback parity).
 - [ ] D5 performance/memory vs STOP targets evidence (STOP target thresholds,
@@ -130,8 +142,12 @@ Expected target output:
 
 ## Current recorded status
 
-- D2 implementation is committed on host/headless/forced-fallback checks only
-  (operator ruling 2026-12-22, Option B); D5 hardware validation is pending.
+- D2/D3 implementation is committed on host/headless/forced-fallback checks
+  only (operator ruling 2026-12-22, Option B); D5 hardware validation is
+  pending. D3 adds the `--d3d7-pixel-check` diagnostic above (565/RGB32
+  texture update, 1:1/damage readback, nearest scales 1..4, filter rejection)
+  and the pixel presenter/scaling/restore fallback path; no target hardware
+  evidence is claimed yet.
 - Host Linux/Wine-only checks cannot create a D3D7 device in this container;
   they are compile/import/forced-fallback evidence only, not Win98/P4/DD7
   validation. No PASS is claimed here.

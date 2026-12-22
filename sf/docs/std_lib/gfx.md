@@ -74,8 +74,10 @@ The automatic fallback branch and real 16-color palette fidelity are
 The shared cell presenter chain is `d3d7 -> glyph/CPU (DD7 software-blit +
 GDI fallback) -> gdi -> memory`; `Z98_GFX_PRESENTER` selects a preferred kind
 for tests and falls back transparently through `std_present.choosePresenter`.
-Pixel D3D7 presentation is not implemented yet (Task D3); the pixel tier stays
-on its pre-D3D7 CPU/GDI/DD7-software path.
+After Task D3 the pixel presenter chain is `d3d7 -> CPU/GDI/DD7-software ->
+gdi -> memory`; `Z98_GFX_PRESENTER=auto|d3d7` prefers D3D7 when available and
+explicit `gdi|glyph|memory` keeps the pre-D3D7 pixel path, with transparent
+fallback on D3D7 open/texture/present/loss failure.
 
 ### Visible startup errors
 
@@ -328,7 +330,7 @@ pub fn gfxCellSink(g: *Gfx, out: *std_present.CellSink) void;
   `Z98_GFX_NO_GLYPH_CACHE=1` so the CPU fallback test hooks remain
   deterministic; explicit `Z98_GFX_PRESENTER=d3d7` still attempts D3D7.
 
-### Shared pixel presenter, RGB32 and pre-D3D7 scaling (Task C5)
+### Shared pixel presenter, RGB32 and nearest scaling (Tasks C5/D3)
 
 The pixel tier (`std_gfx_px` over pure buffer-agnostic `std_gfx_px_core`)
 preserves the 640×480 memory / 1600×1200 windowed view limits and keeps every
@@ -357,9 +359,12 @@ pub fn gfxPxPresentScaled(g: *Gfx, scale: u8, filter: u8) bool;
 ```
 
 - **`gfxPxPresenterInfo`/`gfxPxPresenterStats`** consume the shared
-  `std_present` contract. Memory/headless reports `memory`; windowed pre-D3D7
-  pixel presentation reports `gdi` (DD7 software-blit or banded GDI fallback)
-  with all caps false; `d3d7` is unavailable until Phase D. Stats reset on
+  `std_present` contract. Memory/headless reports `memory`; windowed D3D7
+  reports `d3d7` with `hardware_scale=true` (hardware_scroll/glyph_cache
+  false); windowed GDI/DD7-software fallback reports `gdi` with all caps false.
+  `GfxState.fallback` reports overall presenter fallback (auto/forced D3D7
+  unavailable or runtime failure, or the legacy GDI band fallback); the
+  internal `gdi_fallback` flag still selects the banded GDI path. Stats reset on
   open and track `presents`, `forced_presents` (full-repaint armed),
   `pixel_rects`, and the other shared counters; `present_ticks` stays 0.
 - **`gfxPxDamage`** clips to the surface, records up to 32 touching-coalesced
@@ -376,13 +381,15 @@ pub fn gfxPxPresentScaled(g: *Gfx, scale: u8, filter: u8) bool;
   state's caller-owned pixel pointer and stays empty for windowed surfaces.
   Restore recreates the offscreen in the same format.
 - **`gfxPxPresentScaled(g, scale, filter)`** supports RGB32 scale 1..4 with
-  `filter = 0` (nearest). Other scales or a non-zero filter (bilinear is
-  reserved for the Phase D D3D7 presenter) return `false`. Memory mode records
-  the present in stats; windowed mode expands through the pure core nearest
-  scaler into a cached same-format DD7 software staging offscreen then 1:1
-  `Blt`s to the primary, and falls back transparently to the banded CPU/GDI
-  nearest path (clipped to the client) on failure. Existing 565 `gfxPxPresent`/
-  `gfxPxPresentRects` paths, `Z98_GFX_FORCE_DDRAW`/`Z98_GFX_FORCE_TEXT_FALLBACK`
+  `filter = 0` (nearest). Other scales or a non-zero filter (bilinear is not
+  approved) return `false`. Memory mode records the present in stats; windowed
+  D3D7 renders a nearest-filtered textured quad into the shared 565 render
+  target (scaled destination clipped to the client); without D3D7, windowed mode
+  expands through the pure core nearest scaler into a cached same-format DD7
+  software staging offscreen then 1:1 `Blt`s to the primary, and falls back
+  transparently to the banded CPU/GDI nearest path (clipped to the client) on
+  failure. Existing 565 `gfxPxPresent`/`gfxPxPresentRects` paths (D3D7-aware
+  when active), `Z98_GFX_FORCE_DDRAW`/`Z98_GFX_FORCE_TEXT_FALLBACK`
   environment behavior and DirectDraw scroll compatibility are unchanged.
 - Host coverage: `repro/mi_matrix/stdlib_px_core_damage_xmod` imports only the
   pure `std_gfx_px_core` and supplies caller-owned pixel buffers; Windows
@@ -395,7 +402,8 @@ pub fn gfxPxPresentScaled(g: *Gfx, scale: u8, filter: u8) bool;
 `sf/src/std_gfx_d3d7_pal.zig` is the isolated D3D7 device/atlas leaf added
 after the STOP `PROCEED`. Task D2 wires its batched cell presenter into the
 `std_gfx` presenter selection and adds the `d3d7Cell*` API documented below;
-pixel D3D7 presentation remains Task D3.
+Task D3 adds the `d3d7Pixel*` texture/scaling API and pixel presenter
+integration documented below.
 
 - **Types/API** — `D3d7Error = error{ Unavailable, DeviceFailed,
   SurfaceFailed, OutOfMemory }`, `D3d7Config { hwnd, ddraw7, primary,
@@ -482,7 +490,8 @@ pixel D3D7 presentation remains Task D3.
   and retries the frame through the CPU presenter. Theme, grid resize,
   `gfxCellRestore`, and fallback bump the presenter generation for full
   repaint; resize recreates the D3D7 target at the new client size. Pixel
-  D3D7/lost-device integration remains D3/D4.
+  D3D7 presentation/scaling/restore fallback is documented in the D3 section
+  below; GPU scroll and cross-presenter lost-device integration remain D4.
 - **D5 validation requirements** — single-glyph `--d3d7-align` and batched
   `--d3d7-cell-check` (8x4 mixed-color cell pattern rendered through
   `d3d7Cell*`, 565 target readback compared pixel-exactly against the CPU
@@ -492,6 +501,50 @@ pixel D3D7 presentation remains Task D3.
   (Option B), D2 commits on host/headless/forced-fallback checks; missing/
   failing D5 evidence remains STOP-present and no hardware pass is claimed
   until that evidence is supplied.
+
+### D3D7 pixel presenter and hardware scaling (Task D3)
+
+- **Pixel API** — `d3d7PixelCreate(d:D3d7, format:u8, w:u32, h:u32) bool`,
+  `d3d7PixelUpdate(d:D3d7, pixels:[]const u8, pitch:u32) bool`,
+  `d3d7PixelPresent(d:D3d7, x:i32, y:i32, w:i32, h:i32, sx:i32, sy:i32,
+  sw:i32, sh:i32, filter:u8) bool`, `d3d7PixelDestroy(d:D3d7) void`.
+  `format` uses the shared `PixelFormat` values (`rgb565=0`, `rgb32=1`);
+  textures are created as 16bpp 565 or 32bpp BGRX (`0x00RRGGBB` lane, little
+  endian B,G,R,0) with `DDSCAPS_TEXTURE|DDSCAPS_3DDEVICE` and a
+  `DDSCAPS_SYSTEMMEMORY` retry. `d3d7PixelUpdate` locks the texture, copies
+  `w*bpp` bytes per row honoring source and surface pitch, and rejects short
+  buffers/pitches. `d3d7PixelPresent` validates source bounds and `filter=0`
+  (nearest only; bilinear/unapproved values return false), draws one
+  pre-transformed `XYZRHW|DIFFUSE|TEX1` quad into the 565 render target with
+  texture `SELECTARG1(TEXTURE)`, point filtering, no mips and alpha test/blend
+  off, and blits the clipped destination rect to the primary. The shared
+  `d3d7ReadTarget` provides 565 readback for pixel diagnostics. Destination may
+  extend past the client for nearest-scaled clipping; damage rects pass matching
+  destination/source rects and preserve target pixels outside the rect.
+  `d3d7PixelDestroy` releases only the pixel texture.
+- **Integration/fallback** — `std_gfx_px` owns one pixel D3D7 handle/texture and
+  prefers D3D7 for auto/`Z98_GFX_PRESENTER=d3d7` when the window DirectDraw7/
+  primary is available; explicit `gdi|glyph|memory` and auto with
+  `Z98_GFX_SOFTWARE=1` or `Z98_GFX_FORCE_TEXT_FALLBACK=1` keep the pre-D3D7
+  path. When the cell D3D7 presenter already owns the single static D3D7 state
+  for the same window/client (undersanded attached pixel), the pixel presenter
+  reuses that handle without closing it. `gfxPxPresent`/`gfxPxPresentRects`
+  upload the current px surface to the D3D7 texture and present 1:1/damage rects;
+  `gfxPxPresentScaled` presents the nearest-scaled quad for RGB32 scales 1..4.
+  Any open/device/texture/update/present/loss/restore failure drops the pixel
+  D3D7 state (borrowed handle only destroys its texture), marks `fallback=1`,
+  arms full repaint, and transparently presents the full frame through the
+  existing DD7-software/GDI path; restore re-creates/restores D3D7 surfaces and
+  the next present re-uploads the texture, with `gfxPxNeedsFullRepaint` armed.
+  Caps/kind are reported by `gfxPxPresenterInfo`; existing 565/RGB32 memory/GDI/
+  DD7-software paths, attach/standalone, damage/restore, and API behavior are
+  preserved. No app-specific presenter branch is required.
+- **D5 validation requirements** — `present_bench --d3d7-pixel-check` verifies
+  both 565/RGB32 texture update, 1:1/damage-rect readback, nearest scales 1..4,
+  and rejection of unapproved filters; `docs/development/ddraw-d3d7-validation.md`
+  records it (plus z9gb/z98view/undersanded target scaling/metrics) for the
+  mandatory D5 Win98/Pentium 4/DirectDraw7 matrix. No hardware pass is claimed
+  by D3; host Wine cannot create a D3D7 device in this container.
 
 ### Consumer migration and legacy `std_ddraw` status (Task M6)
 

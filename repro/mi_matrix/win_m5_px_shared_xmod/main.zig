@@ -1,6 +1,6 @@
 // win_m5_px_shared_xmod — Windows cross/Wine evidence for the C5 shared pixel
-// presenter, additive RGB32 surface, HWND accessor and pre-D3D7 nearest
-// scaling (1..4) on memory, GDI and Wine window paths.
+// presenter, additive RGB32 surface, HWND accessor and nearest scaling (1..4)
+// on memory, GDI and Wine window paths (D3D7 when available else GDI).
 //
 // Not in scripts/stdlib/expected_dirs.txt: Windows cross fixture driven by
 // scripts/stdlib/run_present_backend_fixtures.sh. The fixture-local GetPixel
@@ -110,17 +110,23 @@ pub fn main() void {
     px.gfxPxClose(gm);
     io.write("pxshared memory ok\n");
 
-    // Windowed RGB32 path (GDI or DDraw software, never D3D7 pre-Phase-D).
+    // Windowed RGB32 path: D3D7 when available, else GDI/DD software fallback.
     const g = px.gfxPxOpenRgb32("Z98 PX SHARED PROBE", @intCast(u32, W),
         @intCast(u32, H)) catch @panic("rgb32 window open");
     const hwnd = px.gfxPxWindowHandle(g);
     ck(@ptrToInt(hwnd) != 0, "window hwnd non-null");
     ck(@ptrToInt(hwnd) == @ptrToInt(g.opaque.win), "window hwnd matches state");
     const info = px.gfxPxPresenterInfo(g);
-    ck(@enumToInt(info.kind) != 3, "window presenter not d3d7");
-    ck(!strEq(info.name, "d3d7"), "window presenter name not d3d7");
-    ck(!info.caps.hardware_scroll and !info.caps.hardware_scale
-        and !info.caps.glyph_cache, "window caps pre-D3D7");
+    if (@enumToInt(info.kind) == 3) {
+        ck(strEq(info.name, "d3d7"), "window presenter name d3d7");
+        ck(!info.caps.hardware_scroll and info.caps.hardware_scale
+            and !info.caps.glyph_cache, "d3d7 window caps");
+    } else {
+        ck(@enumToInt(info.kind) == 2, "window presenter kind gdi");
+        ck(strEq(info.name, "gdi"), "window presenter name gdi");
+        ck(!info.caps.hardware_scroll and !info.caps.hardware_scale
+            and !info.caps.glyph_cache, "gdi window caps");
+    }
     lockAndFill(g, W, H);
     px.gfxPxDamage(g, 0, 0, W, H);
     io.write("pxshared windowed ok\n");

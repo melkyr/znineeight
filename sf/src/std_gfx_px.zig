@@ -12,9 +12,11 @@
 const core = @import("std_gfx_px_core.zig");
 const pal = @import("std_gfx_pal.zig");
 const pxpal = @import("std_gfx_px_pal.zig");
+const d3d7_pal = @import("std_gfx_d3d7_pal.zig");
 const gfx = @import("std_gfx.zig");
 const gpa_mod = @import("std_gpa.zig");
 const io = @import("std_io.zig");
+const os = @import("std_os.zig");
 
 pub const PxError = core.PxError;
 pub const Surface = core.Surface;
@@ -48,6 +50,141 @@ var g_mem_gpa: gpa_mod.Gpa = undefined;
 var g_mem_ptr: [*]u8 = undefined;
 var g_mem_cap: usize = 0;
 var g_mem_gpa_live: bool = false;
+
+var g_px_d3d7: d3d7_pal.D3d7 = undefined;
+var g_px_d3d7_active: bool = false;
+var g_px_d3d7_shared: bool = false;
+
+fn strEq(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
+fn envIs(name: []const u8, value: []const u8) bool {
+    if (os.env(name)) |v| return strEq(v, value);
+    return false;
+}
+
+// Startup pixel presenter preference: auto prefers D3D7 unless a CPU/software
+// fallback hook is forced; explicit Z98_GFX_PRESENTER=d3d7 always attempts it
+// and any other explicit value disables D3D7 (existing CPU/GDI/DD path).
+fn d3d7Preferred() bool {
+    if (os.env("Z98_GFX_PRESENTER")) |v| {
+        if (strEq(v, "d3d7")) return true;
+        if (!strEq(v, "auto")) return false;
+    }
+    if (envIs("Z98_GFX_SOFTWARE", "1")) return false;
+    if (envIs("Z98_GFX_FORCE_TEXT_FALLBACK", "1")) return false;
+    if (envIs("Z98_GFX_NO_GLYPH_CACHE", "1")) return false;
+    return true;
+}
+
+fn syncPresenterFallback(s: *core.GfxState) void {
+    if (core.pxCoreD3d7Active(s)) {
+        s.fallback = false;
+        return;
+    }
+    if (d3d7Preferred()) {
+        s.fallback = true;
+        return;
+    }
+    s.fallback = s.gdi_fallback;
+}
+
+fn dropD3d7(s: *core.GfxState) void {
+    if (g_px_d3d7_active) {
+        d3d7_pal.d3d7PixelDestroy(g_px_d3d7);
+        if (!g_px_d3d7_shared) d3d7_pal.d3d7Close(g_px_d3d7);
+        g_px_d3d7_active = false;
+        g_px_d3d7_shared = false;
+    }
+    core.pxCoreSetD3d7(s, false);
+}
+
+fn tryD3d7(s: *core.GfxState) void {
+    if (s.mem_only) return;
+    if (!d3d7Preferred()) {
+        core.pxCoreSetD3d7(s, false);
+        return;
+    }
+    if (@ptrToInt(s.win) == 0 or @ptrToInt(s.dd7) == 0 or
+        @ptrToInt(s.primary) == 0) {
+        return;
+    }
+    var d: d3d7_pal.D3d7 = undefined;
+    var shared = false;
+    if (d3d7_pal.d3d7CurrentFor(s.win, s.w, s.h)) |cur| {
+        d = cur;
+        shared = true;
+    } else {
+        const cfg = d3d7_pal.D3d7Config{
+            .hwnd = s.win,
+            .ddraw7 = s.dd7,
+            .primary = s.primary,
+            .client_w = s.w,
+            .client_h = s.h,
+            .atlas_w = 1024,
+            .atlas_h = 32,
+        };
+        d = d3d7_pal.d3d7Open(&cfg) catch return;
+        if (d3d7_pal.d3d7Lost(d)) {
+            d3d7_pal.d3d7Close(d);
+            return;
+        }
+    }
+    if (!d3d7_pal.d3d7PixelCreate(d, @enumToInt(s.format), s.w, s.h)) {
+        if (!shared) d3d7_pal.d3d7Close(d);
+        return;
+    }
+    g_px_d3d7 = d;
+    g_px_d3d7_active = true;
+    g_px_d3d7_shared = shared;
+    core.pxCoreSetD3d7(s, true);
+}
+
+fn uploadD3d7(s: *core.GfxState) bool {
+    if (!g_px_d3d7_active) return false;
+    if (@ptrToInt(s.px_surface) == 0 or s.h == 0) return false;
+    var pixels: *void = pal.nullHandle();
+    var pitch: i32 = 0;
+    if (!pxpal.pxLock(s.px_surface, &pixels, &pitch)) return false;
+    if (pitch <= 0) {
+        _ = pxpal.pxUnlock(s.px_surface);
+        return false;
+    }
+    const bpp: u32 = if (s.format == .rgb32) 4 else 2;
+    const row_bytes: usize = @intCast(usize, s.w) * @intCast(usize, bpp);
+    const pitch_u: usize = @intCast(usize, pitch);
+    if (pitch_u < row_bytes) {
+        _ = pxpal.pxUnlock(s.px_surface);
+        return false;
+    }
+    const len: usize = @intCast(usize, s.h - 1) * pitch_u + row_bytes;
+    const base: [*]const u8 = @ptrCast([*]const u8, pixels);
+    const ok = d3d7_pal.d3d7PixelUpdate(g_px_d3d7, base[0..len],
+        @intCast(u32, pitch));
+    if (!pxpal.pxUnlock(s.px_surface)) return false;
+    return ok;
+}
+
+fn d3d7ReadyUpload(s: *core.GfxState) bool {
+    if (!g_px_d3d7_active) return false;
+    if (d3d7_pal.d3d7Lost(g_px_d3d7)) {
+        if (!d3d7_pal.d3d7Restore(g_px_d3d7)) return false;
+        core.pxCoreMarkRestored(s);
+    }
+    return uploadD3d7(s);
+}
+
+fn d3d7RuntimeFallback(s: *core.GfxState) void {
+    dropD3d7(s);
+    core.pxCoreMarkRestored(s);
+    s.fallback = true;
+}
 
 fn ensureMemoryCanvas(need: usize) PxError![]u8 {
     if (need == 0) return error.OutOfMemory;
@@ -147,10 +284,12 @@ fn bind(s: *core.GfxState, pst: *pal.State, surface: *void, owned: bool,
     s.owned = owned;
     s.format = fmt;
     if (fmt == .rgb32) {
-        s.fallback = @ptrToInt(pst.primary) == 0 or !pxpal.pxPrimaryIsRgb32(pst.primary);
+        s.gdi_fallback = @ptrToInt(pst.primary) == 0 or !pxpal.pxPrimaryIsRgb32(pst.primary);
     } else {
-        s.fallback = @ptrToInt(pst.primary) == 0 or !pxpal.pxPrimaryIs565(pst.primary);
+        s.gdi_fallback = @ptrToInt(pst.primary) == 0 or !pxpal.pxPrimaryIs565(pst.primary);
     }
+    s.fallback = s.gdi_fallback;
+    s.d3d7_active = false;
     s.surface_lost = false;
     s.needs_full_repaint = false;
     s.unlocked_logged = false;
@@ -160,16 +299,19 @@ fn bind(s: *core.GfxState, pst: *pal.State, surface: *void, owned: bool,
     s.stage_w = 0;
     s.stage_h = 0;
     core.pxCoreStatsReset(s);
-    g_fallback_logged = s.fallback;
+    g_fallback_logged = s.gdi_fallback;
     // One-time backend evidence on process stdout, the same stream cell's
     // pal.logLine uses (logLine is a thin io.write wrapper); collectors read
     // stdout for both. Keep this exactly once per bind: a non-565 primary is
     // GDI from the start and must not log again on a later DD transition.
-    if (s.fallback) {
+    if (s.gdi_fallback) {
         io.write("gfxPx: backend=gdi\n");
     } else {
         io.write("gfxPx: backend=ddraw\n");
     }
+    if (g_px_d3d7_active) dropD3d7(s);
+    tryD3d7(s);
+    syncPresenterFallback(s);
 }
 
 // Standalone variable-size px window (w/h in 1..MAX_VIEW_W x MAX_VIEW_H).
@@ -427,8 +569,10 @@ fn gdiPresent(s: *core.GfxState, x: i32, y: i32, w: i32, h: i32) bool {
     return pxpal.pxGdiPresent565(s.win, s.px_surface, x, y, w, h);
 }
 
-// One present rect. DD-first; a lost primary is restored and retried once, and
-// any remaining DD failure permanently falls back to GDI with one transition log.
+// One present rect. D3D7 first when active; otherwise DD-first with a lost
+// primary restored/retried once, and any remaining DD failure permanently
+// falls back to GDI with one transition log. D3D7 failure falls back
+// transparently to the legacy path with a full-surface present.
 fn presentOne(g: *Gfx, x: i32, y: i32, w: i32, h: i32) void {
     const s = g.opaque;
     if (s.locked) {
@@ -443,11 +587,33 @@ fn presentOne(g: *Gfx, x: i32, y: i32, w: i32, h: i32) void {
             return;
         }
     }
+    var rx = x;
+    var ry = y;
+    var rw = w;
+    var rh = h;
+    if (g_px_d3d7_active) {
+        var d3_ok = false;
+        if (d3d7ReadyUpload(s)) {
+            d3_ok = d3d7_pal.d3d7PixelPresent(g_px_d3d7, x, y, w, h,
+                x, y, w, h, 0);
+        }
+        if (d3_ok) {
+            const forced = core.pxCoreNeedsFullRepaint(s);
+            s.damage_count = 0;
+            notePresent(s, 1, forced);
+            return;
+        }
+        d3d7RuntimeFallback(s);
+        rx = 0;
+        ry = 0;
+        rw = @intCast(i32, s.w);
+        rh = @intCast(i32, s.h);
+    }
     const forced = core.pxCoreNeedsFullRepaint(s);
-    if (s.fallback) {
+    if (s.gdi_fallback) {
         // GDI ignores the primary, and the px offscreen is system memory (it
         // does not become lost), so this path needs no DDERR retry.
-        if (!gdiPresent(s, x, y, w, h)) {
+        if (!gdiPresent(s, rx, ry, rw, rh)) {
             warnPresent(s, "gdi");
             return;
         }
@@ -455,26 +621,27 @@ fn presentOne(g: *Gfx, x: i32, y: i32, w: i32, h: i32) void {
         notePresent(s, 1, forced);
         return;
     }
-    var hr = pxpal.pxPresentRect(s.primary, s.win, s.px_surface, x, y, w, h);
+    var hr = pxpal.pxPresentRect(s.primary, s.win, s.px_surface, rx, ry, rw, rh);
     if (hr == pal.DDERR_SURFACELOST and !restored) {
         core.pxCoreMarkSurfaceLost(s);
         if (!gfxPxRestore(g)) {
             warnPresent(s, "restore");
             return;
         }
-        hr = pxpal.pxPresentRect(s.primary, s.win, s.px_surface, x, y, w, h);
+        hr = pxpal.pxPresentRect(s.primary, s.win, s.px_surface, rx, ry, rw, rh);
     }
     if (hr == 0) {
         s.damage_count = 0;
         notePresent(s, 1, forced);
         return;
     }
+    s.gdi_fallback = true;
     s.fallback = true;
     if (!g_fallback_logged) {
         g_fallback_logged = true;
         io.write("gfxPx: backend=gdi\n");
     }
-    if (!gdiPresent(s, x, y, w, h)) {
+    if (!gdiPresent(s, rx, ry, rw, rh)) {
         warnPresent(s, "dd+gdi");
         return;
     }
@@ -544,8 +711,9 @@ fn presentScaledDdraw(s: *core.GfxState, dw: u32, dh: u32, scale: u8) u32 {
 }
 
 // Additive RGB32 nearest-scaled present. Memory mode records the present in
-// the shared stats; windowed mode uses DD7 software scaling then the banded
-// GDI nearest fallback. Filter 0=nearest; other filters are reserved for D3D7.
+// the shared stats; windowed D3D7 renders a nearest-filtered quad, else DD7
+// software scaling then the banded GDI nearest fallback. Filter 0=nearest;
+// other filters (unapproved bilinear) are rejected.
 pub fn gfxPxPresentScaled(g: *Gfx, scale: u8, filter: u8) bool {
     const s = g.opaque;
     if (!s.opened or s.format != .rgb32) return false;
@@ -563,10 +731,25 @@ pub fn gfxPxPresentScaled(g: *Gfx, scale: u8, filter: u8) bool {
             return false;
         }
     }
-    const forced = core.pxCoreNeedsFullRepaint(s);
     const scaled = core.pxCoreScaledSize(s.w, s.h, scale);
     if (scaled.w == 0 or scaled.h == 0) return false;
-    if (!s.fallback) {
+    if (g_px_d3d7_active) {
+        var d3_ok = false;
+        if (d3d7ReadyUpload(s)) {
+            d3_ok = d3d7_pal.d3d7PixelPresent(g_px_d3d7, 0, 0,
+                @intCast(i32, scaled.w), @intCast(i32, scaled.h),
+                0, 0, @intCast(i32, s.w), @intCast(i32, s.h), filter);
+        }
+        if (d3_ok) {
+            const forced = core.pxCoreNeedsFullRepaint(s);
+            s.damage_count = 0;
+            notePresent(s, 1, forced);
+            return true;
+        }
+        d3d7RuntimeFallback(s);
+    }
+    const forced = core.pxCoreNeedsFullRepaint(s);
+    if (!s.gdi_fallback) {
         var hr = presentScaledDdraw(s, scaled.w, scaled.h, scale);
         if (hr == pal.DDERR_SURFACELOST and !restored) {
             core.pxCoreMarkSurfaceLost(s);
@@ -581,6 +764,7 @@ pub fn gfxPxPresentScaled(g: *Gfx, scale: u8, filter: u8) bool {
             notePresent(s, 1, forced);
             return true;
         }
+        s.gdi_fallback = true;
         s.fallback = true;
         if (!g_fallback_logged) {
             g_fallback_logged = true;
@@ -623,6 +807,37 @@ pub fn gfxPxPresentRects(g: *Gfx, rects: []const PxRect) void {
     }
     const n = core.pxCoreCoalesceRects(rects, g_present_rects[0..],
         @intCast(i32, s.w), @intCast(i32, s.h));
+    if (n <= 0) return;
+    if (g_px_d3d7_active) {
+        if (!d3d7ReadyUpload(s)) {
+            d3d7RuntimeFallback(s);
+            presentOne(g, 0, 0, @intCast(i32, s.w), @intCast(i32, s.h));
+            return;
+        }
+        if (core.pxCoreNeedsFullRepaint(s)) {
+            presentOne(g, 0, 0, @intCast(i32, s.w), @intCast(i32, s.h));
+            return;
+        }
+        var d3_ok = true;
+        var di: i32 = 0;
+        while (di < n) : (di += 1) {
+            const r = g_present_rects[@intCast(usize, di)];
+            if (!d3d7_pal.d3d7PixelPresent(g_px_d3d7, r.x, r.y, r.w, r.h,
+                r.x, r.y, r.w, r.h, 0)) {
+                d3_ok = false;
+                break;
+            }
+            const forced = core.pxCoreNeedsFullRepaint(s);
+            notePresent(s, 1, forced);
+        }
+        if (d3_ok) {
+            s.damage_count = 0;
+            return;
+        }
+        d3d7RuntimeFallback(s);
+        presentOne(g, 0, 0, @intCast(i32, s.w), @intCast(i32, s.h));
+        return;
+    }
     var i: i32 = 0;
     while (i < n) : (i += 1) {
         const r = g_present_rects[@intCast(usize, i)];
@@ -644,11 +859,20 @@ pub fn gfxPxRestore(g: *Gfx) bool {
     const px_null = @ptrToInt(s.px_surface) == 0;
     const px_lost = px_null or core.pxCoreSurfaceLost(s) or pal.surfaceIsLost(s.px_surface);
     const primary_lost = pal.surfaceIsLost(s.primary);
-    if (!px_lost and !primary_lost) return true;
+    const d3d7_lost = g_px_d3d7_active and d3d7_pal.d3d7Lost(g_px_d3d7);
+    if (!px_lost and !primary_lost and !d3d7_lost) return true;
     core.pxCoreMarkSurfaceLost(s);
     if (s.locked) {
         if (!px_null and !pxpal.pxUnlock(s.px_surface)) return false;
         s.locked = false;
+    }
+    if (d3d7_lost) {
+        if (!d3d7_pal.d3d7Restore(g_px_d3d7)) {
+            dropD3d7(s);
+            s.fallback = true;
+        } else {
+            core.pxCoreMarkRestored(s);
+        }
     }
     if (px_lost) {
         releaseStage(s);
@@ -666,16 +890,21 @@ pub fn gfxPxRestore(g: *Gfx) bool {
     }
     var primary_ok = true;
     if (primary_lost) {
-        primary_ok = pal.surfaceRestore(s.primary);
-        if (!primary_ok and !s.fallback) return false;
+        if (pal.surfaceIsLost(s.primary)) {
+            primary_ok = pal.surfaceRestore(s.primary);
+            if (!primary_ok and pal.surfaceIsLost(s.primary) and !s.gdi_fallback) {
+                return false;
+            }
+        }
     }
     if (primary_ok) {
         if (s.format == .rgb32) {
-            s.fallback = @ptrToInt(s.primary) == 0 or !pxpal.pxPrimaryIsRgb32(s.primary);
+            s.gdi_fallback = @ptrToInt(s.primary) == 0 or !pxpal.pxPrimaryIsRgb32(s.primary);
         } else {
-            s.fallback = @ptrToInt(s.primary) == 0 or !pxpal.pxPrimaryIs565(s.primary);
+            s.gdi_fallback = @ptrToInt(s.primary) == 0 or !pxpal.pxPrimaryIs565(s.primary);
         }
     }
+    syncPresenterFallback(s);
     core.pxCoreMarkRestored(s);
     return true;
 }
@@ -711,6 +940,7 @@ pub fn gfxPxClose(g: *Gfx) void {
             s.locked = false;
         }
         releaseStage(s);
+        dropD3d7(s);
         pxpal.pxRelease(s.px_surface);
         s.px_surface = pal.nullHandle();
         if (s.owned) pal.close(&g_px_win_state);
@@ -729,6 +959,9 @@ pub fn gfxPxClose(g: *Gfx) void {
     s.surface_lost = false;
     s.needs_full_repaint = false;
     s.damage_count = 0;
+    s.fallback = false;
+    s.gdi_fallback = false;
+    s.d3d7_active = false;
     s.stage_surface = pal.nullHandle();
     s.stage_w = 0;
     s.stage_h = 0;

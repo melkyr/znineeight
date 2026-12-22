@@ -560,12 +560,13 @@ if [ -x /usr/bin/time ]; then
         if awk -F'\t' '
             NF == 21 && $1 == "PRESENT_METRIC" && $2 == "version=2" \
             && $3 == "mode=shared" && $4 == "scenario=pixel_scale" \
-            && $5 == "app=z9gb" && $7 == "presenter=gdi" \
-            && ($8 == "fallback=0" || $8 == "fallback=1") \
+            && $5 == "app=z9gb" \
+            && (($7 == "presenter=gdi" && ($8 == "fallback=0" || $8 == "fallback=1")) \
+                || ($7 == "presenter=d3d7" && $8 == "fallback=0")) \
             && $11 == "presents=60" { ok = 1 }
             END { exit ok ? 0 : 1 }
         ' "$BLOG" 2>/dev/null; then
-            pass_case "z9gb shared bench scale=$bs schema (gdi presents=60)"
+            pass_case "z9gb shared bench scale=$bs schema (gdi/d3d7 presents=60)"
         else
             fail_case "z9gb shared bench scale=$bs schema mismatch"
             grep '^PRESENT_METRIC' "$BLOG" 2>/dev/null | sed 's/^/       /'

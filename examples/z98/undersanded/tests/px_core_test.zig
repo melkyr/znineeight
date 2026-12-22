@@ -935,7 +935,42 @@ fn tDamageCoalesceRestoreFlags() bool {
     return !core.pxCoreNeedsFullRepaint(g.opaque);
 }
 
+fn tD3d7PixelContract() bool {
+    if (!core.pxCorePixelFormatOk(@enumToInt(core.PixelFormat.rgb565))) return false;
+    if (!core.pxCorePixelFormatOk(@enumToInt(core.PixelFormat.rgb32))) return false;
+    if (core.pxCorePixelFormatOk(2)) return false;
+    if (core.pxCorePixelFormatBpp(@enumToInt(core.PixelFormat.rgb565)) != 2) return false;
+    if (core.pxCorePixelFormatBpp(@enumToInt(core.PixelFormat.rgb32)) != 4) return false;
+    if (!core.pxCoreD3d7PixelFilterOk(0)) return false;
+    if (core.pxCoreD3d7PixelFilterOk(1)) return false;
+    if (!core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 8, 4, 0, 0, 8, 4, 0)) return false;
+    if (!core.pxCoreD3d7PresentRectOk(8, 4, 2, 1, 3, 2, 2, 1, 3, 2, 0)) return false;
+    if (!core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 32, 16, 0, 0, 8, 4, 0)) return false;
+    if (core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 8, 4, 0, 0, 8, 4, 1)) return false;
+    if (core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 8, 4, 1, 0, 8, 4, 0)) return false;
+    if (core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 8, 4, 0, 1, 8, 4, 0)) return false;
+    if (core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 0, 4, 0, 0, 8, 4, 0)) return false;
+
+    const g = core.gfxPxOpenRgb32Memory(16, 16, core_canvas[0..]) catch return false;
+    const info0 = core.gfxPxPresenterInfo(g);
+    if (@enumToInt(info0.kind) != 0 or info0.name.len != 6) return false;
+    if (core.pxCoreD3d7Active(g.opaque)) return false;
+    core.pxCoreSetD3d7(g.opaque, true);
+    if (!core.pxCoreD3d7Active(g.opaque)) return false;
+    const info1 = core.gfxPxPresenterInfo(g);
+    if (@enumToInt(info1.kind) != 3) return false;
+    if (info1.name.len != 4 or info1.name[0] != 'd' or info1.name[1] != '3' or
+        info1.name[2] != 'd' or info1.name[3] != '7') return false;
+    if (!info1.caps.hardware_scale or info1.caps.hardware_scroll or
+        info1.caps.glyph_cache) return false;
+    core.pxCoreSetD3d7(g.opaque, false);
+    const info2 = core.gfxPxPresenterInfo(g);
+    return @enumToInt(info2.kind) == 0;
+}
+
 pub fn main() void {
+    report("d3d7_pixel_contract", tD3d7PixelContract());
+
     report("memory_open_dimensions", tOpenMemory());
     report("repaint_flag_set_clear", tRepaintFlagSemantics());
     report("lut_565_anchors", tLutAnchors());

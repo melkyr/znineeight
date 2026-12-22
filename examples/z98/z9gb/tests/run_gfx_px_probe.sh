@@ -290,7 +290,9 @@ else
 fi
 
 wineserver -k >/dev/null 2>&1 || true
-if timeout 180 xvfb-run -a -s "-screen 0 1024x768x24" \
+# This probe keeps pinning the pre-D3D7 GDI/DD software RGB32 scaling path;
+# D3D7 pixel exactness is covered by present_bench --d3d7-pixel-check.
+if Z98_GFX_PRESENTER=gdi timeout 180 xvfb-run -a -s "-screen 0 1024x768x24" \
     wine "$EXE" >"$OUT/run.log" 2>&1; then
     pass_case "windowed shared RGB32 probe exited 0"
 else

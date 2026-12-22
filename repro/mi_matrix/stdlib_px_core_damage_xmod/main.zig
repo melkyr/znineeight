@@ -308,10 +308,81 @@ fn testDamageStats() void {
     ck(!core.pxCoreNeedsFullRepaint(go.opaque), "clear full repaint");
 }
 
+fn testD3d7PixelContract() void {
+    ck(core.pxCorePixelFormatOk(@enumToInt(core.PixelFormat.rgb565)),
+        "d3d7 format rgb565");
+    ck(core.pxCorePixelFormatOk(@enumToInt(core.PixelFormat.rgb32)),
+        "d3d7 format rgb32");
+    ck(!core.pxCorePixelFormatOk(2), "d3d7 format reject 2");
+    ck(!core.pxCorePixelFormatOk(255), "d3d7 format reject 255");
+    ck(core.pxCorePixelFormatBpp(@enumToInt(core.PixelFormat.rgb565)) == 2,
+        "d3d7 bpp 565");
+    ck(core.pxCorePixelFormatBpp(@enumToInt(core.PixelFormat.rgb32)) == 4,
+        "d3d7 bpp 32");
+    ck(core.pxCorePixelFormatBpp(2) == 0, "d3d7 bpp invalid");
+
+    ck(core.pxCoreD3d7PixelFilterOk(0), "d3d7 filter nearest ok");
+    ck(!core.pxCoreD3d7PixelFilterOk(1), "d3d7 filter bilinear rejected");
+    ck(!core.pxCoreD3d7PixelFilterOk(2), "d3d7 filter other rejected");
+
+    // 1:1 full and damage-rect geometry equivalence, plus scaled destination
+    // outside the texture/client bounds (target clipping is the caller's job).
+    ck(core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 8, 4, 0, 0, 8, 4, 0),
+        "d3d7 present 1:1 full");
+    ck(core.pxCoreD3d7PresentRectOk(8, 4, 2, 1, 3, 2, 2, 1, 3, 2, 0),
+        "d3d7 present damage rect");
+    ck(core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 32, 16, 0, 0, 8, 4, 0),
+        "d3d7 present scaled dest");
+    ck(!core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 8, 4, 0, 0, 8, 4, 1),
+        "d3d7 present rejects bilinear");
+    ck(!core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 8, 4, 1, 0, 8, 4, 0),
+        "d3d7 present source x bounds");
+    ck(!core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 8, 4, 0, 1, 8, 4, 0),
+        "d3d7 present source y bounds");
+    ck(!core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 0, 4, 0, 0, 8, 4, 0),
+        "d3d7 present zero dest");
+    ck(!core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 8, 4, 0, 0, 0, 4, 0),
+        "d3d7 present zero source");
+    ck(!core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 8, 4, -1, 0, 4, 4, 0),
+        "d3d7 present negative source");
+
+    // Nearest scale mapping matches the shared CPU/GDI scale rule.
+    var s: u8 = 1;
+    while (s <= 4) : (s += 1) {
+        ck(core.pxCoreScaleValid(s, 0), "d3d7 scale valid");
+        ck(!core.pxCoreScaleValid(s, 1), "d3d7 scale bilinear invalid");
+        const sz = core.pxCoreScaledSize(8, 4, s);
+        ck(sz.w == 8 * @intCast(u32, s) and sz.h == 4 * @intCast(u32, s),
+            "d3d7 scaled size");
+        ck(core.pxCoreScaleMap(@intCast(i32, s) - 1, s) == 0,
+            "d3d7 scaled map first");
+        ck(core.pxCoreScaleMap(@intCast(i32, s), s) == 1,
+            "d3d7 scaled map boundary");
+    }
+
+    const g = core.gfxPxOpenRgb32Memory(16, 16, g_canvas[0..]) catch @panic("d3d7 info open");
+    const info0 = core.gfxPxPresenterInfo(g);
+    ck(@enumToInt(info0.kind) == 0 and strEq(info0.name, "memory"),
+        "d3d7 info memory default");
+    ck(!core.pxCoreD3d7Active(g.opaque), "d3d7 active default false");
+    core.pxCoreSetD3d7(g.opaque, true);
+    ck(core.pxCoreD3d7Active(g.opaque), "d3d7 active set");
+    const info1 = core.gfxPxPresenterInfo(g);
+    ck(@enumToInt(info1.kind) == 3 and strEq(info1.name, "d3d7"),
+        "d3d7 info kind/name");
+    ck(info1.caps.hardware_scale and !info1.caps.hardware_scroll
+        and !info1.caps.glyph_cache, "d3d7 info caps");
+    core.pxCoreSetD3d7(g.opaque, false);
+    const info2 = core.gfxPxPresenterInfo(g);
+    ck(@enumToInt(info2.kind) == 0 and strEq(info2.name, "memory"),
+        "d3d7 info back memory");
+}
+
 pub fn main() void {
     testOpenLayout();
     testFill32();
     testScaleHelpers();
     testDamageStats();
+    testD3d7PixelContract();
     std.io.write("px core damage ok\n");
 }

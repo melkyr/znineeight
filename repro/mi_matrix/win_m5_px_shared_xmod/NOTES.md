@@ -14,9 +14,11 @@ scaling (scale 1..4).
   accepts scale 1..4 with filter 0, rejects scale 0/5 and reserved filter 1,
   and stats report 4 presents/4 pixel rects.
 - Windowed path: `gfxPxOpenRgb32` 160x120, `gfxPxWindowHandle` is the native
-  HWND (`g.opaque.win`), presenter info is never `d3d7` and caps are false
-  pre-D3D7, RGB32 lock/unlock fills a deterministic lane pattern, and
-  `gfxPxPresentScaled` succeeds for scale 1..4 (invalid args rejected).
+  HWND (`g.opaque.win`), presenter info is `d3d7` with `hardware_scale=true`
+  (other caps false) when the D3D7 device is available, else `gdi` with all
+  caps false on host Wine/forced fallback; RGB32 lock/unlock fills a
+  deterministic lane pattern, and `gfxPxPresentScaled` succeeds for scale 1..4
+  (invalid args rejected).
 - GDI/Wine readback: the fixture calls the GDI nearest-scaled present directly
   with scale 2 (same evidence pattern as `win_m3_px_variable_xmod`) and reads
   back pixels through a fixture-local `GetPixel` declaration to prove the

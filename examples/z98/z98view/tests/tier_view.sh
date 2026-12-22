@@ -213,7 +213,7 @@ expect_line() {
     return 1
 }
 
-# check_bench_log <log> <mode> <presenter> <frames> <fallback>
+# check_bench_log <log> <mode> <presenter|auto> <frames> <fallback>
 check_bench_log() {
     BLOG=$1
     BMODE=$2
@@ -223,18 +223,26 @@ check_bench_log() {
     awk -F '\t' -v mode="$BMODE" -v pres="$BPRES" -v fr="$BFRAMES" \
         -v fb="$BFALLBACK" '
         $1 != "PRESENT_METRIC" { next }
-        $2 != "version=2" || $3 != ("mode=" mode) { bad = 1 }
-        NF != 21 { bad = 1 }
-        $4 != "scenario=pixel_pan" && $4 != "scenario=pixel_scale" { bad = 1 }
-        $5 != "app=z98view" { bad = 1 }
-        $6 !~ /^hardware=/ { bad = 1 }
-        $7 != ("presenter=" pres) { bad = 1 }
-        fb != "any" && $8 != ("fallback=" fb) { bad = 1 }
-        fb == "any" && $8 !~ /^fallback=[01]$/ { bad = 1 }
-        $9 != "cells=0" || $10 != "runs=0" || $11 != ("presents=" fr) { bad = 1 }
-        $12 != "skips=0" { bad = 1 }
-        { n++; if (n == 1 && $4 != "scenario=pixel_pan") bad = 1
-          if (n == 2 && $4 != "scenario=pixel_scale") bad = 1 }
+        {
+            if ($2 != "version=2" || $3 != ("mode=" mode)) bad = 1
+            if (NF != 21) bad = 1
+            if ($4 != "scenario=pixel_pan" && $4 != "scenario=pixel_scale") bad = 1
+            if ($5 != "app=z98view") bad = 1
+            if ($6 !~ /^hardware=/) bad = 1
+            if (pres == "auto") {
+                if (!(($7 == "presenter=gdi" && $8 == "fallback=1") ||
+                      ($7 == "presenter=d3d7" && $8 == "fallback=0"))) bad = 1
+            } else {
+                if ($7 != ("presenter=" pres)) bad = 1
+                if (fb != "any" && $8 != ("fallback=" fb)) bad = 1
+                if (fb == "any" && $8 !~ /^fallback=[01]$/) bad = 1
+            }
+            if ($9 != "cells=0" || $10 != "runs=0" || $11 != ("presents=" fr)) bad = 1
+            if ($12 != "skips=0") bad = 1
+            n++
+            if (n == 1 && $4 != "scenario=pixel_pan") bad = 1
+            if (n == 2 && $4 != "scenario=pixel_scale") bad = 1
+        }
         END { if (n != 2) bad = 1; exit bad ? 1 : 0 }
     ' "$BLOG"
 }
@@ -619,7 +627,7 @@ cp "$FIX/img_big.png" "$D/input.png"
 run_app "$D" "input.png" --present-bench --windowed --mode shared \
     --scenario all --frames 5 --verify
 RC=$?
-if [ "$RC" -eq 0 ] && check_bench_log "$D/run.log" shared gdi 5 any; then
+if [ "$RC" -eq 0 ] && check_bench_log "$D/run.log" shared auto 5 any; then
     pass_case "z98view --present-bench windowed shared: schema + pan/scale"
 else
     fail_case "z98view windowed shared bench (rc=$RC)"

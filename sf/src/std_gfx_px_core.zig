@@ -110,6 +110,8 @@ pub const GfxState = struct {
     locked: bool,
     owned: bool,
     fallback: bool,
+    gdi_fallback: bool,
+    d3d7_active: bool,
     surface_lost: bool,
     needs_full_repaint: bool,
     unlocked_logged: bool,
@@ -177,15 +179,72 @@ pub fn pxCoreStatsReset(s: *GfxState) void {
 pub fn pxCorePresenterInfo(s: *GfxState) PresenterInfo {
     var kind: PresenterKind = .memory;
     if (!s.mem_only) kind = .gdi;
+    var hardware_scale = false;
+    if (s.d3d7_active) {
+        kind = .d3d7;
+        hardware_scale = true;
+    }
     return PresenterInfo{
         .kind = kind,
         .caps = PresenterCaps{
             .hardware_scroll = false,
-            .hardware_scale = false,
+            .hardware_scale = hardware_scale,
             .glyph_cache = false,
         },
         .name = std_present.presenterName(kind),
     };
+}
+
+pub fn pxCoreSetD3d7(s: *GfxState, active: bool) void {
+    s.d3d7_active = active;
+    if (active) s.fallback = false;
+}
+
+pub fn pxCoreD3d7Active(s: *GfxState) bool {
+    return s.d3d7_active;
+}
+
+pub fn pxCorePixelFormatOk(format: u8) bool {
+    return format == @enumToInt(PixelFormat.rgb565) or
+        format == @enumToInt(PixelFormat.rgb32);
+}
+
+pub fn pxCorePixelFormatBpp(format: u8) u32 {
+    if (format == @enumToInt(PixelFormat.rgb565)) return 2;
+    if (format == @enumToInt(PixelFormat.rgb32)) return 4;
+    return 0;
+}
+
+pub fn pxCoreD3d7PixelFilterOk(filter: u8) bool {
+    return filter == 0;
+}
+
+// Validate a D3D7 pixel present request against the texture and shared
+// nearest-only filter rule. Destination coordinates may extend past the
+// target/client for scaled clipping; the source rect must be inside the
+// texture and 1:1/damage presents pass matching dest/source rects.
+pub fn pxCoreD3d7PresentRectOk(tex_w: u32, tex_h: u32,
+    x: i32, y: i32, w: i32, h: i32,
+    sx: i32, sy: i32, sw: i32, sh: i32, filter: u8) bool {
+    if (!pxCoreD3d7PixelFilterOk(filter)) return false;
+    if (tex_w == 0 or tex_h == 0) return false;
+    if (w <= 0 or h <= 0 or sw <= 0 or sh <= 0) return false;
+    if (sx < 0 or sy < 0) return false;
+    const tw: u64 = @intCast(u64, tex_w);
+    const th: u64 = @intCast(u64, tex_h);
+    const sxu: u64 = @intCast(u64, sx);
+    const syu: u64 = @intCast(u64, sy);
+    const swu: u64 = @intCast(u64, sw);
+    const shu: u64 = @intCast(u64, sh);
+    if (sxu + swu > tw) return false;
+    if (syu + shu > th) return false;
+    const xu: i64 = @intCast(i64, x);
+    const yu: i64 = @intCast(i64, y);
+    const wu: i64 = @intCast(i64, w);
+    const hu: i64 = @intCast(i64, h);
+    if (xu < -32768 or yu < -32768 or xu > 32767 or yu > 32767) return false;
+    if (xu + wu > 32767 or yu + hu > 32767) return false;
+    return true;
 }
 
 // Surface-lost / full-repaint flag state lives in the shared GfxState so the
@@ -824,6 +883,8 @@ pub fn gfxPxOpenMemory(w: u32, h: u32, pixels: []u8) PxError!*Gfx {
     s.locked = false;
     s.owned = false;
     s.fallback = false;
+    s.gdi_fallback = false;
+    s.d3d7_active = false;
     s.surface_lost = false;
     s.needs_full_repaint = false;
     s.unlocked_logged = false;
@@ -860,6 +921,8 @@ pub fn gfxPxOpenRgb32Memory(w: u32, h: u32, pixels: []u8) PxError!*Gfx {
     s.locked = false;
     s.owned = false;
     s.fallback = false;
+    s.gdi_fallback = false;
+    s.d3d7_active = false;
     s.surface_lost = false;
     s.needs_full_repaint = false;
     s.unlocked_logged = false;
