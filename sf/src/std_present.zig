@@ -474,6 +474,84 @@ pub fn d3d7CountRunQuads(runs: []const std_cell.Run, cols: u16, rows: u16,
     return true;
 }
 
+pub const D3D7_SCROLL_COPY_MAX_BYTES: u64 = 2 * 1024 * 1024;
+
+pub const D3d7ScrollPlan = struct {
+    needs_shift: bool,
+    src_x: u32,
+    src_y: u32,
+    src_w: u32,
+    src_h: u32,
+    dst_x: i32,
+    dst_y: i32,
+    dst_w: i32,
+    dst_h: i32,
+};
+
+// Bound the optional second offscreen scroll-copy surface to the presenter
+// memory budget; larger clients transparently fall back to full redraw.
+pub fn d3d7ScrollCopyBudgetOk(w: u32, h: u32, bpp: u32) bool {
+    if (w == 0 or h == 0 or bpp == 0) return false;
+    const limit: u64 = D3D7_SCROLL_COPY_MAX_BYTES;
+    const wu: u64 = @intCast(u64, w);
+    const hu: u64 = @intCast(u64, h);
+    const bu: u64 = @intCast(u64, bpp);
+    if (wu > limit / hu) return false;
+    const wh: u64 = wu * hu;
+    if (bu > limit / wh) return false;
+    return wh * bu <= limit;
+}
+
+// Validate a cell-unit scroll rect against the fixed 8x16 client grid and
+// compute the pixel copy/draw rectangles for the retained D3D7 target. A zero
+// or over-height shift reports needs_shift=false (the exposed band is the whole
+// rect, so the caller's forced repaint already covers it).
+pub fn d3d7CellScrollPlan(x: i32, y: i32, w: i32, h: i32, dy: i32,
+    client_w: u32, client_h: u32, out: *D3d7ScrollPlan) bool {
+    out.needs_shift = false;
+    out.src_x = 0;
+    out.src_y = 0;
+    out.src_w = 0;
+    out.src_h = 0;
+    out.dst_x = 0;
+    out.dst_y = 0;
+    out.dst_w = 0;
+    out.dst_h = 0;
+    if (client_w == 0 or client_h == 0) return false;
+    if (x < 0 or y < 0 or w <= 0 or h <= 0) return false;
+    const gw: i64 = @intCast(i64, D3D7_GLYPH_W);
+    const gh: i64 = @intCast(i64, D3D7_GLYPH_H);
+    const px: i64 = @intCast(i64, x) * gw;
+    const py: i64 = @intCast(i64, y) * gh;
+    const pw: i64 = @intCast(i64, w) * gw;
+    const ph: i64 = @intCast(i64, h) * gh;
+    const cw: i64 = @intCast(i64, client_w);
+    const ch: i64 = @intCast(i64, client_h);
+    if (px < 0 or py < 0 or pw <= 0 or ph <= 0) return false;
+    if (px + pw > cw or py + ph > ch) return false;
+    if (dy == 0 or dy >= h or dy <= -h) return true;
+    const dpy: i64 = @intCast(i64, dy) * gh;
+    const shift: i64 = if (dpy < 0) -dpy else dpy;
+    const run_h: i64 = ph - shift;
+    if (run_h <= 0) return true;
+    out.needs_shift = true;
+    out.src_w = @intCast(u32, pw);
+    out.src_h = @intCast(u32, run_h);
+    out.src_x = @intCast(u32, px);
+    if (dy > 0) {
+        out.src_y = @intCast(u32, py);
+        out.dst_x = @intCast(i32, px);
+        out.dst_y = @intCast(i32, py + shift);
+    } else {
+        out.src_y = @intCast(u32, py + shift);
+        out.dst_x = @intCast(i32, px);
+        out.dst_y = @intCast(i32, py);
+    }
+    out.dst_w = @intCast(i32, pw);
+    out.dst_h = @intCast(i32, run_h);
+    return true;
+}
+
 pub fn d3d7StatusName(status: D3d7Status) []const u8 {
     if (status == .unavailable) {
         var s: []const u8 = "unavailable";

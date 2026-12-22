@@ -519,7 +519,29 @@ fn testD3d7PixelContract() void {
     var readbuf: [256]u8 = undefined;
     ck("d3d7_host_read32_false",
         !d3d7.d3d7ReadTarget32(d, 0, 0, 8, 4, readbuf[0..], 32));
+    ck("d3d7_host_scroll_false", !d3d7.d3d7CellScroll(d, 0, 0, 8, 4, -1));
+    ck("d3d7_host_scroll_zero_false", !d3d7.d3d7CellScroll(d, 0, 0, 8, 4, 0));
     d3d7.d3d7PixelDestroy(d);
+}
+
+fn testPresenterKeys() void {
+    const names = [_][]const u8{ "memory", "glyph", "gdi", "d3d7" };
+    var buf: [1024]u8 = undefined;
+    var i: usize = 0;
+    while (i < names.len) : (i += 1) {
+        var s = baseSample();
+        s.mode = "shared";
+        s.scenario = "cell_scroll";
+        s.presenter = names[i];
+        s.fallback = i == 2 or i == 3;
+        const line = metrics.formatLine(&s, buf[0..]) orelse {
+            ck("presenter_key_format", false);
+            continue;
+        };
+        var p: metrics.Sample = undefined;
+        ck("presenter_key_roundtrip", metrics.parseLine(line, &p) and
+            eq(p.presenter, names[i]) and p.fallback == s.fallback);
+    }
 }
 
 fn run() void {
@@ -528,6 +550,7 @@ fn run() void {
     testScenarios();
     testMouseMotion();
     testModelOutcomes();
+    testPresenterKeys();
     testD3d7PixelContract();
     if (g_fail != 0) {
         std.io.write("present_bench_test FAIL\n");

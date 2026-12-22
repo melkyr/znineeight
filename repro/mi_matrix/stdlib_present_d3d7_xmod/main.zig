@@ -465,6 +465,60 @@ fn testSelectionStatusCleanup() void {
     ck(strEq(std_present.d3d7FailureName(.out_of_memory), "out_of_memory"), "failure name oom");
 }
 
+fn testScrollPlan() void {
+    ck(std_present.D3D7_SCROLL_COPY_MAX_BYTES == 2097152, "scroll budget constant");
+    ck(std_present.d3d7ScrollCopyBudgetOk(640, 480, 2), "scroll budget 640x480 565");
+    ck(std_present.d3d7ScrollCopyBudgetOk(800, 640, 2), "scroll budget 800x640 565");
+    ck(std_present.d3d7ScrollCopyBudgetOk(1024, 1024, 2), "scroll budget exact limit");
+    ck(!std_present.d3d7ScrollCopyBudgetOk(1025, 1024, 2), "scroll budget over limit");
+    ck(!std_present.d3d7ScrollCopyBudgetOk(0, 480, 2), "scroll budget zero width");
+    ck(!std_present.d3d7ScrollCopyBudgetOk(640, 0, 2), "scroll budget zero height");
+    ck(!std_present.d3d7ScrollCopyBudgetOk(640, 480, 0), "scroll budget zero bpp");
+    ck(!std_present.d3d7ScrollCopyBudgetOk(0xFFFFFFFF, 0xFFFFFFFF, 2),
+        "scroll budget overflow reject");
+
+    var p: std_present.D3d7ScrollPlan = undefined;
+    ck(std_present.d3d7CellScrollPlan(1, 1, 4, 3, 1, 64, 64, &p),
+        "scroll plan down ok");
+    ck(p.needs_shift and p.src_x == 8 and p.src_y == 16 and
+        p.src_w == 32 and p.src_h == 32, "scroll plan down src");
+    ck(p.dst_x == 8 and p.dst_y == 32 and p.dst_w == 32 and p.dst_h == 32,
+        "scroll plan down dst");
+
+    ck(std_present.d3d7CellScrollPlan(1, 1, 4, 3, -2, 64, 64, &p),
+        "scroll plan up ok");
+    ck(p.needs_shift and p.src_x == 8 and p.src_y == 48 and
+        p.src_w == 32 and p.src_h == 16, "scroll plan up src");
+    ck(p.dst_x == 8 and p.dst_y == 16 and p.dst_w == 32 and p.dst_h == 16,
+        "scroll plan up dst");
+
+    ck(std_present.d3d7CellScrollPlan(0, 0, 8, 4, 0, 64, 64, &p) and
+        !p.needs_shift, "scroll plan zero dy");
+    ck(std_present.d3d7CellScrollPlan(0, 0, 8, 4, 4, 64, 64, &p) and
+        !p.needs_shift, "scroll plan full down exposed");
+    ck(std_present.d3d7CellScrollPlan(0, 0, 8, 4, -4, 64, 64, &p) and
+        !p.needs_shift, "scroll plan full up exposed");
+    ck(std_present.d3d7CellScrollPlan(0, 0, 8, 4, 9, 64, 64, &p) and
+        !p.needs_shift, "scroll plan over-height exposed");
+
+    ck(!std_present.d3d7CellScrollPlan(-1, 0, 8, 4, 1, 64, 64, &p),
+        "scroll plan reject negative x");
+    ck(!std_present.d3d7CellScrollPlan(0, -1, 8, 4, 1, 64, 64, &p),
+        "scroll plan reject negative y");
+    ck(!std_present.d3d7CellScrollPlan(0, 0, 0, 4, 1, 64, 64, &p),
+        "scroll plan reject zero width");
+    ck(!std_present.d3d7CellScrollPlan(0, 0, 8, 0, 1, 64, 64, &p),
+        "scroll plan reject zero height");
+    ck(!std_present.d3d7CellScrollPlan(7, 0, 2, 4, 1, 64, 64, &p),
+        "scroll plan reject x overflow");
+    ck(!std_present.d3d7CellScrollPlan(0, 3, 8, 2, 1, 64, 64, &p),
+        "scroll plan reject y overflow");
+    ck(!std_present.d3d7CellScrollPlan(0, 0, 8, 4, 1, 0, 64, &p),
+        "scroll plan reject zero client width");
+    ck(!std_present.d3d7CellScrollPlan(0, 0, 8, 4, 1, 64, 0, &p),
+        "scroll plan reject zero client height");
+}
+
 pub fn main() void {
     testConstants();
     testGlyphLayout();
@@ -472,6 +526,7 @@ pub fn main() void {
     testMaskContrast();
     testColorsAndQuads();
     testCellBatchPlanning();
+    testScrollPlan();
     testSelectionStatusCleanup();
     std.io.write("present d3d7 ok\n");
 }

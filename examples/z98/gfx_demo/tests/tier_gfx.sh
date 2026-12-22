@@ -515,9 +515,13 @@ else
             'ok - shared window present' 'ok - shared idle zero presents' \
             'ok - shared generation cache' 'ok - shared theme invalidation' \
             'ok - shared sink' 'ok - shared scroll' \
+            'ok - shared scroll overlays-gutter-selection' \
+            'ok - shared restore full repaint' \
             'ok - shared resize invalidation' 'ok - shared reopen'; do
             grep -qx "$pat" "$SHARED_LOG" || SHARED_OK=0
         done
+        SHARED_HASH="$(sed -n 's/^shared scroll hash=//p' "$SHARED_LOG" | tail -1)"
+        [ -n "$SHARED_HASH" ] || SHARED_OK=0
         if [ "$SHARED_RC" -eq 0 ] && [ "$SHARED_OK" -eq 1 ]; then
             pass_case "shared cell presenter stats/invalidation/scroll/dump/work mapping"
         else
@@ -536,6 +540,8 @@ else
             ! grep -q '^FAIL - ' "$SHARED_GDI_LOG" || SHARED_GDI_OK=0
             grep -qx 'shared info kind=gdi glyph_cache=0' "$SHARED_GDI_LOG" || SHARED_GDI_OK=0
             grep -qx 'ok - shared scroll' "$SHARED_GDI_LOG" || SHARED_GDI_OK=0
+            GDI_HASH="$(sed -n 's/^shared scroll hash=//p' "$SHARED_GDI_LOG" | tail -1)"
+            [ -n "$GDI_HASH" ] && [ "$GDI_HASH" = "$SHARED_HASH" ] || SHARED_GDI_OK=0
             if [ "$SHARED_GDI_RC" -eq 0 ] && [ "$SHARED_GDI_OK" -eq 1 ]; then
                 pass_case "shared presenter forced-GDI scroll success + gdi info"
             else
@@ -557,6 +563,8 @@ else
         grep -qx 'SHARED_TEST OK' "$SHARED_NC_LOG" || SHARED_NC_OK=0
         ! grep -q '^FAIL - ' "$SHARED_NC_LOG" || SHARED_NC_OK=0
         grep -qx "$SHARED_NC_KIND" "$SHARED_NC_LOG" || SHARED_NC_OK=0
+        NC_HASH="$(sed -n 's/^shared scroll hash=//p' "$SHARED_NC_LOG" | tail -1)"
+        [ -n "$NC_HASH" ] && [ "$NC_HASH" = "$SHARED_HASH" ] || SHARED_NC_OK=0
         if [ "$SHARED_NC_RC" -eq 0 ] && [ "$SHARED_NC_OK" -eq 1 ]; then
             pass_case "shared presenter glyph-cache fallback (Z98_GFX_NO_GLYPH_CACHE=1)"
         else
@@ -572,6 +580,8 @@ else
         grep -qx 'SHARED_TEST OK' "$SHARED_GDI_SEL_LOG" || SHARED_GDI_SEL_OK=0
         ! grep -q '^FAIL - ' "$SHARED_GDI_SEL_LOG" || SHARED_GDI_SEL_OK=0
         grep -qx 'shared info kind=gdi glyph_cache=0' "$SHARED_GDI_SEL_LOG" || SHARED_GDI_SEL_OK=0
+        GSEL_HASH="$(sed -n 's/^shared scroll hash=//p' "$SHARED_GDI_SEL_LOG" | tail -1)"
+        [ -n "$GSEL_HASH" ] && [ "$GSEL_HASH" = "$SHARED_HASH" ] || SHARED_GDI_SEL_OK=0
         if [ "$SHARED_GDI_SEL_RC" -eq 0 ] && [ "$SHARED_GDI_SEL_OK" -eq 1 ]; then
             pass_case "shared presenter Z98_GFX_PRESENTER=gdi selection"
         else
@@ -595,6 +605,8 @@ else
         else
             SHARED_D3D7_OK=0
         fi
+        D3D7_HASH="$(sed -n 's/^shared scroll hash=//p' "$SHARED_D3D7_LOG" | tail -1)"
+        [ -n "$D3D7_HASH" ] && [ "$D3D7_HASH" = "$SHARED_HASH" ] || SHARED_D3D7_OK=0
         if [ "$SHARED_D3D7_RC" -eq 0 ] && [ "$SHARED_D3D7_OK" -eq 1 ]; then
             pass_case "shared presenter Z98_GFX_PRESENTER=d3d7 selection/transparent fallback"
         else

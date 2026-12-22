@@ -4,7 +4,8 @@
 #
 # Usage:
 #   ZIG=<seed-built zig1_5_clean> OUT=<scratch dir> \
-#     bash scripts/stdlib/run_present_metrics.sh <legacy|shared> [--windowed|--headless]
+#     bash scripts/stdlib/run_present_metrics.sh <legacy|shared> \
+#       [--windowed|--headless] [--presenter auto|gdi|glyph|memory|d3d7]
 #
 # Runs:
 #   1. native host pure tests for present_metrics schema/parser/model
@@ -25,7 +26,7 @@
 set -u
 
 usage() {
-    echo "usage: ZIG=<zig1> OUT=<scratch dir> bash scripts/stdlib/run_present_metrics.sh <legacy|shared> [--windowed|--headless]" >&2
+    echo "usage: ZIG=<zig1> OUT=<scratch dir> bash scripts/stdlib/run_present_metrics.sh <legacy|shared> [--windowed|--headless] [--presenter auto|gdi|glyph|memory|d3d7]" >&2
 }
 
 if [ -z "${ZIG:-}" ] || [ -z "${OUT:-}" ]; then
@@ -41,10 +42,20 @@ fi
 MODE="$1"
 shift
 RUNMODE="headless"
+PRESENTER="auto"
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --headless) RUNMODE="headless" ;;
         --windowed) RUNMODE="windowed" ;;
+        --presenter)
+            if [ "$#" -lt 2 ]; then
+                usage
+                echo "error: --presenter requires a value" >&2
+                exit 2
+            fi
+            PRESENTER="$2"
+            shift
+            ;;
         *) usage; echo "error: unknown option: $1" >&2; exit 2 ;;
     esac
     shift
@@ -54,6 +65,10 @@ if [ "$MODE" != "legacy" ] && [ "$MODE" != "shared" ]; then
     echo "error: --mode must be legacy or shared (got '$MODE')" >&2
     exit 2
 fi
+case "$PRESENTER" in
+    auto|gdi|glyph|memory|d3d7) ;;
+    *) echo "error: --presenter must be auto|gdi|glyph|memory|d3d7 (got '$PRESENTER')" >&2; exit 2 ;;
+esac
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -164,7 +179,7 @@ LOG="$OUT/$RUNMODE.log"
 if [ "$RUNMODE" = "headless" ]; then
     ( cd "$OUT/run" && PRESENT_HARDWARE="$HARDWARE" \
         timeout 180 wine "$EXE" --mode "$MODE" --scenario all \
-        --headless --frames "$FRAMES" --verify ) >"$LOG" 2>&1
+        --headless --frames "$FRAMES" --verify --presenter "$PRESENTER" ) >"$LOG" 2>&1
     RUN_RC=$?
 else
     WINE_PREFIX="${WINEPREFIX:-$HOME/.cache/z98-present-metrics-wineprefix}"
@@ -183,7 +198,7 @@ else
     ( cd "$OUT/runwin" && PRESENT_HARDWARE="$HARDWARE" \
         timeout 180 xvfb-run -a -s "-screen 0 1024x768x24" \
         wine "$EXE" --mode "$MODE" --scenario all \
-        --windowed --frames "$FRAMES" --verify ) >"$LOG" 2>&1
+        --windowed --frames "$FRAMES" --verify --presenter "$PRESENTER" ) >"$LOG" 2>&1
     RUN_RC=$?
 fi
 if [ "$RUN_RC" -eq 0 ]; then
@@ -294,6 +309,26 @@ if [ "$RUNMODE" = "headless" ]; then
         pass_case "headless presenter=memory fallback=0"
     else
         fail_case "headless presenter/fallback fields not honest memory values"
+    fi
+fi
+if [ "$RUNMODE" = "windowed" ] && [ "$MODE" = "shared" ] && [ "$PRESENTER" != "auto" ]; then
+    if awk -F'\t' -v p="$PRESENTER" '
+        $4 ~ /^scenario=cell/ {
+            if (p == "d3d7") {
+                if ($7 == "presenter=d3d7") {
+                    if ($8 != "fallback=0") bad = 1
+                } else {
+                    if ($8 != "fallback=1" || $7 == "presenter=memory") bad = 1
+                }
+            } else {
+                if ($7 != "presenter=" p || $8 != "fallback=0") bad = 1
+            }
+        }
+        END { exit bad ? 1 : 0 }
+    ' "$OUT/metrics.txt"; then
+        pass_case "shared windowed metrics keyed by --presenter $PRESENTER"
+    else
+        fail_case "shared windowed presenter keys/fallback not honest for --presenter $PRESENTER"
     fi
 fi
 

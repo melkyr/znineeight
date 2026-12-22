@@ -791,7 +791,7 @@ pub fn presenterInfo(st: *State) std_present.PresenterInfo {
 pub fn setPresenter(st: *State, kind: std_present.PresenterKind, cache_ok: bool) void {
     st.presenter_kind = kind;
     st.presenter_caps = std_present.PresenterCaps{
-        .hardware_scroll = false,
+        .hardware_scroll = (kind == .d3d7),
         .hardware_scale = false,
         .glyph_cache = (kind == .glyph) and cache_ok,
     };

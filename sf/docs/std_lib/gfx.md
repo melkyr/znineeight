@@ -276,10 +276,12 @@ pub fn gfxCellSink(g: *Gfx, out: *std_present.CellSink) void;
   explicit `Z98_GFX_PRESENTER=d3d7` always attempts D3D7, while explicit
   `gdi`/`glyph`/`memory` selects that preference. `gfxPresenterFallback`
   reports selection/runtime fallback (GDI backend, absent/failed D3D7, or a
-  runtime D3D7 failure). Caps are descriptive: `hardware_scroll` and
-  `hardware_scale` are false for the cell presenters, and `glyph_cache`
-  reports whether the active glyph presenter has the precomposed cache; the
-  D3D7 cell presenter uses its own 64 KiB alpha atlas instead.
+  runtime D3D7 failure). Caps are descriptive: cell D3D7 reports
+  `hardware_scroll=true` (bounded second offscreen copy target, with
+  full-redraw fallback when unavailable) and `hardware_scale=false`;
+  memory/glyph/GDI report both false. `glyph_cache` reports whether the active
+  glyph presenter has the precomposed cache; the D3D7 cell presenter uses its
+  own 64 KiB alpha atlas instead.
 - **`gfxPresentCells`** compares `surface.generation` with the cell `Gfx`
   presenter generation; a mismatch force-invalidates the whole surface. It
   diffs the `std_cell` front/back, paints changed/forced runs through the
@@ -289,11 +291,13 @@ pub fn gfxCellSink(g: *Gfx, out: *std_present.CellSink) void;
   clean surface increments `PresenterStats.clean_skips` and performs zero
   presents; first/repaired/invalidated presents are counted in
   `presents`/`forced_presents`.
-- **`gfxScrollCells`** asks the backend to shift output once (memory and the
-  GDI back bitmap support it; DirectDraw returns false). On success it calls
+- **`gfxScrollCells`** asks the backend to shift output once (memory, the GDI
+  back bitmap, and the D3D7 cell target via `d3d7CellScroll` when available
+  support it; DirectDraw glyph/legacy returns false). On success it calls
   `std_cell.surfaceScroll` once (single owner shift; exposed cells are forced).
   On failure it force-invalidates the whole requested rectangle without
-  shifting. Legacy `gfxScroll` is unchanged: DirectDraw still returns `false`
+  shifting, so the next present repaints that rect over the unshifted target.
+  Legacy `gfxScroll` is unchanged: DirectDraw still returns `false`
   (`win_m4d_gfx_scroll_xmod` `ddraw scroll false ok`).
 - **`gfxInvalidateAll`** bumps the presenter generation. Theme changes, grid
   resizes, `gfxCellRestore` (focus restore), and surface-generation mismatches
@@ -492,7 +496,8 @@ integration documented below.
   `gfxCellRestore`, and fallback bump the presenter generation for full
   repaint; resize recreates the D3D7 target at the new client size. Pixel
   D3D7 presentation/scaling/restore fallback is documented in the D3 section
-  below; GPU scroll and cross-presenter lost-device integration remain D4.
+  below; GPU cell scroll and cross-presenter lost-device/fallback integration
+  are documented in the D4 section below.
 - **D5 validation requirements** — single-glyph `--d3d7-align` and batched
   `--d3d7-cell-check` (8x4 mixed-color cell pattern rendered through
   `d3d7Cell*`, 565 target readback compared pixel-exactly against the CPU
@@ -502,6 +507,52 @@ integration documented below.
   (Option B), D2 commits on host/headless/forced-fallback checks; missing/
   failing D5 evidence remains STOP-present and no hardware pass is claimed
   until that evidence is supplied.
+
+### D3D7 GPU scroll and fallback integration (Task D4)
+
+- **Scroll API** — `d3d7CellScroll(d:D3d7, x:i32, y:i32, w:i32, h:i32,
+  dy:i32) bool` shifts a committed cell frame's 565 render-target rect by
+  `dy * 16` pixels for an 8x16 grid, using `std_present.d3d7CellScrollPlan` for
+  clipped cell/pixel geometry. It requires a valid committed 565 cell frame
+  (`cell_frame_valid`, not cleared/restored/formatted away) and rejects
+  invalid/out-of-client rects, `target_rgb32`, cleared/lost state, or an
+  in-progress cell scene. A second offscreen 565 texture (`scroll_tex`) is
+  allocated lazily at client size only when `client_w * client_h * 2 <=
+  std_present.D3D7_SCROLL_COPY_MAX_BYTES` (2 MiB); allocations are bounded and
+  released on resize/format-switch/restore/close.
+- **GPU path / no bound-target sampling** — the target is DD7 `Blt`-copied
+  into the second offscreen texture, then the still-bound target draws a
+  shifted textured quad sampling that copy (never the target itself). The
+  copy texture is unbound before release; restore/format/size changes drop the
+  scratch copy and lazily recreate it. `dy == 0` or `|dy| >= h` is a
+  successful no-shift (the caller's exposed-band invalidation covers the whole
+  rect). Overlays/gutter/selection must be repainted by absolute cell runs;
+  shifted pixels outside changed cells remain exact, and next-present forced
+  runs overwrite any exposed/overlay cells so the result equals full repaint.
+- **Fallback/lost integration** — `pal.scrollBackend` routes cell D3D7 scrolls
+  to `d3d7CellScroll`; any copy/draw/target loss failure returns false and
+  `gfxScrollCells` force-invalidates the rect without shifting. Lost targets
+  mark the leaf lost; the next cell present fails `d3d7CellBegin`, runs the
+  `d3d7Fallback` chain (`d3d7 -> glyph/CPU -> GDI -> memory`), force-invalidates
+  the whole surface, and retries through the CPU presenter. `d3d7Restore`/
+  `gfxCellRestore` clear `cell_frame_valid` and force full repaint; cell
+  begin/end invalidate/restore `cell_frame_valid`; pixel presents invalidate it
+  so attached cell+pixel reuse cannot scroll stale target content.
+  `PresenterStats.scroll_calls`/`scroll_ok` report honest backend calls.
+- **Host/consumer gates** — `gfx_demo --shared-test` compares optimized scroll
+  (including overlays/gutter/selection) against a fresh full repaint and
+  prints an identical `shared scroll hash=` across glyph/GDI/D3D7-fallback
+  presenters (`tier_gfx.sh` checks the hashes match), plus restore full
+  repaint. Legacy `gfxScroll` remains false on DirectDraw.
+- **D5 validation requirements** — `present_bench --d3d7-scroll-check` validates
+  on target: pixel-exact shifted cells up and clipped subrect, overlays/gutter/
+  selection equal full repaint, invalid-scroll no-stale repaint, wrapper
+  `gfxScrollCells`/scroll counters/restore full repaint, and forced-loss
+  fallback full repaint. Output:
+  `present_bench d3d7-scroll-check: ok scroll=cell-overlays-gutter-selection pixel-exact fallback=full-repaint`
+  (exit 0), or honest `unavailable`/`FAIL` (exit 1). Host Wine cannot create a
+  D3D7 device and only reports `failed (device)`; D5 operator Win98/P4/DD7
+  evidence remains mandatory and pending.
 
 ### D3D7 pixel presenter and hardware scaling (Task D3)
 

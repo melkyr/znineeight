@@ -55,6 +55,10 @@ pub const D3d7State = struct {
     pix_format: u8,
     pix_need_clear: bool,
     pix_stage_ready: bool,
+    scroll_tex: *void,
+    scroll_w: u32,
+    scroll_h: u32,
+    scroll_disabled: bool,
     mask: [4096]u8,
     mask_ok: bool,
     client_w: u32,
@@ -65,6 +69,7 @@ pub const D3d7State = struct {
     need_clear: bool,
     state_dirty: bool,
     in_cell_scene: bool,
+    cell_frame_valid: bool,
     open: bool,
     lost: bool,
 };
@@ -525,6 +530,10 @@ fn resetState() void {
     s.pix_format = 0;
     s.pix_need_clear = false;
     s.pix_stage_ready = false;
+    s.scroll_tex = nullVoid();
+    s.scroll_w = 0;
+    s.scroll_h = 0;
+    s.scroll_disabled = false;
     s.mask_ok = false;
     s.client_w = 0;
     s.client_h = 0;
@@ -534,6 +543,7 @@ fn resetState() void {
     s.need_clear = false;
     s.state_dirty = true;
     s.in_cell_scene = false;
+    s.cell_frame_valid = false;
     s.open = false;
     s.lost = false;
 }
@@ -543,6 +553,23 @@ fn releaseSurface(p: *void) void {
     if (!isNull(p)) {
         _ = surfaceVtbl(p).Release(p);
     }
+}
+
+fn releaseScrollCopy(s: *D3d7State) void {
+    if (@isWindows()) {
+        if (!isNull(s.scroll_tex)) {
+            if (!isNull(s.device)) {
+                _ = device7Vtbl(s.device).SetTexture(s.device, 0, nullVoid());
+            }
+            _ = surfaceVtbl(s.scroll_tex).Release(s.scroll_tex);
+        }
+    }
+    s.scroll_tex = nullVoid();
+    s.scroll_w = 0;
+    s.scroll_h = 0;
+    s.pix_stage_ready = false;
+    s.state_dirty = true;
+    s.cell_frame_valid = false;
 }
 
 fn cleanupState() void {
@@ -567,6 +594,13 @@ fn cleanupState() void {
             }
             _ = surfaceVtbl(s.pix_tex).Release(s.pix_tex);
             s.pix_tex = nullVoid();
+        }
+        if (!isNull(s.scroll_tex)) {
+            if (!isNull(s.device)) {
+                _ = device7Vtbl(s.device).SetTexture(s.device, 0, nullVoid());
+            }
+            _ = surfaceVtbl(s.scroll_tex).Release(s.scroll_tex);
+            s.scroll_tex = nullVoid();
         }
         s.pix_stage_ready = false;
         const plan = std_present.d3d7CleanupPlan(owned);
@@ -1126,8 +1160,10 @@ pub fn d3d7Restore(d: D3d7) bool {
         const s = &g_state;
         if (!s.open or isNull(s.target) or isNull(s.atlas) or isNull(s.primary)) return false;
         s.in_cell_scene = false;
-        // The atlas texture may still be bound from the last frame; unbind it
-        // before locking/re-uploading, then restore the whole device state.
+        // The scroll copy is scratch; drop and recreate it lazily after a
+        // restore, then unbind any bound texture before restoring surfaces.
+        releaseScrollCopy(s);
+        s.scroll_disabled = false;
         if (!isNull(s.device)) {
             _ = device7Vtbl(s.device).SetTexture(s.device, 0, nullVoid());
         }
@@ -1151,6 +1187,7 @@ pub fn d3d7Restore(d: D3d7) bool {
         s.need_clear = true;
         s.pix_need_clear = true;
         s.pix_stage_ready = false;
+        s.cell_frame_valid = false;
         s.lost = false;
         return true;
     }
@@ -1176,6 +1213,7 @@ fn cellFail(s: *D3d7State) bool {
     }
     s.in_cell_scene = false;
     s.state_dirty = true;
+    s.cell_frame_valid = false;
     return false;
 }
 
@@ -1314,6 +1352,7 @@ pub fn d3d7CellBegin(d: D3d7) bool {
         s.pix_stage_ready = false;
         if (dev.BeginScene(s.device) != S_OK) return cellFail(s);
         s.in_cell_scene = true;
+        s.cell_frame_valid = false;
         if (s.need_clear) {
             const black = std_present.d3d7Diffuse(0, 255);
             if (dev.Clear(s.device, 0, nullVoid(), D3DCLEAR_TARGET,
@@ -1363,6 +1402,7 @@ pub fn d3d7CellEnd(d: D3d7) bool {
         const hr = device7Vtbl(s.device).EndScene(s.device);
         s.in_cell_scene = false;
         s.pix_stage_ready = false;
+        s.cell_frame_valid = false;
         if (hr != S_OK) {
             s.state_dirty = true;
             return false;
@@ -1371,6 +1411,116 @@ pub fn d3d7CellEnd(d: D3d7) bool {
             s.state_dirty = true;
             return false;
         }
+        s.cell_frame_valid = true;
+        return true;
+    }
+    return false;
+}
+
+// GPU cell scroll over the retained 565 render target. The target cannot be
+// sampled while bound, so its retainable rect is copied with DD7 Blt into a
+// bounded second offscreen texture and drawn back shifted with a textured
+// quad. Only the changed/exposed cells are repainted by the next cell present;
+// any failure leaves the caller to invalidate and full-repaint the rect.
+pub fn d3d7CellScroll(d: D3d7, x: i32, y: i32, w: i32, h: i32,
+    dy: i32) bool {
+    _ = d;
+    if (@isWindows()) {
+        if (!g_opened) return false;
+        const s = &g_state;
+        if (!s.open or s.lost or s.in_cell_scene) return false;
+        if (isNull(s.device) or isNull(s.target) or isNull(s.atlas)) return false;
+        if (s.target_rgb32 or s.need_clear or !s.cell_frame_valid) return false;
+        if (surfaceLost(s.target)) {
+            s.lost = true;
+            return false;
+        }
+        var plan: std_present.D3d7ScrollPlan = undefined;
+        if (!std_present.d3d7CellScrollPlan(x, y, w, h, dy,
+            s.client_w, s.client_h, &plan)) return false;
+        if (!plan.needs_shift) return true;
+        if (!ensureScrollCopy(s)) return false;
+        if (isNull(s.scroll_tex) or isNull(s.target)) return false;
+        const dev = device7Vtbl(s.device);
+        if (dev.SetRenderTarget(s.device, s.target, 0) != S_OK) {
+            s.state_dirty = true;
+            s.pix_stage_ready = false;
+            return false;
+        }
+        var src = Rect{
+            .left = @intCast(i32, plan.src_x),
+            .top = @intCast(i32, plan.src_y),
+            .right = @intCast(i32, plan.src_x + plan.src_w),
+            .bottom = @intCast(i32, plan.src_y + plan.src_h),
+        };
+        var dst = Rect{
+            .left = src.left,
+            .top = src.top,
+            .right = src.right,
+            .bottom = src.bottom,
+        };
+        const hr = surfaceVtbl(s.scroll_tex).Blt(s.scroll_tex,
+            @ptrCast(*void, &dst), s.target, @ptrCast(*void, &src),
+            DDBLT_WAIT, nullVoid());
+        if (hr != S_OK) {
+            s.cell_frame_valid = false;
+            if (surfaceLost(s.target)) s.lost = true;
+            if (surfaceLost(s.scroll_tex)) releaseScrollCopy(s);
+            return false;
+        }
+        if (!applyViewport(s)) {
+            s.state_dirty = true;
+            s.cell_frame_valid = false;
+            return false;
+        }
+        if (!applyState(s)) {
+            s.state_dirty = true;
+            s.cell_frame_valid = false;
+            return false;
+        }
+        if (!applyScrollStage(s)) {
+            s.state_dirty = true;
+            s.cell_frame_valid = false;
+            return false;
+        }
+        const texw: u32 = if (s.scroll_w != 0) s.scroll_w else s.client_w;
+        const texh: u32 = if (s.scroll_h != 0) s.scroll_h else s.client_h;
+        if (texw == 0 or texh == 0) return false;
+        const u0: f32 = @floatCast(f32,
+            @intToFloat(f64, plan.src_x) / @intToFloat(f64, texw));
+        const v0: f32 = @floatCast(f32,
+            @intToFloat(f64, plan.src_y) / @intToFloat(f64, texh));
+        const u1: f32 = @floatCast(f32,
+            @intToFloat(f64, plan.src_x + plan.src_w) / @intToFloat(f64, texw));
+        const v1: f32 = @floatCast(f32,
+            @intToFloat(f64, plan.src_y + plan.src_h) / @intToFloat(f64, texh));
+        var q: std_present.D3d7Quad = undefined;
+        if (!std_present.d3d7QuadSetup(&q, plan.dst_x, plan.dst_y,
+            plan.dst_w, plan.dst_h, u0, v0, u1, v1, 0xFFFFFFFF)) {
+            s.cell_frame_valid = false;
+            return false;
+        }
+        var tris: [6]std_present.D3d7Vertex = undefined;
+        std_present.d3d7QuadTriangles(&q, &tris);
+        var i: usize = 0;
+        while (i < 6) : (i += 1) g_cell_verts[i] = tris[i];
+        if (dev.BeginScene(s.device) != S_OK) {
+            s.state_dirty = true;
+            s.pix_stage_ready = false;
+            s.cell_frame_valid = false;
+            return false;
+        }
+        const dhr = dev.DrawPrimitive(s.device, D3DPT_TRIANGLELIST,
+            std_present.D3D7_FVF, @ptrCast(*void, &g_cell_verts[0]), 6, 0);
+        if (dev.EndScene(s.device) != S_OK or dhr != S_OK) {
+            s.state_dirty = true;
+            s.pix_stage_ready = false;
+            s.cell_frame_valid = false;
+            return false;
+        }
+        s.state_dirty = true;
+        s.pix_stage_ready = false;
+        s.cell_frame_valid = true;
         return true;
     }
     return false;
@@ -1387,6 +1537,7 @@ pub fn d3d7SetTheme(d: D3d7, theme_in: u8) bool {
         if (s.theme != theme) {
             s.theme = theme;
             s.need_clear = true;
+            s.cell_frame_valid = false;
         }
         return true;
     }
@@ -1470,6 +1621,62 @@ fn makePixelTexture(s: *D3d7State, format: u8, w: u32, h: u32) *void {
         return surf;
     }
     return nullVoid();
+}
+
+// Lazily allocate the bounded 565 texture used as the second offscreen copy
+// for GPU cell scroll. The copy is never bound as a render target; the target
+// is Blt-copied into it, then sampled while the target is the render target.
+fn ensureScrollCopy(s: *D3d7State) bool {
+    if (!@isWindows()) return false;
+    if (!isNull(s.scroll_tex) and s.scroll_w == s.client_w and
+        s.scroll_h == s.client_h) return true;
+    if (s.scroll_disabled) return false;
+    if (!std_present.d3d7ScrollCopyBudgetOk(s.client_w, s.client_h, 2)) {
+        s.scroll_disabled = true;
+        return false;
+    }
+    if (!isNull(s.scroll_tex)) releaseScrollCopy(s);
+    const tex = makePixelTexture(s, 0, s.client_w, s.client_h);
+    if (isNull(tex)) {
+        s.scroll_disabled = true;
+        return false;
+    }
+    s.scroll_tex = tex;
+    s.scroll_w = s.client_w;
+    s.scroll_h = s.client_h;
+    return true;
+}
+
+fn applyScrollStage(s: *D3d7State) bool {
+    if (@isWindows()) {
+        if (isNull(s.device) or isNull(s.scroll_tex)) return false;
+        const dev = device7Vtbl(s.device);
+        var ok = true;
+        if (dev.SetRenderState(s.device, D3DRS_ALPHATESTENABLE, 0) != S_OK) ok = false;
+        if (dev.SetRenderState(s.device, D3DRS_DITHERENABLE, 0) != S_OK) ok = false;
+        if (dev.SetRenderState(s.device, D3DRS_ALPHABLENDENABLE, 0) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_COLOROP,
+            D3DTOP_SELECTARG1) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_COLORARG1,
+            D3DTA_TEXTURE) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_ALPHAOP,
+            D3DTOP_SELECTARG1) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_ALPHAARG1,
+            D3DTA_TEXTURE) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_ADDRESSU,
+            D3DTADDRESS_CLAMP) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_ADDRESSV,
+            D3DTADDRESS_CLAMP) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_MAGFILTER,
+            D3DTFG_POINT) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_MINFILTER,
+            D3DTFN_POINT) != S_OK) ok = false;
+        if (dev.SetTextureStageState(s.device, 0, D3DTSS_MIPFILTER,
+            D3DTFP_NONE) != S_OK) ok = false;
+        if (dev.SetTexture(s.device, 0, s.scroll_tex) != S_OK) ok = false;
+        return ok;
+    }
+    return false;
 }
 
 pub fn d3d7PixelCreate(d: D3d7, format: u8, w: u32, h: u32) bool {
@@ -1614,6 +1821,8 @@ fn ensureTarget(s: *D3d7State, cw: u32, ch: u32, want_rgb32: bool) bool {
     const old = s.target;
     s.target = nt;
     s.target_rgb32 = want_rgb32;
+    releaseScrollCopy(s);
+    s.scroll_disabled = false;
     if (!isNull(old)) {
         _ = surfaceVtbl(old).Release(old);
     }
@@ -1623,6 +1832,7 @@ fn ensureTarget(s: *D3d7State, cw: u32, ch: u32, want_rgb32: bool) bool {
     s.pix_stage_ready = false;
     s.need_clear = true;
     s.pix_need_clear = true;
+    s.cell_frame_valid = false;
     return true;
 }
 
@@ -1732,6 +1942,7 @@ pub fn d3d7PixelPresent(d: D3d7, x: i32, y: i32, w: i32, h: i32,
         std_present.d3d7QuadTriangles(&q, &tris);
         var i: usize = 0;
         while (i < 6) : (i += 1) g_cell_verts[i] = tris[i];
+        s.cell_frame_valid = false;
         if (dev.BeginScene(s.device) != S_OK) {
             s.state_dirty = true;
             s.pix_stage_ready = false;
@@ -1862,6 +2073,7 @@ fn alignWindows(s: *D3d7State, ch: u8, fg_colorref: u32, bg_colorref: u32,
     var verts: [6]std_present.D3d7Vertex = undefined;
     std_present.d3d7QuadTriangles(&q, &verts);
     const bg_d3d = std_present.d3d7Diffuse(bg_colorref, 255);
+    s.cell_frame_valid = false;
     if (dev.BeginScene(s.device) != S_OK) {
         return false;
     }

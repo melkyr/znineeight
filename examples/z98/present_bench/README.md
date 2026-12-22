@@ -36,7 +36,7 @@ names, and order in both modes:
 present_bench [--mode legacy|shared] [--scenario <name|all>] [--frames N]
               [--headless|--windowed] [--verify] [--presenter <kind>]
               [--d3d7-align] [--d3d7-cell-check] [--d3d7-pixel-check]
-              [--d3d7-px-wrapper-check]
+              [--d3d7-px-wrapper-check] [--d3d7-scroll-check]
 ```
 
 Defaults: `--mode legacy`, `--scenario all`, `--frames 30`, `--headless`,
@@ -60,13 +60,15 @@ no `--verify`, `--presenter auto`.
   modes. Legacy mode does not override backend selection; it reports the actual
   legacy path documented below. Shared windowed cell mode honors a non-`auto`
   value by setting `Z98_GFX_PRESENTER` before `gfxOpen`, then reports the
-  actual `gfxPresenterInfo` kind/name and `gfxPresenterFallback(g)` (D2 cell
-  chain `d3d7 -> glyph -> gdi -> memory`; absent/failed D3D7 falls back with
+  actual `gfxPresenterInfo` kind/name and `gfxPresenterFallback(g)` (D2/D4 cell
+  chain `d3d7 -> glyph -> gdi -> memory`; D3D7 cell caps `hardware_scroll=true`
+  with bounded second-copy target, absent/failed D3D7 falls back with
   `fallback=1`, headless stays `memory`). Shared pixel mode honors the same
   env selector before `gfxPxOpenRgb32` and reports `gfxPxPresenterInfo`/state
-  fallback (`memory` headless; `d3d7` with `hardware_scale=true` on capable
-  windowed target, else `gdi` fallback with `fallback=1` for auto/forced D3D7
-  absence; explicit `gdi|glyph|memory` keeps the pre-D3D7 path).
+  fallback (`memory` headless; `d3d7` with `hardware_scale=true` and
+  `hardware_scroll=false` on capable windowed target, else `gdi` fallback with
+  `fallback=1` for auto/forced D3D7 absence; explicit `gdi|glyph|memory` keeps
+  the pre-D3D7 path).
 - `PRESENT_HARDWARE` env sets the schema `hardware=` id (default
   `unspecified`). Operator target runs use e.g.
   `PRESENT_HARDWARE=win98-p4-dd7`.
@@ -132,6 +134,21 @@ no `--verify`, `--presenter auto`.
   `present_bench d3d7-px-wrapper-check: ok presenter=d3d7 exact-rgb32 shared-reuse fallback-full-repaint`
   (exit 0) or `unavailable (...)`/`FAIL ...` (exit 1); no `PRESENT_METRIC`
   lines; requires a real DirectDraw7 device (D5 target).
+- `--d3d7-scroll-check` runs the Task D4 GPU scroll/fallback diagnostic instead
+  of metrics. It opens a cell window (forcing `Z98_GFX_PRESENTER=glyph`),
+  borrows DirectDraw7/primary into `std_gfx_d3d7_pal`, renders a 12x8 pattern
+  with absolute gutter/overlay/selection cells, scrolls up 3 cells through
+  `d3d7CellScroll` plus a single `std_cell.surfaceScroll`, repaints only the
+  exposed rows and absolute overlays, and compares target pixels exactly
+  against the CPU mask/palette expectation and a fresh full-repaint cell
+  surface. It repeats with a clipped subrect scroll, verifies invalid scroll
+  geometry leaves no stale pixels after forced repaint, then opens a D3D7 cell
+  wrapper to verify `gfxScrollCells`/scroll counters, `gfxCellRestore` full
+  repaint, and forced-leaf-loss fallback through the CPU chain with full
+  repaint equivalence. Output:
+  `present_bench d3d7-scroll-check: ok scroll=cell-overlays-gutter-selection pixel-exact fallback=full-repaint`
+  (exit 0) or honest `unavailable`/`FAIL` (exit 1); no `PRESENT_METRIC` lines;
+  requires a real DirectDraw7 device (D5 target).
 
 Scenario order (exact):
 
@@ -165,7 +182,13 @@ ZIG=/path/to/refreshed/zig1_5_clean OUT=/tmp/present_metrics \
   bash scripts/stdlib/run_present_metrics.sh shared --headless
 ZIG=/path/to/refreshed/zig1_5_clean OUT=/tmp/present_metrics \
   bash scripts/stdlib/run_present_metrics.sh shared --windowed
+ZIG=/path/to/refreshed/zig1_5_clean OUT=/tmp/present_metrics \
+  bash scripts/stdlib/run_present_metrics.sh shared --windowed --presenter d3d7
 ```
+
+`--presenter auto|gdi|glyph|memory|d3d7` forwards the presenter selector to
+the harness (shared windowed cell metrics must be keyed by the requested
+presenter, or report honest `fallback=1` for an unavailable D3D7).
 
 `--headless` needs only host `wine`. `--windowed` additionally needs
 `xvfb-run` and `wineboot` and initializes an isolated Win32 Wine prefix (or
@@ -287,10 +310,15 @@ presenter state or the deterministic model:
   `glyph_hits`=`PresenterStats.glyph_cache_hits`,
   `glyph_misses`=`PresenterStats.glyph_cache_misses`. D3D7 cell presentation
   reports merged background fill spans in `fills`, non-space glyph quads in
-  `glyph_blits`, and zero CPU glyph-cache hits/misses. Counts are retained-diff/
-  presenter results and can differ from legacy scripted weights (for example
-  memory shared counts run fills; windowed DDraw `cell_scroll` force-invalidates
-  the requested rect and reports the fallback repaint run count). Memory mode
+  `glyph_blits`, and zero CPU glyph-cache hits/misses. `PresenterStats`
+  `scroll_calls`/`scroll_ok` report the single backend scroll attempted by
+  `gfxScrollCells` (D3D7 GPU scroll when available, exposed-band repaint; CPU
+  fallback otherwise). Counts are retained-diff/presenter results and can
+  differ from legacy scripted weights (for example memory shared counts run
+  fills; windowed DDraw `cell_scroll` force-invalidates the requested rect and
+  reports the fallback repaint run count; D3D7 cell scroll succeeds through
+  the bounded second offscreen copy target and repaints only exposed/overlay
+  cells). Memory mode
   has no glyph rasterizer/cache, so glyph_blits/hits/misses are zero. Windowed
   glyph presenter reports actual cache hits/misses/blits. With a forced
   GDI/fallback presenter (no glyph-cache path), `glyph_blits` and `glyph_hits`

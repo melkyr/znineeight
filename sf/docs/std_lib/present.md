@@ -272,8 +272,26 @@ used by `sf/src/std_gfx_d3d7_pal.zig` and the alignment harness:
   runs with equal bg merge into one background fill quad; each non-space cell
   emits one glyph quad. Spaces keep their background and emit no glyph.
 
+### D3D7 GPU scroll helpers (Task D4)
+
+- **Copy budget** — `D3D7_SCROLL_COPY_MAX_BYTES=2097152` (2 MiB).
+  `d3d7ScrollCopyBudgetOk(w, h, bpp) bool` overflow-safely validates nonzero
+  dimensions/bpp and `w*h*bpp <= budget` (using division so maximum u32 inputs
+  cannot wrap); the leaf allocates its second offscreen scroll-copy texture
+  only when the 565 client footprint fits, otherwise it falls back to full
+  redraw.
+- **Scroll plan** — `D3d7ScrollPlan { needs_shift, src_x, src_y, src_w, src_h,
+  dst_x, dst_y, dst_w, dst_h }` and `d3d7CellScrollPlan(x, y, w, h, dy,
+  client_w, client_h, out) bool` validate a cell-unit rect against the fixed
+  8x16 client pixel grid (rejecting negative/zero geometry and out-of-client
+  bounds). For `dy > 0` the old top rows are copied/redrawn down (`src_y =
+  y*16`, `dst_y = src_y + dy*16`); for `dy < 0` the old lower rows move up
+  (`src_y = y*16 + |dy|*16`, `dst_y = y*16`); height is `h*16 - |dy|*16`.
+  `dy == 0` or `|dy| >= h` returns `needs_shift=false` (whole requested rect is
+  exposed/forced by `std_cell.surfaceScroll`).
+
 Host fixture: `repro/mi_matrix/stdlib_present_d3d7_xmod` (now also imports
-`std_cell` to construct run fixtures).
+`std_cell` to construct run fixtures and covers the scroll plan/budget).
 
 ## See also
 

@@ -247,6 +247,13 @@ pub fn drawCellRun(st: *State, run: *const std_cell.Run) bool {
 }
 
 pub fn scrollBackend(st: *State, x: u32, y: u32, w: u32, h: u32, dy: i32) bool {
+    if (core.presenterInfo(st).kind == .d3d7) {
+        if (!g_cell_d3d7_active) return false;
+        if (x > 0x7FFF or y > 0x7FFF or w > 0x7FFF or h > 0x7FFF) return false;
+        return d3d7_pal.d3d7CellScroll(g_cell_d3d7,
+            @intCast(i32, x), @intCast(i32, y),
+            @intCast(i32, w), @intCast(i32, h), dy);
+    }
     return core.scrollBackend(st, x, y, w, h, dy);
 }
 

@@ -40,6 +40,8 @@ const BenchOpts = struct {
     hardware: []const u8,
 };
 
+var g_bench_hw_buf: [128]u8 = undefined;
+
 fn argAt(argv: [*][*]u8, i: i32) []const u8 {
     return cli.argAt(argv, @intCast(usize, i));
 }
@@ -49,7 +51,7 @@ fn usage() void {
     io.write("                     [--frames N] [--headless|--windowed] [--verify]\n");
     io.write("                     [--presenter auto|gdi|glyph|memory|d3d7]\n");
     io.write("                     [--d3d7-align] [--d3d7-cell-check] [--d3d7-pixel-check]\n");
-    io.write("                     [--d3d7-px-wrapper-check]\n");
+    io.write("                     [--d3d7-px-wrapper-check] [--d3d7-scroll-check]\n");
     io.write("scenarios: cell_typing cell_mouse_move cell_scroll cell_full cell_theme cell_idle pixel_pan pixel_scale all\n");
 }
 
@@ -1602,6 +1604,478 @@ fn runD3d7CellCheck() void {
     io.write("present_bench d3d7-cell-check: ok cells=8x4 pixel-exact\n");
 }
 
+// --- D3D7 GPU scroll / fallback integration diagnostic (Task D4) -----------
+
+const SCC_COLS: u32 = 12;
+const SCC_ROWS: u32 = 8;
+const SCC_CELLS: usize = 96;
+const SCC_W: u32 = 96;
+const SCC_H: u32 = 128;
+var g_scroll_check_out: [24576]u8 = undefined;
+var g_scc_front: [SCC_CELLS]scell.Cell = undefined;
+var g_scc_back: [SCC_CELLS]scell.Cell = undefined;
+
+const SCC_INITIAL = [_][]const u8{
+    "init0abcd", "init1efgh", "init2ijkl", "init3mnop",
+    "init4qrst", "init5uvwx", "init6yz01", "init72345",
+};
+const SCC_FINAL1 = [_][]const u8{
+    "init3mnop", "init4qrst", "init5uvwx", "init6yz01",
+    "init72345", "new5abcde", "new6fghij", "new7klmno",
+};
+const SCC_FINAL2 = [_][]const u8{
+    "init3mnop", "init4qrst", "init5uvwx", "init6yz01",
+    "init72345", "top5abcde", "new5abcde", "new6fghij",
+};
+const SCC_GUTTER = [_][]const u8{
+    " 1|", " 2|", " 3|", " 4|", " 5|", " 6|", " 7|", " 8|",
+};
+
+fn scrollCheckFail(msg: []const u8) void {
+    io.write("present_bench d3d7-scroll-check: ");
+    io.write(msg);
+    io.write("\n");
+    os.exit(1);
+}
+
+fn sccPaintGutter(surf: *scell.Surface) void {
+    var y: u32 = 0;
+    while (y < SCC_ROWS) : (y += 1) {
+        scell.surfaceDrawText(surf, 0, @intCast(i32, y),
+            SCC_GUTTER[@intCast(usize, y)], 7, 1);
+    }
+}
+
+fn sccPaintOverlays(surf: *scell.Surface) void {
+    scell.surfaceDrawText(surf, 9, 0, "OVR", 0, 4);
+    scell.surfaceDrawText(surf, 5, 1, "SEL", 0, 6);
+}
+
+fn sccPaintRows(surf: *scell.Surface, rows: []const []const u8) void {
+    scell.surfaceClear(surf, 0);
+    var y: u32 = 0;
+    while (y < SCC_ROWS) : (y += 1) {
+        scell.surfaceDrawText(surf, 3, @intCast(i32, y),
+            rows[@intCast(usize, y)], 14, 0);
+    }
+    sccPaintGutter(surf);
+    sccPaintOverlays(surf);
+}
+
+fn sccBuildRef(surf: *scell.Surface, rows: []const []const u8) bool {
+    if (!scell.surfaceInit(surf, g_scc_front[0..], g_scc_back[0..],
+        @intCast(u16, SCC_COLS), @intCast(u16, SCC_ROWS))) return false;
+    sccPaintRows(surf, rows);
+    scell.surfaceCommit(surf);
+    return true;
+}
+
+fn sccCellsEqual(a: *const scell.Surface, b: *const scell.Surface) bool {
+    const n: usize = @intCast(usize, a.cols) * @intCast(usize, a.rows);
+    if (n != SCC_CELLS) return false;
+    var i: usize = 0;
+    while (i < n) : (i += 1) {
+        const ca = a.front[i];
+        const cb = b.front[i];
+        if (ca.ch != cb.ch or ca.fg != cb.fg or ca.bg != cb.bg or
+            ca.attr != cb.attr) return false;
+    }
+    return true;
+}
+
+fn sccRenderLeaf(d: gfx_d3d7.D3d7, surf: *scell.Surface) bool {
+    var runs: [128]scell.Run = undefined;
+    var rects: [32]scell.Rect = undefined;
+    var dmg: scell.Damage = undefined;
+    if (!scell.surfaceDiff(surf, runs[0..], rects[0..], &dmg)) return false;
+    if (!gfx_d3d7.d3d7CellBegin(d)) return false;
+    if (dmg.run_count != 0) {
+        if (!gfx_d3d7.d3d7CellRuns(d, runs[0..dmg.run_count],
+            @intCast(u16, SCC_COLS), @intCast(u16, SCC_ROWS))) return false;
+    }
+    if (!gfx_d3d7.d3d7CellEnd(d)) return false;
+    scell.surfaceCommit(surf);
+    return true;
+}
+
+fn sccVerifyTarget(d: gfx_d3d7.D3d7, surf: *const scell.Surface,
+    mask: []const u8, palette: []const u32) bool {
+    const width: u32 = SCC_COLS * 8;
+    const height: u32 = SCC_ROWS * 16;
+    if (!gfx_d3d7.d3d7ReadTarget(d, 0, 0, width, height,
+        g_scroll_check_out[0..], width * 2)) return false;
+    var mismatches: u32 = 0;
+    var cy: u32 = 0;
+    while (cy < SCC_ROWS) : (cy += 1) {
+        var cx: u32 = 0;
+        while (cx < SCC_COLS) : (cx += 1) {
+            const ci: usize = @intCast(usize, cy * SCC_COLS + cx);
+            const cell = surf.front[ci];
+            const has_glyph = cell.ch != ' ';
+            var rect = present.D3d7AtlasRect{ .x = 0, .y = 0, .w = 8, .h = 16 };
+            if (has_glyph) rect = present.d3d7AtlasGlyphRect(cell.ch);
+            const bg565 = present.d3d7Rgb565(
+                palette[@intCast(usize, cell.bg & 15)]);
+            const fg565 = present.d3d7Rgb565(
+                palette[@intCast(usize, cell.fg & 15)]);
+            var cpy: u32 = 0;
+            while (cpy < 16) : (cpy += 1) {
+                const my: usize = @intCast(usize, rect.y + cpy);
+                const mbase: usize = my * 128;
+                var cpx: u32 = 0;
+                while (cpx < 8) : (cpx += 1) {
+                    var on = false;
+                    if (has_glyph) {
+                        const mx: u32 = rect.x + cpx;
+                        const mbyte: u8 = mask[mbase + (mx >> 3)];
+                        on = (@intCast(u32, mbyte) &
+                            (0x80 >> (mx & 7))) != 0;
+                    }
+                    const want: u16 = if (on) fg565 else bg565;
+                    const pxx: u32 = cx * 8 + cpx;
+                    const pyy: u32 = cy * 16 + cpy;
+                    const off: usize = @intCast(usize,
+                        (pyy * width + pxx) * 2);
+                    const got: u16 = @intCast(u16,
+                        @intCast(u32, g_scroll_check_out[off]) |
+                        (@intCast(u32, g_scroll_check_out[off + 1]) << 8));
+                    if (got != want) mismatches += 1;
+                }
+            }
+        }
+    }
+    return mismatches == 0;
+}
+
+fn sccDrawExposedRows(surf: *scell.Surface, rows: []const []const u8,
+    y0: u32, y1: u32) void {
+    var y: u32 = y0;
+    while (y < y1) : (y += 1) {
+        scell.surfaceDrawText(surf, 3, @intCast(i32, y),
+            rows[@intCast(usize, y)], 14, 0);
+    }
+}
+
+fn runD3d7ScrollCheck() void {
+    setGfxPresenterEnv("glyph");
+    const g = gfx.gfxOpen("z98 present_bench d3d7 scroll check", SCC_COLS,
+        SCC_ROWS) catch {
+        scrollCheckFail("unavailable (gfxOpen)");
+        return;
+    };
+    const st = gfx.gfxNativeState(g);
+    if (@ptrToInt(st.hwnd) == 0 or @ptrToInt(st.dd7) == 0 or
+        @ptrToInt(st.primary) == 0) {
+        gfx.gfxClose(g);
+        scrollCheckFail("unavailable (no DirectDraw7 window)");
+        return;
+    }
+    var bw: u32 = 0;
+    var bh: u32 = 0;
+    gfx.gfxBufferSize(g, &bw, &bh);
+    if (bw < SCC_W or bh < SCC_H) {
+        gfx.gfxClose(g);
+        scrollCheckFail("failed (client too small)");
+        return;
+    }
+    const cfg = gfx_d3d7.D3d7Config{
+        .hwnd = st.hwnd,
+        .ddraw7 = st.dd7,
+        .primary = st.primary,
+        .client_w = bw,
+        .client_h = bh,
+        .atlas_w = 1024,
+        .atlas_h = 32,
+    };
+    const d = gfx_d3d7.d3d7Open(&cfg) catch |err| {
+        gfx.gfxClose(g);
+        if (err == error.Unavailable) {
+            scrollCheckFail("unavailable (d3d7Open)");
+        } else if (err == error.DeviceFailed) {
+            scrollCheckFail("failed (device)");
+        } else if (err == error.SurfaceFailed) {
+            scrollCheckFail("failed (surface/atlas)");
+        } else {
+            scrollCheckFail("failed (out of memory)");
+        }
+        return;
+    };
+    if (gfx_d3d7.d3d7Lost(d)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        scrollCheckFail("failed (device lost on open)");
+        return;
+    }
+    const mask = gfx_d3d7.d3d7AtlasMask(d);
+    if (mask.len != 4096) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        scrollCheckFail("failed (atlas mask unavailable)");
+        return;
+    }
+    var palette: [16]u32 = undefined;
+    var pi: usize = 0;
+    while (pi < 16) : (pi += 1) {
+        palette[pi] = gfx_d3d7.d3d7CellPaletteRgb(d, @intCast(u8, pi));
+    }
+
+    var front: [SCC_CELLS]scell.Cell = undefined;
+    var back: [SCC_CELLS]scell.Cell = undefined;
+    var surf: scell.Surface = undefined;
+    if (!scell.surfaceInit(&surf, front[0..], back[0..],
+        @intCast(u16, SCC_COLS), @intCast(u16, SCC_ROWS))) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        scrollCheckFail("failed (surface init)");
+        return;
+    }
+    sccPaintRows(&surf, SCC_INITIAL[0..]);
+    scell.surfaceInvalidateAll(&surf);
+    if (!sccRenderLeaf(d, &surf)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        scrollCheckFail("failed (initial cell render)");
+        return;
+    }
+    var ref: scell.Surface = undefined;
+    if (!sccVerifyTarget(d, &surf, mask, palette[0..])) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        scrollCheckFail("FAIL initial cell frame mismatch");
+        return;
+    }
+
+    // Scroll up 3 cells; shift the target once via the copy texture and the
+    // surface arrays once, repaint exposed rows plus absolute gutter/overlay/
+    // selection cells, and require pixel-exact equality with a full repaint.
+    if (!gfx_d3d7.d3d7CellScroll(d, 0, 0,
+        @intCast(i32, SCC_COLS), @intCast(i32, SCC_ROWS), -3)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        scrollCheckFail("failed (gpu scroll)");
+        return;
+    }
+    if (!scell.surfaceScroll(&surf, 0, 0,
+        @intCast(i32, SCC_COLS), @intCast(i32, SCC_ROWS), -3, 0)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        scrollCheckFail("failed (surface scroll)");
+        return;
+    }
+    sccDrawExposedRows(&surf, SCC_FINAL1[0..], 5, 8);
+    sccPaintGutter(&surf);
+    sccPaintOverlays(&surf);
+    if (!sccRenderLeaf(d, &surf)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        scrollCheckFail("failed (scroll diff render)");
+        return;
+    }
+    if (!sccBuildRef(&ref, SCC_FINAL1[0..]) or !sccCellsEqual(&surf, &ref)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        scrollCheckFail("FAIL scroll cells differ from full repaint");
+        return;
+    }
+    if (!sccVerifyTarget(d, &surf, mask, palette[0..])) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        scrollCheckFail("FAIL scroll overlays/gutter/selection mismatch");
+        return;
+    }
+
+    // Clipped subrect scroll down 1 inside the bottom content rows; rows and
+    // columns outside the rect must retain exact pixels while the shifted rows
+    // stay pixel-exact.
+    if (!gfx_d3d7.d3d7CellScroll(d, 3, 5, 9, 3, 1)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        scrollCheckFail("failed (subrect gpu scroll)");
+        return;
+    }
+    if (!scell.surfaceScroll(&surf, 3, 5, 9, 3, 1, 0)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        scrollCheckFail("failed (subrect surface scroll)");
+        return;
+    }
+    sccDrawExposedRows(&surf, SCC_FINAL2[0..], 5, 6);
+    sccPaintGutter(&surf);
+    sccPaintOverlays(&surf);
+    if (!sccRenderLeaf(d, &surf)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        scrollCheckFail("failed (subrect diff render)");
+        return;
+    }
+    if (!sccBuildRef(&ref, SCC_FINAL2[0..]) or !sccCellsEqual(&surf, &ref)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        scrollCheckFail("FAIL subrect scroll cells differ from full repaint");
+        return;
+    }
+    if (!sccVerifyTarget(d, &surf, mask, palette[0..])) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        scrollCheckFail("FAIL subrect scroll pixel mismatch");
+        return;
+    }
+
+    // Invalid scroll geometry must fail cleanly and leave no stale pixels after
+    // the caller's forced full rect repaint.
+    if (gfx_d3d7.d3d7CellScroll(d, -1, 0, 4, 2, 1) or
+        gfx_d3d7.d3d7CellScroll(d, 0, 0, 0, 2, 1)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        scrollCheckFail("failed (invalid scroll accepted)");
+        return;
+    }
+    scell.surfaceInvalidateAll(&surf);
+    if (!sccRenderLeaf(d, &surf)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        scrollCheckFail("failed (invalid scroll repaint)");
+        return;
+    }
+    if (!sccVerifyTarget(d, &surf, mask, palette[0..])) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        scrollCheckFail("FAIL stale pixels after invalid scroll");
+        return;
+    }
+
+    gfx_d3d7.d3d7Close(d);
+    gfx.gfxClose(g);
+
+    // Wrapper integration: transparent D3D7 cell scroll, restore full repaint,
+    // and forced loss fallback to the CPU chain with full repaint equivalence.
+    setGfxPresenterEnv("d3d7");
+    const wg = gfx.gfxOpen("z98 present_bench d3d7 scroll wrapper", SCC_COLS,
+        SCC_ROWS) catch {
+        scrollCheckFail("unavailable (wrapper gfxOpen)");
+        return;
+    };
+    var ev: gfx.Event = undefined;
+    while (gfx.gfxPollEvent(wg, &ev)) {}
+    const winfo = gfx.gfxPresenterInfo(wg);
+    if (@enumToInt(winfo.kind) != 3 or gfx.gfxPresenterFallback(wg)) {
+        gfx.gfxClose(wg);
+        scrollCheckFail("failed (wrapper presenter selection)");
+        return;
+    }
+    var wfront: [SCC_CELLS]scell.Cell = undefined;
+    var wback: [SCC_CELLS]scell.Cell = undefined;
+    var wsurf: scell.Surface = undefined;
+    if (!scell.surfaceInit(&wsurf, wfront[0..], wback[0..],
+        @intCast(u16, SCC_COLS), @intCast(u16, SCC_ROWS))) {
+        gfx.gfxClose(wg);
+        scrollCheckFail("failed (wrapper surface init)");
+        return;
+    }
+    sccPaintRows(&wsurf, SCC_INITIAL[0..]);
+    scell.surfaceInvalidateAll(&wsurf);
+    if (!gfx.gfxPresentCells(wg, &wsurf)) {
+        gfx.gfxClose(wg);
+        scrollCheckFail("failed (wrapper initial present)");
+        return;
+    }
+    if (!gfx.gfxScrollCells(wg, &wsurf, 0, 0,
+        @intCast(i32, SCC_COLS), @intCast(i32, SCC_ROWS), -3)) {
+        gfx.gfxClose(wg);
+        scrollCheckFail("failed (wrapper gpu scroll)");
+        return;
+    }
+    sccDrawExposedRows(&wsurf, SCC_FINAL1[0..], 5, 8);
+    sccPaintGutter(&wsurf);
+    sccPaintOverlays(&wsurf);
+    if (!gfx.gfxPresentCells(wg, &wsurf) or
+        !sccBuildRef(&ref, SCC_FINAL1[0..]) or !sccCellsEqual(&wsurf, &ref)) {
+        gfx.gfxClose(wg);
+        scrollCheckFail("FAIL wrapper scroll equivalence");
+        return;
+    }
+    var pst: present.PresenterStats = undefined;
+    gfx.gfxPresenterStats(wg, &pst);
+    if (pst.scroll_calls == 0 or pst.scroll_ok == 0) {
+        gfx.gfxClose(wg);
+        scrollCheckFail("failed (wrapper scroll counters)");
+        return;
+    }
+    const wbefore = pst;
+    _ = gfx.gfxCellRestore(wg);
+    if (!gfx.gfxPresentCells(wg, &wsurf)) {
+        gfx.gfxClose(wg);
+        scrollCheckFail("failed (wrapper restore present)");
+        return;
+    }
+    gfx.gfxPresenterStats(wg, &pst);
+    if (pst.forced_presents != wbefore.forced_presents + 1 or
+        !sccCellsEqual(&wsurf, &ref)) {
+        gfx.gfxClose(wg);
+        scrollCheckFail("failed (wrapper restore full repaint)");
+        return;
+    }
+    const pre_loss = pst;
+    const whwnd = gfx.gfxNativeState(wg).hwnd;
+    var wbw: u32 = 0;
+    var wbh: u32 = 0;
+    gfx.gfxBufferSize(wg, &wbw, &wbh);
+    const wleaf = gfx_d3d7.d3d7CurrentFor(whwnd, wbw, wbh) orelse {
+        gfx.gfxClose(wg);
+        scrollCheckFail("failed (wrapper leaf handle)");
+        return;
+    };
+    gfx_d3d7.d3d7Close(wleaf);
+    if (gfx.gfxScrollCells(wg, &wsurf, 0, 0,
+        @intCast(i32, SCC_COLS), @intCast(i32, SCC_ROWS), -2)) {
+        gfx.gfxClose(wg);
+        scrollCheckFail("failed (scroll succeeded after forced loss)");
+        return;
+    }
+    if (!sccCellsEqual(&wsurf, &ref)) {
+        gfx.gfxClose(wg);
+        scrollCheckFail("FAIL failed scroll shifted surface");
+        return;
+    }
+    sccPaintRows(&wsurf, SCC_FINAL2[0..]);
+    if (!gfx.gfxPresentCells(wg, &wsurf)) {
+        gfx.gfxClose(wg);
+        scrollCheckFail("failed (fallback present)");
+        return;
+    }
+    const finfo = gfx.gfxPresenterInfo(wg);
+    if (@enumToInt(finfo.kind) == 3 or !gfx.gfxPresenterFallback(wg) or
+        !sccBuildRef(&ref, SCC_FINAL2[0..]) or !sccCellsEqual(&wsurf, &ref)) {
+        gfx.gfxClose(wg);
+        scrollCheckFail("FAIL fallback full repaint equivalence");
+        return;
+    }
+    gfx.gfxPresenterStats(wg, &pst);
+    if (pst.presents == 0 or
+        pst.forced_presents != pre_loss.forced_presents + 1 or
+        pst.changed_cells < pre_loss.changed_cells + @intCast(u32, SCC_CELLS)) {
+        gfx.gfxClose(wg);
+        scrollCheckFail("failed (fallback full repaint counters)");
+        return;
+    }
+    const fbefore = pst;
+    _ = gfx.gfxCellRestore(wg);
+    if (!gfx.gfxPresentCells(wg, &wsurf)) {
+        gfx.gfxClose(wg);
+        scrollCheckFail("failed (fallback restore present)");
+        return;
+    }
+    gfx.gfxPresenterStats(wg, &pst);
+    if (pst.forced_presents != fbefore.forced_presents + 1 or
+        !sccCellsEqual(&wsurf, &ref)) {
+        gfx.gfxClose(wg);
+        scrollCheckFail("failed (fallback restore full repaint)");
+        return;
+    }
+    gfx.gfxClose(wg);
+    io.write("present_bench d3d7-scroll-check: ok scroll=cell-overlays-gutter-selection pixel-exact fallback=full-repaint\n");
+}
+
 // --- D3D7 pixel texture/update/scaling/readback harness (Task D3) ----------
 
 const D3D7_PIX_W: u32 = 8;
@@ -2364,6 +2838,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var d3d7_cell_check = false;
     var d3d7_pixel_check = false;
     var d3d7_px_wrapper_check = false;
+    var d3d7_scroll_check = false;
     var presenter_s: []const u8 = "auto";
 
     var i: i32 = 1;
@@ -2403,6 +2878,8 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             d3d7_pixel_check = true;
         } else if (cli.eq(a, "--d3d7-px-wrapper-check")) {
             d3d7_px_wrapper_check = true;
+        } else if (cli.eq(a, "--d3d7-scroll-check")) {
+            d3d7_scroll_check = true;
         } else if (cli.eq(a, "--presenter")) {
             if (i + 1 >= argc) failUsage("--presenter requires a value");
             i += 1;
@@ -2423,8 +2900,9 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     if (d3d7_cell_check) diagnostic_count += 1;
     if (d3d7_pixel_check) diagnostic_count += 1;
     if (d3d7_px_wrapper_check) diagnostic_count += 1;
+    if (d3d7_scroll_check) diagnostic_count += 1;
     if (diagnostic_count > 1) {
-        failUsage("choose only one of --d3d7-align, --d3d7-cell-check, --d3d7-pixel-check, --d3d7-px-wrapper-check");
+        failUsage("choose only one of --d3d7-align, --d3d7-cell-check, --d3d7-pixel-check, --d3d7-px-wrapper-check, --d3d7-scroll-check");
     }
     if (d3d7_align) {
         runD3d7Align();
@@ -2442,6 +2920,10 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         runD3d7PxWrapperCheck();
         return;
     }
+    if (d3d7_scroll_check) {
+        runD3d7ScrollCheck();
+        return;
+    }
 
     var scenarios: [metrics.SCENARIO_COUNT]metrics.Scenario = undefined;
     const n = metrics.expandScenario(scenario_s, &scenarios);
@@ -2449,7 +2931,14 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
 
     var hw: []const u8 = "unspecified";
     if (os.env("PRESENT_HARDWARE")) |v| {
-        if (v.len != 0) hw = v;
+        if (v.len != 0) {
+            var hn: usize = v.len;
+            if (hn >= g_bench_hw_buf.len) hn = g_bench_hw_buf.len - 1;
+            var hi: usize = 0;
+            while (hi < hn) : (hi += 1) g_bench_hw_buf[hi] = v[hi];
+            g_bench_hw_buf[hn] = 0;
+            hw = g_bench_hw_buf[0..hn];
+        }
     }
     const opts = BenchOpts{
         .mode = mode_s,

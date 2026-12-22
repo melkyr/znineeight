@@ -703,6 +703,16 @@ fn shCell(surf: *const std_cell.Surface, x: u16, y: u16) u8 {
     return surf.front[idx].ch;
 }
 
+fn shWriteHex32(v: u32) void {
+    const digits: []const u8 = "0123456789abcdef";
+    var i: u32 = 0;
+    while (i < 8) : (i += 1) {
+        const sh: u5 = @intCast(u5, (7 - i) * 4);
+        const n: usize = @intCast(usize, (v >> sh) & 15);
+        io.writeByte(digits[n]);
+    }
+}
+
 fn shWorkMap(g: *gfx.Gfx) bool {
     var w: gfx.GfxWork = undefined;
     var p: std_present.PresenterStats = undefined;
@@ -722,6 +732,72 @@ fn shWorkMap(g: *gfx.Gfx) bool {
 fn shInitSurface(out: *std_cell.Surface) void {
     shRequire(std_cell.surfaceInit(out, g_sh_front[0..], g_sh_back[0..], SH_COLS, SH_ROWS),
         "surface init");
+}
+
+const SH_INITIAL_ROWS = [_][]const u8{
+    "abcdefghi", "jklmnopqr", "stuvwxyz0", "123456789", "!@#$%^&*(",
+};
+const SH_FINAL_ROWS = [_][]const u8{
+    "stuvwxyz0", "123456789", "!@#$%^&*(", "new3abcde", "new4fghij",
+};
+const SH_GUTTER = [_][]const u8{ " 1|", " 2|", " 3|", " 4|", " 5|" };
+
+fn shPaintGutter(surf: *std_cell.Surface) void {
+    var y: u16 = 0;
+    while (y < SH_ROWS) : (y += 1) {
+        std_cell.surfaceDrawText(surf, 0, @intCast(i32, y),
+            SH_GUTTER[@intCast(usize, y)], 7, 1);
+    }
+}
+
+fn shPaintOverlays(surf: *std_cell.Surface) void {
+    std_cell.surfaceDrawText(surf, 9, 0, "OVR", 0, 4);
+    std_cell.surfaceDrawText(surf, 5, 1, "SEL", 0, 6);
+}
+
+fn shPaintInitial(surf: *std_cell.Surface) void {
+    std_cell.surfaceClear(surf, 0);
+    var y: u16 = 0;
+    while (y < SH_ROWS) : (y += 1) {
+        std_cell.surfaceDrawText(surf, 3, @intCast(i32, y),
+            SH_INITIAL_ROWS[@intCast(usize, y)], 14, 0);
+    }
+    shPaintGutter(surf);
+    shPaintOverlays(surf);
+}
+
+fn shPaintExpected(surf: *std_cell.Surface) void {
+    std_cell.surfaceClear(surf, 0);
+    var y: u16 = 0;
+    while (y < SH_ROWS) : (y += 1) {
+        std_cell.surfaceDrawText(surf, 3, @intCast(i32, y),
+            SH_FINAL_ROWS[@intCast(usize, y)], 14, 0);
+    }
+    shPaintGutter(surf);
+    shPaintOverlays(surf);
+}
+
+fn shPaintScrollOverlays(surf: *std_cell.Surface) void {
+    var y: u16 = 3;
+    while (y < SH_ROWS) : (y += 1) {
+        std_cell.surfaceDrawText(surf, 3, @intCast(i32, y),
+            SH_FINAL_ROWS[@intCast(usize, y)], 14, 0);
+    }
+    shPaintGutter(surf);
+    shPaintOverlays(surf);
+}
+
+fn shCellsMatch(a: *const std_cell.Surface, b: *const std_cell.Surface) bool {
+    if (a.cols != b.cols or a.rows != b.rows) return false;
+    const n: usize = @intCast(usize, a.cols) * @intCast(usize, a.rows);
+    var i: usize = 0;
+    while (i < n) : (i += 1) {
+        const ca = a.front[i];
+        const cb = b.front[i];
+        if (ca.ch != cb.ch or ca.fg != cb.fg or ca.bg != cb.bg or
+            ca.attr != cb.attr) return false;
+    }
+    return true;
 }
 
 fn runSharedMemoryTest() void {
@@ -807,8 +883,12 @@ fn runSharedWindowTest() bool {
     var info = gfx.gfxPresenterInfo(g);
     shRequire(info.kind != .memory, "window presenter not memory");
     shRequire(strEq(info.name, std_present.presenterName(info.kind)), "presenter name");
-    shRequire(!info.caps.hardware_scroll and !info.caps.hardware_scale,
-        "presenter caps hardware false");
+    shRequire(!info.caps.hardware_scale, "presenter caps hardware_scale false");
+    if (info.kind == .d3d7) {
+        shRequire(info.caps.hardware_scroll, "d3d7 hardware_scroll cap");
+    } else {
+        shRequire(!info.caps.hardware_scroll, "cpu presenter hardware_scroll off");
+    }
     if (info.kind == .gdi or info.kind == .memory) {
         shRequire(!info.caps.glyph_cache, "gdi/memory glyph cache off");
     }
@@ -900,32 +980,93 @@ fn runSharedWindowTest() bool {
     const scrolled = gfx.gfxScrollCells(g, &surf, 0, 0, SH_COLS, SH_ROWS, 1);
     shStatsGet(g, &st);
     shRequire(st.scroll_calls == before.scroll_calls + 1, "window scroll call count");
-    if (is_gdi) {
-        shRequire(scrolled, "gdi shared scroll succeeds");
-        shRequire(st.scroll_ok == before.scroll_ok + 1, "gdi scroll_ok");
+    if (is_gdi) shRequire(scrolled, "gdi shared scroll succeeds");
+    if (scrolled) {
+        shRequire(st.scroll_ok == before.scroll_ok + 1, "scroll_ok increments");
         shRequire(shCell(&surf, 0, 0) == ' ' and shCell(&surf, 0, 1) == 'T'
             and shCell(&surf, 0, 2) == 'M' and shCell(&surf, 0, 3) == 'L'
-            and shCell(&surf, 0, 4) == ' ', "gdi single shift");
+            and shCell(&surf, 0, 4) == ' ', "scroll single shift");
         std_cell.surfaceDrawText(&surf, 0, 0, "NEW", 14, 0);
-        shRequire(gfx.gfxPresentCells(g, &surf), "gdi scroll present");
+        shRequire(gfx.gfxPresentCells(g, &surf), "scroll present");
         shRequire(shContains(gfx.gfxDumpGrid(g), "NEW\nTOP\nMID\nLOW\n"),
-            "gdi scroll equivalence");
+            "scroll equivalence");
     } else {
-        shRequire(!scrolled, "ddraw shared scroll falls back");
-        shRequire(st.scroll_ok == before.scroll_ok, "ddraw scroll_ok unchanged");
+        shRequire(st.scroll_ok == before.scroll_ok, "fallback scroll_ok unchanged");
         shRequire(shCell(&surf, 0, 0) == 'T' and shCell(&surf, 0, 1) == 'M'
-            and shCell(&surf, 0, 2) == 'L', "ddraw no shift");
-        shRequire(gfx.gfxPresentCells(g, &surf), "ddraw fallback present");
+            and shCell(&surf, 0, 2) == 'L', "fallback no shift");
+        shRequire(gfx.gfxPresentCells(g, &surf), "fallback scroll present");
         shStatsGet(g, &st);
         shRequire(st.changed_cells >= before.changed_cells + @intCast(u32, SH_CELLS),
-            "ddraw fallback full rect repaint");
+            "fallback full rect repaint");
         shRequire(st.forced_presents == before.forced_presents + 1,
-            "ddraw fallback forced present");
+            "fallback forced present");
         shRequire(shContains(gfx.gfxDumpGrid(g), "TOP\nMID\nLOW\n"),
-            "ddraw fallback grid");
+            "fallback scroll grid");
     }
     shRequire(shWorkMap(g), "window scroll work map");
     io.write("ok - shared scroll\n");
+
+    // Overlays/gutter/selection stay absolute across a scroll and must equal a
+    // fresh full repaint. Successful backend scrolls shift the target once and
+    // repaint only the exposed/overlay cells; failed scrolls repaint the whole
+    // requested rect without shifting (presenter-interchangeable result).
+    shInitSurface(&surf);
+    shPaintInitial(&surf);
+    std_cell.surfaceInvalidateAll(&surf);
+    shRequire(gfx.gfxPresentCells(g, &surf), "overlay initial present");
+    shStatsGet(g, &before);
+    const scrolled2 = gfx.gfxScrollCells(g, &surf, 0, 0, SH_COLS, SH_ROWS, -2);
+    shStatsGet(g, &st);
+    shRequire(st.scroll_calls == before.scroll_calls + 1, "overlay scroll call count");
+    if (scrolled2) {
+        shRequire(st.scroll_ok == before.scroll_ok + 1, "overlay scroll_ok");
+        shPaintScrollOverlays(&surf);
+    } else {
+        shRequire(st.scroll_ok == before.scroll_ok, "overlay fallback scroll_ok");
+        shPaintExpected(&surf);
+    }
+    shRequire(gfx.gfxPresentCells(g, &surf), "overlay scroll present");
+    var ref_front: [SH_CELLS]std_cell.Cell = undefined;
+    var ref_back: [SH_CELLS]std_cell.Cell = undefined;
+    var ref: std_cell.Surface = undefined;
+    shRequire(std_cell.surfaceInit(&ref, ref_front[0..], ref_back[0..], SH_COLS, SH_ROWS),
+        "overlay reference init");
+    shPaintExpected(&ref);
+    std_cell.surfaceCommit(&ref);
+    shRequire(shCellsMatch(&surf, &ref), "overlay scroll equals full repaint");
+    var dump_a: [256]u8 = undefined;
+    var dump_b: [256]u8 = undefined;
+    const na = std_cell.surfaceDumpCells(&surf, dump_a[0..]);
+    const nb = std_cell.surfaceDumpCells(&ref, dump_b[0..]);
+    shRequire(na == nb, "overlay dump length");
+    var di: usize = 0;
+    while (di < na) : (di += 1) {
+        shRequire(dump_a[di] == dump_b[di], "overlay dump bytes");
+    }
+    const scroll_dump = gfx.gfxDumpGrid(g);
+    shRequire(scroll_dump.len == na, "overlay grid mirror length");
+    di = 0;
+    while (di < na) : (di += 1) {
+        shRequire(scroll_dump[di] == dump_a[di], "overlay grid mirror bytes");
+    }
+    const shash = metrics.hashBytes(dump_a[0..na]);
+    io.write("shared scroll hash=");
+    shWriteHex32(shash);
+    io.write("\n");
+    shRequire(shWorkMap(g), "overlay scroll work map");
+    io.write("ok - shared scroll overlays-gutter-selection\n");
+
+    shStatsGet(g, &before);
+    _ = gfx.gfxCellRestore(g);
+    shRequire(gfx.gfxPresentCells(g, &surf), "restore present");
+    shStatsGet(g, &st);
+    shRequire(st.presents == before.presents + 1
+        and st.forced_presents == before.forced_presents + 1
+        and st.changed_cells >= before.changed_cells + @intCast(u32, SH_CELLS),
+        "restore full repaint");
+    shRequire(shCellsMatch(&surf, &ref), "restore cells preserved");
+    shRequire(shWorkMap(g), "restore work map");
+    io.write("ok - shared restore full repaint\n");
 
     shRequire(gfx.gfxTestResize(g, 14, 6), "window resize request");
     var saw_resize = false;

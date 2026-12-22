@@ -59,22 +59,22 @@ claim hardware validation from host/Wine checks.
 From the worktree root (fresh seed-built compiler, no-CRT Win9x cross build):
 
 ```sh
-bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/ddraw_seed_D3
+bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/ddraw_seed_D4
 ROOT=$PWD DUMP_TARGET="-osw" EXTRA_CFLAGS="-O2" EXTRA_LIBS="-luser32 -lgdi32" \
-  bash scripts/win32_cross/cross_nocrt.sh /tmp/ddraw_seed_D3/zig1_5_clean \
-  examples/z98/present_bench/main.zig /tmp/d3_target_work \
-  /tmp/d3_target_out/present_bench.exe
+  bash scripts/win32_cross/cross_nocrt.sh /tmp/ddraw_seed_D4/zig1_5_clean \
+  examples/z98/present_bench/main.zig /tmp/d4_target_work \
+  /tmp/d4_target_out/present_bench.exe
 bash scripts/win32_cross/check_win9x_imports.sh \
-  /tmp/d3_target_out/present_bench.exe 9x
+  /tmp/d4_target_out/present_bench.exe 9x
 ```
 
 The resulting `present_bench.exe` is a PE32 i386 Win9x executable importing
 only `GDI32.DLL`, `KERNEL32.DLL`, and `USER32.DLL` (ddraw.dll is loaded
-dynamically); it is the current D2/D3 reference harness artifact for the D5
-validation matrix (D4 adds scroll commands and the final D5 package adds the
-remaining validation-matrix commands).
+dynamically); it is the current D2/D3/D4 reference harness artifact for the
+D5 validation matrix (the final D5 package adds the remaining validation-matrix
+commands).
 
-## Current D2 reference harness commands for the D5 matrix
+## Current D2/D3/D4 reference harness commands for the D5 matrix
 
 Run from a `COMMAND.COM`-safe directory containing `present_bench.exe` (simple
 stdout redirects only; no cmd.exe-only status expansion or merged stderr
@@ -96,6 +96,10 @@ if not errorlevel 1 echo OK > d3_pixel_rc.txt
 present_bench.exe --d3d7-px-wrapper-check > d3_wrapper.txt
 if errorlevel 1 echo FAIL > d3_wrapper_rc.txt
 if not errorlevel 1 echo OK > d3_wrapper_rc.txt
+
+present_bench.exe --d3d7-scroll-check > d4_scroll.txt
+if errorlevel 1 echo FAIL > d4_scroll_rc.txt
+if not errorlevel 1 echo OK > d4_scroll_rc.txt
 
 set PRESENT_HARDWARE=win98-p4-dd7
 present_bench.exe --mode shared --scenario all --windowed --frames 30 --verify > d2_metrics.txt
@@ -119,6 +123,9 @@ Expected target output:
 - `d3_wrapper.txt`:
   `present_bench d3d7-px-wrapper-check: ok presenter=d3d7 exact-rgb32 shared-reuse fallback-full-repaint`;
   `d3_wrapper_rc.txt` contains `OK`.
+- `d4_scroll.txt`:
+  `present_bench d3d7-scroll-check: ok scroll=cell-overlays-gutter-selection pixel-exact fallback=full-repaint`;
+  `d4_scroll_rc.txt` contains `OK`.
 - `d2_metrics.txt` / `d2_metrics_d3d7.txt`: eight schema-v2
   `PRESENT_METRIC` lines in canonical scenario order; `d2_metrics_rc.txt` and
   `d2_metrics_d3d7_rc.txt` contain `OK`; cell scenarios with
@@ -140,6 +147,11 @@ Expected target output:
       exact RGB32 readback, wrapper present/rects/scaled, presenter/caps/stats,
       restore/full-repaint, forced present/update fallback, shared attached
       cell+pixel reuse/resize invalidation).
+- [ ] D5 D3D7 GPU scroll/fallback check: `d4_scroll.txt` output and
+      `d4_scroll_rc.txt` recorded below (pixel-exact shifted cells, clipped
+      subrect, overlays/gutter/selection equal full repaint, invalid-scroll
+      no-stale repaint, wrapper scroll counters/restore full repaint, forced
+      leaf-loss fallback full repaint).
 - [ ] D5 pixel scaling/filter exactness evidence (nearest scale 1..4 vs
       CPU/GDI nearest; z9gb/z98view/undersanded goldens/readback unchanged;
       D3D7 pixel presenter target metrics `presenter=d3d7 fallback=0`).
@@ -160,15 +172,18 @@ Expected target output:
 
 ## Current recorded status
 
-- D2/D3 implementation is committed on host/headless/forced-fallback checks
+- D2/D3/D4 implementation is committed on host/headless/forced-fallback checks
   only (operator ruling 2026-12-22, Option B); D5 hardware validation is
-  pending. D3 adds the `--d3d7-pixel-check` (565/RGB32 texture update,
+  pending. D3 adds `--d3d7-pixel-check` (565/RGB32 texture update,
   1:1/damage exact readback with non-565 RGB32 values on a format-matched
   32bpp BGRX target, nearest scales 1..4, filter rejection) and
   `--d3d7-px-wrapper-check` (wrapper present/rects/scaled, presenter/caps/stats,
   restore/full-repaint, forced present/update failure fallback, shared attached
-  cell+pixel reuse/resize invalidation) diagnostics above; no target hardware
-  evidence is claimed yet.
+  cell+pixel reuse/resize invalidation). D4 adds `--d3d7-scroll-check`
+  (GPU second-copy-target scroll equivalence including overlays/gutter/
+  selection, clipped subrect, invalid-scroll no-stale repaint, wrapper scroll
+  counters, restore full repaint, forced leaf-loss fallback full repaint) and
+  the `hardware_scroll` cell cap; no target hardware evidence is claimed yet.
 - Host Linux/Wine-only checks cannot create a D3D7 device in this container;
   they are compile/import/forced-fallback evidence only, not Win98/P4/DD7
   validation. No PASS is claimed here.
