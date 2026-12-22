@@ -132,3 +132,316 @@ pub fn PresenterStatsReset(stats: *PresenterStats) void {
     stats.pixel_rects = 0;
     stats.present_ticks = 0;
 }
+
+// --- D3D7 device/atlas/quad pure helpers -----------------------------------
+// The D3D7 atlas is a fixed 1024x32 16-bit surface (64 KiB): 128x2 slots of
+// 8x16 pixels, row-major, with ASCII 32..126 occupying the first 95 slots.
+// Mask rows are top-down, MSB-first per byte; bit 1 is an opaque glyph pixel
+// written as white A4R4G4B4 (0xFFFF), bit 0 as transparent white (0x0FFF).
+// Vertices are pre-transformed XYZRHW|DIFFUSE|TEX1 (28 bytes) and use the
+// D3D7 half-pixel convention (-0.5) relative to D3D8+ coordinates.
+
+pub const D3D7_ATLAS_W: u32 = 1024;
+pub const D3D7_ATLAS_H: u32 = 32;
+pub const D3D7_ATLAS_BYTES: usize = 65536;
+pub const D3D7_GLYPH_W: u32 = 8;
+pub const D3D7_GLYPH_H: u32 = 16;
+pub const D3D7_ATLAS_COLS: u32 = 128;
+pub const D3D7_ATLAS_SLOTS: usize = 256;
+pub const D3D7_ASCII_COUNT: u32 = 95;
+pub const D3D7_VERTEX_BYTES: usize = 28;
+pub const D3D7_FVF: u32 = 0x144;
+pub const D3D7_HALF_PIXEL: f32 = -0.5;
+
+pub const D3d7AtlasRect = struct {
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+};
+
+pub const D3d7Vertex = struct {
+    x: f32,
+    y: f32,
+    z: f32,
+    rhw: f32,
+    diffuse: u32,
+    u: f32,
+    v: f32,
+};
+
+pub const D3d7Quad = struct {
+    v: [4]D3d7Vertex,
+};
+
+pub const D3d7Status = enum(u8) { unavailable, ready, lost };
+
+pub const D3d7Owned = struct {
+    has_atlas: bool,
+    has_target: bool,
+    has_device: bool,
+    has_d3d: bool,
+    has_primary: bool,
+    has_clipper: bool,
+    owns_primary: bool,
+    has_ddraw7: bool,
+    owns_ddraw7: bool,
+    has_ddraw_v1: bool,
+    has_lib: bool,
+};
+
+pub const D3d7CleanupPlan = struct {
+    release_atlas: bool,
+    release_target: bool,
+    release_device: bool,
+    release_d3d: bool,
+    release_primary: bool,
+    release_clipper: bool,
+    release_ddraw7: bool,
+    release_ddraw_v1: bool,
+    free_library: bool,
+};
+
+pub const D3d7OpenStage = enum(u8) {
+    host,
+    ddraw_load,
+    ddraw_create,
+    d3d7_query,
+    device_create,
+    primary,
+    target,
+    atlas,
+    allocation,
+    done,
+};
+
+pub const D3d7Failure = enum(u8) {
+    none,
+    unavailable,
+    device_failed,
+    surface_failed,
+    out_of_memory,
+};
+
+fn d3d7GlyphCharIndex(ch: u8) u16 {
+    if (ch >= 32 and ch <= 126) return @intCast(u16, ch - 32);
+    return 31;
+}
+
+pub fn d3d7AtlasGlyphSlot(ch: u8) u16 {
+    return d3d7GlyphCharIndex(ch);
+}
+
+pub fn d3d7AtlasGlyphRect(ch: u8) D3d7AtlasRect {
+    const slot: u32 = @intCast(u32, d3d7GlyphCharIndex(ch));
+    return D3d7AtlasRect{
+        .x = (slot % D3D7_ATLAS_COLS) * D3D7_GLYPH_W,
+        .y = (slot / D3D7_ATLAS_COLS) * D3D7_GLYPH_H,
+        .w = D3D7_GLYPH_W,
+        .h = D3D7_GLYPH_H,
+    };
+}
+
+pub fn d3d7AtlasAlphaFixup(dst: []u8, dst_stride: u32, mask: []const u8,
+    mask_stride: u32, w: u32, h: u32) bool {
+    if (w == 0 or h == 0) return false;
+    const mask_row_bytes: u32 = (w + 7) / 8;
+    if (mask_stride < mask_row_bytes) return false;
+    const dst_row_min: u64 = @intCast(u64, w) * 2;
+    if (dst_row_min > @intCast(u64, dst_stride)) return false;
+    const dst_need: u64 = @intCast(u64, dst_stride) * @intCast(u64, h);
+    const mask_need: u64 = @intCast(u64, mask_stride) * @intCast(u64, h);
+    if (@intCast(u64, dst.len) < dst_need) return false;
+    if (@intCast(u64, mask.len) < mask_need) return false;
+    var y: u32 = 0;
+    while (y < h) : (y += 1) {
+        const drow: usize = @intCast(usize, @intCast(u64, y) * @intCast(u64, dst_stride));
+        const mrow: usize = @intCast(usize, @intCast(u64, y) * @intCast(u64, mask_stride));
+        var x: u32 = 0;
+        while (x < w) : (x += 1) {
+            const mbyte: u8 = mask[mrow + @intCast(usize, x >> 3)];
+            const on: bool = (@intCast(u32, mbyte) & (0x80 >> (x & 7))) != 0;
+            const pix: u32 = if (on) 0xFFFF else 0x0FFF;
+            const off: usize = drow + @intCast(usize, x * 2);
+            dst[off] = @intCast(u8, pix & 255);
+            dst[off + 1] = @intCast(u8, (pix >> 8) & 255);
+        }
+    }
+    return true;
+}
+
+pub fn d3d7Diffuse(colorref: u32, alpha: u8) u32 {
+    const r: u32 = colorref & 255;
+    const g: u32 = (colorref >> 8) & 255;
+    const b: u32 = (colorref >> 16) & 255;
+    return (@intCast(u32, alpha) << 24) | (r << 16) | (g << 8) | b;
+}
+
+pub fn d3d7Rgb565(colorref: u32) u16 {
+    const r: u32 = (colorref & 255) >> 3;
+    const g: u32 = ((colorref >> 8) & 255) >> 2;
+    const b: u32 = ((colorref >> 16) & 255) >> 3;
+    return @intCast(u16, (r << 11) | (g << 5) | b);
+}
+
+fn d3d7AtlasU(px: u32) f32 {
+    return @floatCast(f32, @intToFloat(f64, px) / 1024.0);
+}
+
+fn d3d7AtlasV(py: u32) f32 {
+    return @floatCast(f32, @intToFloat(f64, py) / 32.0);
+}
+
+pub fn d3d7QuadSetup(out: *D3d7Quad, px: i32, py: i32, pw: i32, ph: i32,
+    u0: f32, v0: f32, u1: f32, v1: f32, diffuse: u32) bool {
+    if (pw <= 0 or ph <= 0) return false;
+    const left: f32 = @floatCast(f32, @intToFloat(f64, px)) + D3D7_HALF_PIXEL;
+    const top: f32 = @floatCast(f32, @intToFloat(f64, py)) + D3D7_HALF_PIXEL;
+    const right: f32 = @floatCast(f32, @intToFloat(f64, px + pw)) + D3D7_HALF_PIXEL;
+    const bottom: f32 = @floatCast(f32, @intToFloat(f64, py + ph)) + D3D7_HALF_PIXEL;
+    out.v[0] = D3d7Vertex{
+        .x = left,
+        .y = top,
+        .z = 0.0,
+        .rhw = 1.0,
+        .diffuse = diffuse,
+        .u = u0,
+        .v = v0,
+    };
+    out.v[1] = D3d7Vertex{
+        .x = right,
+        .y = top,
+        .z = 0.0,
+        .rhw = 1.0,
+        .diffuse = diffuse,
+        .u = u1,
+        .v = v0,
+    };
+    out.v[2] = D3d7Vertex{
+        .x = right,
+        .y = bottom,
+        .z = 0.0,
+        .rhw = 1.0,
+        .diffuse = diffuse,
+        .u = u1,
+        .v = v1,
+    };
+    out.v[3] = D3d7Vertex{
+        .x = left,
+        .y = bottom,
+        .z = 0.0,
+        .rhw = 1.0,
+        .diffuse = diffuse,
+        .u = u0,
+        .v = v1,
+    };
+    return true;
+}
+
+pub fn d3d7FillQuad(out: *D3d7Quad, px: i32, py: i32, pw: i32, ph: i32,
+    diffuse: u32) bool {
+    return d3d7QuadSetup(out, px, py, pw, ph, 0.0, 0.0, 0.0, 0.0, diffuse);
+}
+
+pub fn d3d7GlyphQuad(out: *D3d7Quad, ch: u8, px: i32, py: i32, pw: i32,
+    ph: i32, diffuse: u32) bool {
+    const rect = d3d7AtlasGlyphRect(ch);
+    const u0 = d3d7AtlasU(rect.x);
+    const v0 = d3d7AtlasV(rect.y);
+    const u1 = d3d7AtlasU(rect.x + rect.w);
+    const v1 = d3d7AtlasV(rect.y + rect.h);
+    return d3d7QuadSetup(out, px, py, pw, ph, u0, v0, u1, v1, diffuse);
+}
+
+pub fn d3d7QuadTriangles(q: *const D3d7Quad, out: *[6]D3d7Vertex) void {
+    out[0] = q.v[0];
+    out[1] = q.v[1];
+    out[2] = q.v[2];
+    out[3] = q.v[0];
+    out[4] = q.v[2];
+    out[5] = q.v[3];
+}
+
+pub fn d3d7StatusName(status: D3d7Status) []const u8 {
+    if (status == .unavailable) {
+        var s: []const u8 = "unavailable";
+        return s;
+    }
+    if (status == .ready) {
+        var s: []const u8 = "ready";
+        return s;
+    }
+    var s: []const u8 = "lost";
+    return s;
+}
+
+pub fn d3d7Status(opened: bool, lost: bool) D3d7Status {
+    if (!opened) return .unavailable;
+    if (lost) return .lost;
+    return .ready;
+}
+
+pub fn d3d7AvailableMask(d3d7_ok: bool, glyph_ok: bool, gdi_ok: bool) u8 {
+    var mask: u8 = 1;
+    if (gdi_ok) mask |= 2;
+    if (glyph_ok) mask |= 4;
+    if (d3d7_ok) mask |= 8;
+    return mask;
+}
+
+pub fn d3d7SelectPresenter(preferred: PresenterKind, d3d7_ok: bool,
+    glyph_ok: bool, gdi_ok: bool) PresenterKind {
+    return choosePresenter(preferred, d3d7AvailableMask(d3d7_ok, glyph_ok, gdi_ok));
+}
+
+pub fn d3d7FallbackRequired(preferred: PresenterKind, selected: PresenterKind) bool {
+    return @enumToInt(preferred) != @enumToInt(selected);
+}
+
+pub fn d3d7CleanupPlan(r: D3d7Owned) D3d7CleanupPlan {
+    var own_p: bool = false;
+    if (r.has_primary and r.owns_primary) own_p = true;
+    var own_d7: bool = false;
+    if (r.has_ddraw7 and r.owns_ddraw7) own_d7 = true;
+    return D3d7CleanupPlan{
+        .release_atlas = r.has_atlas,
+        .release_target = r.has_target,
+        .release_device = r.has_device,
+        .release_d3d = r.has_d3d,
+        .release_primary = own_p,
+        .release_clipper = own_p and r.has_clipper,
+        .release_ddraw7 = own_d7,
+        .release_ddraw_v1 = r.has_ddraw_v1,
+        .free_library = r.has_lib,
+    };
+}
+
+pub fn d3d7StageFailure(stage: D3d7OpenStage) D3d7Failure {
+    if (stage == .host or stage == .ddraw_load) return .unavailable;
+    if (stage == .ddraw_create or stage == .d3d7_query or
+        stage == .device_create) return .device_failed;
+    if (stage == .primary or stage == .target or stage == .atlas) return .surface_failed;
+    if (stage == .allocation) return .out_of_memory;
+    return .none;
+}
+
+pub fn d3d7FailureName(failure: D3d7Failure) []const u8 {
+    if (failure == .none) {
+        var s: []const u8 = "none";
+        return s;
+    }
+    if (failure == .unavailable) {
+        var s: []const u8 = "unavailable";
+        return s;
+    }
+    if (failure == .device_failed) {
+        var s: []const u8 = "device_failed";
+        return s;
+    }
+    if (failure == .surface_failed) {
+        var s: []const u8 = "surface_failed";
+        return s;
+    }
+    var s: []const u8 = "out_of_memory";
+    return s;
+}

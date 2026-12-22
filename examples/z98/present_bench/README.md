@@ -18,7 +18,8 @@ names, and order in both modes:
   conversion, FNV-1a hashing, and deterministic scenario models shared with the
   host tests.
 - `examples/z98/present_bench/main.zig` — legacy+shared benchmark executable
-  (Windows no-CRT cross target; runs on Win9x or host Wine).
+  and `--d3d7-align` D3D7 single-glyph alignment diagnostic (Windows no-CRT
+  cross target; runs on Win9x or host Wine).
 - `examples/z98/present_bench/tests/present_bench_test.zig` — native host pure
   tests (format/parse roundtrip including shared lines/glyph/memory fields,
   malformed rejection, scenario order, pinned model hashes/counts, idle zero
@@ -34,6 +35,7 @@ names, and order in both modes:
 ```text
 present_bench [--mode legacy|shared] [--scenario <name|all>] [--frames N]
               [--headless|--windowed] [--verify] [--presenter <kind>]
+              [--d3d7-align]
 ```
 
 Defaults: `--mode legacy`, `--scenario all`, `--frames 30`, `--headless`,
@@ -64,6 +66,18 @@ no `--verify`, `--presenter auto`.
 - `PRESENT_HARDWARE` env sets the schema `hardware=` id (default
   `unspecified`). Operator target runs use e.g.
   `PRESENT_HARDWARE=win98-p4-dd7`.
+- `--d3d7-align` runs the Task D1 single-glyph D3D7 alignment diagnostic
+  instead of emitting metrics. It opens the cell window, opens
+  `std_gfx_d3d7_pal` with the borrowed DirectDraw7/primary, renders one `'A'`
+  glyph through a pre-transformed textured quad with the D3D7 atlas/state, DD7
+  Blt presents it, reads back the 8×16 565 render-target cell, and compares it
+  pixel-exactly against CPU pixels derived from the same GDI 1bpp mask. Output
+  is `present_bench d3d7-align: ok glyph=A 8x16 pixel-exact` (exit 0) or
+  `unavailable (...)`/`FAIL ...` (exit 1). It requires a real DirectDraw7
+  window; it does not emit `PRESENT_METRIC` lines and is not a STOP metric.
+  Host Wine/xvfb or target Win98/P4/DD7 execution is evidence only; D1 does
+  not claim operator hardware validation (D2/D5 record the required target
+  alignment pass).
 
 Scenario order (exact):
 

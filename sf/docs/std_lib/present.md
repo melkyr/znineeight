@@ -214,6 +214,48 @@ reopen.
 
 **Gotchas** — clears all thirteen counters, including `present_ticks`.
 
+### D3D7 pure helpers (Task D1)
+
+`std_present` also owns the platform-free D3D7 atlas/quad/selection helpers
+used by `sf/src/std_gfx_d3d7_pal.zig` and the alignment harness:
+
+- **Atlas constants/layout** — `D3D7_ATLAS_W=1024`, `D3D7_ATLAS_H=32`,
+  `D3D7_ATLAS_BYTES=65536` (64 KiB), `D3D7_GLYPH_W=8`, `D3D7_GLYPH_H=16`,
+  `D3D7_ATLAS_COLS=128`, `D3D7_ATLAS_SLOTS=256`, `D3D7_ASCII_COUNT=95`.
+  `d3d7AtlasGlyphSlot(ch)` maps ASCII 32..126 to slots 0..94 (out-of-domain
+  characters normalize to `'?'`, slot 31); `d3d7AtlasGlyphRect(ch)` returns
+  the row-major 8×16 atlas rectangle (`x=(slot%128)*8`, `y=(slot/128)*16`).
+- **`d3d7AtlasAlphaFixup(dst, dst_stride, mask, mask_stride, w, h) bool`** —
+  converts a top-down 1bpp mask (MSB-first per byte, bit 1 = opaque glyph
+  pixel) into packed little-endian 16-bit A4R4G4B4 white-alpha pixels:
+  0xFFFF (opaque white) for bit 1, 0x0FFF (transparent white) for bit 0.
+  Honors arbitrary row strides, ignores mask bits past `w`, leaves dst padding
+  bytes untouched, and returns `false` for zero dimensions, short strides, or
+  short slices (overflow-safe bounds checks).
+- **Vertex/quad geometry** — `D3d7Vertex` is the 28-byte pre-transformed
+  `XYZRHW|DIFFUSE|TEX1` layout (`x,y,z,rhw:f32`, `diffuse:u32`, `u,v:f32`);
+  `D3D7_VERTEX_BYTES=28`, `D3D7_FVF=0x144`, `D3D7_HALF_PIXEL=-0.5`.
+  `d3d7QuadSetup` lays out TL/TR/BR/BL vertices at `px-0.5`/`py-0.5` with
+  `z=0`, `rhw=1` (D3D7 half-pixel convention); `d3d7GlyphQuad` supplies the
+  glyph's atlas UVs (`x/1024`, `y/32`), `d3d7FillQuad` uses zero UVs, and
+  `d3d7QuadTriangles` expands a quad to the 6-vertex triangle list.
+  `d3d7Diffuse(colorref, alpha)` converts a GDI `0x00BBGGRR` COLORREF to
+  `0xAARRGGBB` D3DCOLOR; `d3d7Rgb565(colorref)` converts to 16-bit 565.
+- **Status/selection/fallback** — `D3d7Status` (`unavailable`, `ready`,
+  `lost`) with `d3d7Status(opened, lost)` and `d3d7StatusName`;
+  `d3d7AvailableMask(d3d7_ok, glyph_ok, gdi_ok)` sets bits `1=memory` (always),
+  `2=gdi`, `4=glyph`, `8=d3d7`; `d3d7SelectPresenter(preferred, ...)` delegates
+  to `choosePresenter` with that mask; `d3d7FallbackRequired(preferred,
+  selected)` reports whether selection fell back.
+- **Cleanup/error mapping** — `D3d7Owned`/`D3d7CleanupPlan` +
+  `d3d7CleanupPlan` compute owned handle releases and never release borrowed
+  `ddraw7`/`primary`; `D3d7OpenStage`/`D3d7Failure` +
+  `d3d7StageFailure`/`d3d7FailureName` map host/ddraw-load to unavailable,
+  ddraw/device creation to device failure, surface/atlas creation to surface
+  failure, allocation to out-of-memory, and done to none.
+
+Host fixture: `repro/mi_matrix/stdlib_present_d3d7_xmod`.
+
 ## See also
 
 - [`cell.md`](cell.md) — `std_cell` retained cell surface referenced by

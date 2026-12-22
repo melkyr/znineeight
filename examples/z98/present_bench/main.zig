@@ -13,6 +13,7 @@ const gfx = @import("std_gfx.zig");
 const px = @import("std_gfx_px.zig");
 const scell = @import("std_cell.zig");
 const present = @import("std_present.zig");
+const gfx_d3d7 = @import("std_gfx_d3d7_pal.zig");
 const time = @import("std_time.zig");
 const gpa_mod = @import("std_gpa.zig");
 const io = @import("std_io.zig");
@@ -47,6 +48,7 @@ fn usage() void {
     io.write("usage: present_bench [--mode legacy|shared] [--scenario <name|all>]\n");
     io.write("                     [--frames N] [--headless|--windowed] [--verify]\n");
     io.write("                     [--presenter auto|gdi|glyph|memory|d3d7]\n");
+    io.write("                     [--d3d7-align]\n");
     io.write("scenarios: cell_typing cell_mouse_move cell_scroll cell_full cell_theme cell_idle pixel_pan pixel_scale all\n");
 }
 
@@ -1258,6 +1260,130 @@ fn verifySample(sc: metrics.Scenario, s: *const metrics.Sample) bool {
     return s.presents > 0;
 }
 
+// --- D3D7 single-glyph alignment harness (Task D1) -------------------------
+
+fn alignFail(msg: []const u8) void {
+    io.write("present_bench d3d7-align: ");
+    io.write(msg);
+    io.write("\n");
+    os.exit(1);
+}
+
+fn runD3d7Align() void {
+    const cols: u32 = 4;
+    const rows: u32 = 2;
+    const g = gfx.gfxOpen("z98 present_bench d3d7 align", cols, rows) catch {
+        alignFail("unavailable (gfxOpen)");
+        return;
+    };
+    const st = gfx.gfxNativeState(g);
+    if (@ptrToInt(st.hwnd) == 0 or @ptrToInt(st.dd7) == 0 or
+        @ptrToInt(st.primary) == 0) {
+        gfx.gfxClose(g);
+        alignFail("unavailable (no DirectDraw7 window)");
+        return;
+    }
+    var bw: u32 = 0;
+    var bh: u32 = 0;
+    gfx.gfxBufferSize(g, &bw, &bh);
+    if (bw < 24 or bh < 24) {
+        gfx.gfxClose(g);
+        alignFail("failed (client too small)");
+        return;
+    }
+    const cfg = gfx_d3d7.D3d7Config{
+        .hwnd = st.hwnd,
+        .ddraw7 = st.dd7,
+        .primary = st.primary,
+        .client_w = bw,
+        .client_h = bh,
+        .atlas_w = 1024,
+        .atlas_h = 32,
+    };
+    const d = gfx_d3d7.d3d7Open(&cfg) catch |err| {
+        gfx.gfxClose(g);
+        if (err == error.Unavailable) {
+            alignFail("unavailable (d3d7Open)");
+        } else if (err == error.DeviceFailed) {
+            alignFail("failed (device)");
+        } else if (err == error.SurfaceFailed) {
+            alignFail("failed (surface/atlas)");
+        } else {
+            alignFail("failed (out of memory)");
+        }
+        return;
+    };
+    if (gfx_d3d7.d3d7Lost(d)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        alignFail("failed (device lost on open)");
+        return;
+    }
+    const mask = gfx_d3d7.d3d7AtlasMask(d);
+    if (mask.len != 4096) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        alignFail("failed (atlas mask unavailable)");
+        return;
+    }
+    const glyph: u8 = 'A';
+    const glyph_x: i32 = 8;
+    const glyph_y: i32 = 8;
+    const fg_ref: u32 = 0x0000FFFF;
+    const bg_ref: u32 = 0x00000000;
+    var out: [256]u8 = undefined;
+    if (!gfx_d3d7.d3d7AlignGlyph(d, glyph, fg_ref, bg_ref, glyph_x, glyph_y,
+        out[0..], 16)) {
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
+        alignFail("failed (render/present/readback)");
+        return;
+    }
+    const rect = present.d3d7AtlasGlyphRect(glyph);
+    const fg565 = present.d3d7Rgb565(fg_ref);
+    const bg565 = present.d3d7Rgb565(bg_ref);
+    var mismatches: u32 = 0;
+    var first_x: u32 = 0;
+    var first_y: u32 = 0;
+    var y: u32 = 0;
+    while (y < 16) : (y += 1) {
+        const my: usize = @intCast(usize, rect.y + y);
+        const mbase: usize = my * 128;
+        var x: u32 = 0;
+        while (x < 8) : (x += 1) {
+            const mx: usize = @intCast(usize, rect.x + x);
+            const mbyte: u8 = mask[mbase + (mx >> 3)];
+            const on: bool = (@intCast(u32, mbyte) &
+                (0x80 >> @intCast(u32, mx & 7))) != 0;
+            const want: u16 = if (on) fg565 else bg565;
+            const off: usize = @intCast(usize, y * 16 + x * 2);
+            const got: u16 = @intCast(u16,
+                @intCast(u32, out[off]) | (@intCast(u32, out[off + 1]) << 8));
+            if (got != want) {
+                if (mismatches == 0) {
+                    first_x = x;
+                    first_y = y;
+                }
+                mismatches += 1;
+            }
+        }
+    }
+    gfx_d3d7.d3d7Close(d);
+    gfx.gfxClose(g);
+    if (mismatches != 0) {
+        io.write("present_bench d3d7-align: FAIL glyph=A mismatches=");
+        io.printInt(@intCast(i32, mismatches));
+        io.write(" first=");
+        io.printInt(@intCast(i32, first_x));
+        io.write(",");
+        io.printInt(@intCast(i32, first_y));
+        io.write("\n");
+        os.exit(1);
+        return;
+    }
+    io.write("present_bench d3d7-align: ok glyph=A 8x16 pixel-exact\n");
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     os.initArgs(argc, argv);
 
@@ -1267,6 +1393,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var windowed = false;
     var headless = false;
     var verify = false;
+    var d3d7_align = false;
     var presenter_s: []const u8 = "auto";
 
     var i: i32 = 1;
@@ -1298,6 +1425,8 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             windowed = true;
         } else if (cli.eq(a, "--verify")) {
             verify = true;
+        } else if (cli.eq(a, "--d3d7-align")) {
+            d3d7_align = true;
         } else if (cli.eq(a, "--presenter")) {
             if (i + 1 >= argc) failUsage("--presenter requires a value");
             i += 1;
@@ -1313,6 +1442,10 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         failUsage("--presenter must be auto|gdi|glyph|memory|d3d7");
     }
     if (headless and windowed) failUsage("choose only one of --headless or --windowed");
+    if (d3d7_align) {
+        runD3d7Align();
+        return;
+    }
 
     var scenarios: [metrics.SCENARIO_COUNT]metrics.Scenario = undefined;
     const n = metrics.expandScenario(scenario_s, &scenarios);

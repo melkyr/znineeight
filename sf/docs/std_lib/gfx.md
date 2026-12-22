@@ -380,6 +380,54 @@ pub fn gfxPxPresentScaled(g: *Gfx, scale: u8, filter: u8) bool;
   `scripts/stdlib/run_present_backend_fixtures.sh` alongside the retained
   `win_m3`/`win_m4a`/`win_m4d` fixtures.
 
+### D3D7 device/atlas core leaf (Task D1)
+
+`sf/src/std_gfx_d3d7_pal.zig` is the isolated D3D7 device/atlas leaf added
+after the STOP `PROCEED`. It is **not yet wired into the `std_gfx` presenter
+selection** (D2 owns cell quad integration); no existing app API changed.
+
+- **Types/API** — `D3d7Error = error{ Unavailable, DeviceFailed,
+  SurfaceFailed, OutOfMemory }`, `D3d7Config { hwnd, ddraw7, primary,
+  client_w, client_h, atlas_w, atlas_h }`, `D3d7 { opaque: *D3d7State }`,
+  `d3d7Open`, `d3d7Close`, `d3d7Lost`, `d3d7Restore`. One static D3D7 state
+  lives per process. `d3d7Open` validates nonzero client dimensions and atlas
+  dims either 0/0 (defaults to 1024×32) or exactly 1024×32.
+- **Device path** — borrowed `cfg.ddraw7`/`cfg.primary` (cell Gfx surfaces) or
+  an owned dynamic path: `LoadLibraryA("ddraw.dll") -> DirectDrawCreate ->
+  QueryInterface(IID_IDirectDraw7) -> SetCooperativeLevel(DDSCL_NORMAL)`, then
+  `IDirectDraw7::QueryInterface(IID_IDirect3D7) -> CreateDevice(
+  IID_IDirect3DHALDevice, 16bpp 565 offscreen render target)`, `SetRenderTarget`
+  and `SetViewport`. Owned primaries get a clipper. Present is a DD7 `Blt`
+  offscreen->primary over the client rectangle; there is no Flip, no back
+  buffer, and no `CoInitialize`. Manual COM GUIDs/vtable slot constants match
+  `ddraw.h`/`d3d.h`; `ddraw.dll` remains dynamically loaded and no new Win9x
+  import is required.
+- **Atlas** — one-time GDI 1bpp mask bake (SYSTEM_FIXED_FONT, ASCII 32..126)
+  snapshotted with dynamically resolved `GetDIBits`, flipped top-down in the
+  4 KiB mask, then locked into a 1024×32 16bpp A4R4G4B4 texture (64 KiB, 256
+  8×16 slots, 95 ASCII used) through `std_present.d3d7AtlasAlphaFixup`.
+  `d3d7Lost` checks target/atlas/primary `IsLost`; `d3d7Restore` restores the
+  surfaces, re-uploads the atlas from the retained mask, and re-binds the
+  render target. Cleanup releases owned device/atlas/target/ddraw resources and
+  never releases borrowed `ddraw7`/`primary`.
+- **Host/cross guard** — every Win32/D3D7 body is `@isWindows()`-guarded; off
+  Windows `d3d7Open` returns `Unavailable` and accessors are inert. The pure
+  helper contract is covered by `repro/mi_matrix/stdlib_present_d3d7_xmod`;
+  the leaf is covered by the alignment harness cross build and the Win9x
+  import gate (`GDI32/KERNEL32/USER32`, no `DDRAW.DLL`/`MSVCRT.DLL`).
+- **Alignment harness** — `present_bench --d3d7-align` opens the cell window
+  with DirectDraw7, opens this leaf with the Gfx ddraw7/primary, renders one
+  `'A'` glyph through a pre-transformed textured quad using the D3D7 state
+  block (alpha test, point filter, no mips, no blend), presents via DD7 Blt,
+  reads back the 8×16 565 render-target cell, and compares it pixel-exactly
+  against the CPU expected pixels derived from the same GDI mask. It prints
+  `present_bench d3d7-align: ok glyph=A 8x16 pixel-exact` on pass, or
+  `unavailable`/`FAIL` with nonzero exit. Running it on host Wine/xvfb or
+  target Win98/P4/DD7 is operator evidence; D1 does not claim a hardware
+  validation pass (D2/D5 record the required operator alignment evidence).
+  The diagnostic `d3d7AtlasMask`/`d3d7AlignGlyph` hooks exist only for this
+  harness; D2 adds the batched `d3d7Cell*` presenter API.
+
 ### Consumer migration and legacy `std_ddraw` status (Task M6)
 
 `z9gb` and the resident QR popup now present directly through the shared pixel

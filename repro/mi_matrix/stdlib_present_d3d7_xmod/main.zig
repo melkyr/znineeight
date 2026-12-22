@@ -1,0 +1,358 @@
+// stdlib_present_d3d7_xmod — pure std_present D3D7 helper contract.
+//
+// Covers D3D7 atlas constants/layout, 1bpp mask -> A4R4G4B4 white-alpha
+// fixup (exact pixels, strides, edge clipping, bounds), quad/vertex geometry
+// including the D3D7 half-pixel convention and single-glyph atlas UVs,
+// selection/fallback/status helpers, and resource-cleanup/error mapping.
+//
+// GREEN: deterministic stdout `present d3d7 ok\n` (RUNRC=0).
+const std = @import("std");
+const std_present = @import("std_present.zig");
+
+var g_atlas_dst: [65536]u8 = undefined;
+var g_atlas_mask: [4096]u8 = undefined;
+
+fn ck(cond: bool, what: []const u8) void {
+    if (!cond) @panic(what);
+}
+
+fn strEq(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
+fn kindEq(a: std_present.PresenterKind, b: std_present.PresenterKind) bool {
+    return @enumToInt(a) == @enumToInt(b);
+}
+
+fn fillBytes(buf: []u8, v: u8) void {
+    var i: usize = 0;
+    while (i < buf.len) : (i += 1) buf[i] = v;
+}
+
+fn pixelEq(dst: []const u8, stride: u32, x: u32, y: u32, lo: u8, hi: u8) bool {
+    const off: usize = @intCast(usize, y * stride + x * 2);
+    return off + 1 < dst.len and dst[off] == lo and dst[off + 1] == hi;
+}
+
+fn vertexEq(a: *const std_present.D3d7Vertex, b: *const std_present.D3d7Vertex) bool {
+    return a.x == b.x and a.y == b.y and a.z == b.z and a.rhw == b.rhw and
+        a.diffuse == b.diffuse and a.u == b.u and a.v == b.v;
+}
+
+fn testConstants() void {
+    ck(std_present.D3D7_ATLAS_W == 1024, "atlas width");
+    ck(std_present.D3D7_ATLAS_H == 32, "atlas height");
+    ck(std_present.D3D7_ATLAS_BYTES == 65536, "atlas bytes");
+    ck(std_present.D3D7_GLYPH_W == 8, "glyph width");
+    ck(std_present.D3D7_GLYPH_H == 16, "glyph height");
+    ck(std_present.D3D7_ATLAS_COLS == 128, "atlas cols");
+    ck(std_present.D3D7_ATLAS_SLOTS == 256, "atlas slots");
+    ck(std_present.D3D7_ASCII_COUNT == 95, "ascii count");
+    ck(std_present.D3D7_VERTEX_BYTES == 28, "vertex bytes");
+    ck(std_present.D3D7_FVF == 0x144, "vertex fvf");
+    ck(std_present.D3D7_HALF_PIXEL == -0.5, "half pixel constant");
+    ck(@sizeOf(std_present.D3d7Vertex) == 28, "vertex struct size");
+    ck(@sizeOf(std_present.D3d7Quad) == 112, "quad struct size");
+    ck(std_present.D3D7_ATLAS_BYTES ==
+        @intCast(usize, std_present.D3D7_ATLAS_W) *
+        @intCast(usize, std_present.D3D7_ATLAS_H) * 2, "atlas byte product");
+    ck(std_present.D3D7_ATLAS_SLOTS ==
+        @intCast(usize, std_present.D3D7_ATLAS_COLS) *
+        @intCast(usize, std_present.D3D7_ATLAS_H / std_present.D3D7_GLYPH_H), "slot product");
+}
+
+fn testGlyphLayout() void {
+    ck(std_present.d3d7AtlasGlyphSlot(' ') == 0, "slot space");
+    ck(std_present.d3d7AtlasGlyphSlot('!') == 1, "slot bang");
+    ck(std_present.d3d7AtlasGlyphSlot('?') == 31, "slot question");
+    ck(std_present.d3d7AtlasGlyphSlot('A') == 33, "slot A");
+    ck(std_present.d3d7AtlasGlyphSlot('~') == 94, "slot tilde");
+    ck(std_present.d3d7AtlasGlyphSlot(0) == 31, "slot low normalize");
+    ck(std_present.d3d7AtlasGlyphSlot(31) == 31, "slot ch31 normalize");
+    ck(std_present.d3d7AtlasGlyphSlot(127) == 31, "slot ch127 normalize");
+    ck(std_present.d3d7AtlasGlyphSlot(255) == 31, "slot high normalize");
+
+    const ra = std_present.d3d7AtlasGlyphRect('A');
+    ck(ra.x == 264 and ra.y == 0 and ra.w == 8 and ra.h == 16, "rect A");
+    const rq = std_present.d3d7AtlasGlyphRect('?');
+    ck(rq.x == 248 and rq.y == 0 and rq.w == 8 and rq.h == 16, "rect question");
+    const rt = std_present.d3d7AtlasGlyphRect('~');
+    ck(rt.x == 752 and rt.y == 0 and rt.w == 8 and rt.h == 16, "rect tilde");
+    const rn = std_present.d3d7AtlasGlyphRect(200);
+    ck(rn.x == 248 and rn.y == 0, "rect invalid normalizes");
+    ck(ra.x + ra.w <= std_present.D3D7_ATLAS_W, "rect in atlas width");
+    ck(ra.y + ra.h <= std_present.D3D7_ATLAS_H, "rect in atlas height");
+}
+
+fn testAlphaFixup() void {
+    var dst: [64]u8 = undefined;
+    var mask: [8]u8 = undefined;
+
+    fillBytes(dst[0..], 0xAA);
+    fillBytes(mask[0..], 0x00);
+    mask[0] = 0x80;
+    mask[1] = 0xFF;
+    ck(std_present.d3d7AtlasAlphaFixup(dst[0..32], 16, mask[0..2], 1, 8, 2),
+        "fixup basic ok");
+    ck(pixelEq(dst[0..32], 16, 0, 0, 0xFF, 0xFF), "fixup basic opaque pixel 0");
+    var x: u32 = 1;
+    while (x < 8) : (x += 1) {
+        ck(pixelEq(dst[0..32], 16, x, 0, 0xFF, 0x0F), "fixup basic transparent row0");
+        ck(pixelEq(dst[0..32], 16, x, 1, 0xFF, 0xFF), "fixup basic opaque row1");
+    }
+    ck(pixelEq(dst[0..32], 16, 0, 1, 0xFF, 0xFF), "fixup basic row1 x0");
+
+    fillBytes(dst[0..], 0xAA);
+    fillBytes(mask[0..], 0x00);
+    mask[0] = 0xA0;
+    mask[1] = 0xFF;
+    mask[2] = 0x50;
+    mask[3] = 0xAA;
+    ck(std_present.d3d7AtlasAlphaFixup(dst[0..24], 12, mask[0..4], 2, 4, 2),
+        "fixup extra stride ok");
+    ck(pixelEq(dst[0..24], 12, 0, 0, 0xFF, 0xFF), "fixup stride x0 opaque");
+    ck(pixelEq(dst[0..24], 12, 1, 0, 0xFF, 0x0F), "fixup stride x1 transparent");
+    ck(pixelEq(dst[0..24], 12, 2, 0, 0xFF, 0xFF), "fixup stride x2 opaque");
+    ck(pixelEq(dst[0..24], 12, 3, 0, 0xFF, 0x0F), "fixup stride x3 transparent");
+    ck(pixelEq(dst[0..24], 12, 0, 1, 0xFF, 0x0F), "fixup stride row1 x0 transparent");
+    ck(pixelEq(dst[0..24], 12, 1, 1, 0xFF, 0xFF), "fixup stride row1 x1 opaque");
+    ck(pixelEq(dst[0..24], 12, 2, 1, 0xFF, 0x0F), "fixup stride row1 x2 transparent");
+    ck(pixelEq(dst[0..24], 12, 3, 1, 0xFF, 0xFF), "fixup stride row1 x3 opaque");
+    ck(dst[8] == 0xAA and dst[9] == 0xAA and dst[10] == 0xAA and dst[11] == 0xAA,
+        "fixup stride row0 padding untouched");
+    ck(dst[20] == 0xAA and dst[21] == 0xAA and dst[22] == 0xAA and dst[23] == 0xAA,
+        "fixup stride row1 padding untouched");
+    ck(dst[24] == 0xAA and dst[32] == 0xAA, "fixup tail bytes untouched");
+
+    fillBytes(dst[0..], 0xAA);
+    fillBytes(mask[0..], 0x00);
+    mask[0] = 0x00;
+    mask[1] = 0x80;
+    ck(std_present.d3d7AtlasAlphaFixup(dst[0..20], 20, mask[0..2], 2, 9, 1),
+        "fixup wide edge ok");
+    x = 0;
+    while (x < 8) : (x += 1) {
+        ck(pixelEq(dst[0..20], 20, x, 0, 0xFF, 0x0F), "fixup wide edge low bits");
+    }
+    ck(pixelEq(dst[0..20], 20, 8, 0, 0xFF, 0xFF), "fixup wide edge bit 8 opaque");
+    ck(dst[18] == 0xAA and dst[19] == 0xAA, "fixup wide edge padding untouched");
+
+    fillBytes(g_atlas_dst[0..], 0xAA);
+    fillBytes(g_atlas_mask[0..], 0x00);
+    g_atlas_mask[0] = 0x80;
+    g_atlas_mask[128] = 0x80;
+    ck(std_present.d3d7AtlasAlphaFixup(g_atlas_dst[0..], 2048,
+        g_atlas_mask[0..], 128, 1024, 32), "fixup full atlas ok");
+    ck(pixelEq(g_atlas_dst[0..], 2048, 0, 0, 0xFF, 0xFF), "fixup full atlas top-left");
+    ck(pixelEq(g_atlas_dst[0..], 2048, 1, 0, 0xFF, 0x0F), "fixup full atlas x1");
+    ck(pixelEq(g_atlas_dst[0..], 2048, 0, 1, 0xFF, 0xFF), "fixup full atlas row1");
+    ck(pixelEq(g_atlas_dst[0..], 2048, 0, 2, 0xFF, 0x0F), "fixup full atlas row2");
+    ck(pixelEq(g_atlas_dst[0..], 2048, 1023, 31, 0xFF, 0x0F), "fixup full atlas bottom-right");
+
+    fillBytes(dst[0..], 0xAA);
+    fillBytes(mask[0..], 0x00);
+    ck(!std_present.d3d7AtlasAlphaFixup(dst[0..32], 16, mask[0..2], 1, 0, 2),
+        "fixup reject zero width");
+    ck(!std_present.d3d7AtlasAlphaFixup(dst[0..32], 16, mask[0..2], 1, 8, 0),
+        "fixup reject zero height");
+    ck(!std_present.d3d7AtlasAlphaFixup(dst[0..32], 15, mask[0..2], 1, 8, 2),
+        "fixup reject narrow dst stride");
+    ck(!std_present.d3d7AtlasAlphaFixup(dst[0..32], 16, mask[0..2], 0, 8, 2),
+        "fixup reject narrow mask stride");
+    ck(!std_present.d3d7AtlasAlphaFixup(dst[0..32], 16, mask[0..2], 1, 9, 2),
+        "fixup reject mask stride for 9px");
+    ck(!std_present.d3d7AtlasAlphaFixup(dst[0..31], 16, mask[0..2], 1, 8, 2),
+        "fixup reject short dst slice");
+    ck(!std_present.d3d7AtlasAlphaFixup(dst[0..32], 16, mask[0..1], 1, 8, 2),
+        "fixup reject short mask slice");
+}
+
+fn testColorsAndQuads() void {
+    ck(std_present.d3d7Diffuse(0x000000FF, 255) == 0xFFFF0000, "diffuse red opaque");
+    ck(std_present.d3d7Diffuse(0x00563412, 0x80) == 0x80123456, "diffuse rgb order");
+    ck(std_present.d3d7Diffuse(0x00FFFFFF, 0) == 0x00FFFFFF, "diffuse alpha zero");
+
+    ck(std_present.d3d7Rgb565(0x000000FF) == 0xF800, "rgb565 red");
+    ck(std_present.d3d7Rgb565(0x0000FF00) == 0x07E0, "rgb565 green");
+    ck(std_present.d3d7Rgb565(0x00FF0000) == 0x001F, "rgb565 blue");
+    ck(std_present.d3d7Rgb565(0x00FFFFFF) == 0xFFFF, "rgb565 white");
+    ck(std_present.d3d7Rgb565(0x00000000) == 0x0000, "rgb565 black");
+    ck(std_present.d3d7Rgb565(0x00563412) == 0x11AA, "rgb565 mixed");
+
+    var q: std_present.D3d7Quad = undefined;
+    ck(std_present.d3d7QuadSetup(&q, 8, 16, 8, 16, 0.0, 0.0, 0.25, 0.5, 0xFF112233),
+        "quad setup ok");
+    ck(q.v[0].x == 7.5 and q.v[0].y == 15.5 and q.v[0].u == 0.0 and q.v[0].v == 0.0,
+        "quad v0");
+    ck(q.v[1].x == 15.5 and q.v[1].y == 15.5 and q.v[1].u == 0.25 and q.v[1].v == 0.0,
+        "quad v1");
+    ck(q.v[2].x == 15.5 and q.v[2].y == 31.5 and q.v[2].u == 0.25 and q.v[2].v == 0.5,
+        "quad v2");
+    ck(q.v[3].x == 7.5 and q.v[3].y == 31.5 and q.v[3].u == 0.0 and q.v[3].v == 0.5,
+        "quad v3");
+    var vi: usize = 0;
+    while (vi < 4) : (vi += 1) {
+        ck(q.v[vi].z == 0.0 and q.v[vi].rhw == 1.0, "quad z/rhw");
+        ck(q.v[vi].diffuse == 0xFF112233, "quad diffuse");
+    }
+    ck(!std_present.d3d7QuadSetup(&q, 8, 16, 0, 16, 0.0, 0.0, 1.0, 1.0, 0),
+        "quad reject zero width");
+    ck(!std_present.d3d7QuadSetup(&q, 8, 16, 8, -1, 0.0, 0.0, 1.0, 1.0, 0),
+        "quad reject negative height");
+
+    ck(std_present.d3d7FillQuad(&q, 2, 3, 4, 5, 0xFF00FF00), "fill quad ok");
+    ck(q.v[0].x == 1.5 and q.v[0].y == 2.5 and q.v[2].x == 5.5 and q.v[2].y == 7.5,
+        "fill quad half pixel");
+    ck(q.v[0].u == 0.0 and q.v[0].v == 0.0 and q.v[2].u == 0.0 and q.v[2].v == 0.0,
+        "fill quad uv zero");
+
+    ck(std_present.d3d7GlyphQuad(&q, 'A', 8, 16, 8, 16, 0xFFFFFFFF), "glyph quad A ok");
+    ck(q.v[0].x == 7.5 and q.v[0].y == 15.5 and q.v[2].x == 15.5 and q.v[2].y == 31.5,
+        "glyph quad A dest");
+    ck(q.v[0].u == 0.2578125 and q.v[1].u == 0.265625, "glyph quad A u");
+    ck(q.v[0].v == 0.0 and q.v[2].v == 0.5, "glyph quad A v");
+    ck(std_present.d3d7GlyphQuad(&q, 200, 16, 0, 8, 16, 0xFFFFFFFF), "glyph quad invalid ok");
+    ck(q.v[0].u == 0.2421875 and q.v[1].u == 0.25, "glyph quad invalid normalizes");
+    ck(std_present.d3d7GlyphQuad(&q, '~', 0, 0, 8, 16, 0xFFFFFFFF), "glyph quad tilde ok");
+    ck(q.v[0].u == 0.734375 and q.v[1].u == 0.7421875, "glyph quad tilde u");
+    ck(q.v[0].x == -0.5 and q.v[0].y == -0.5, "glyph quad origin half pixel");
+
+    ck(std_present.d3d7QuadSetup(&q, 8, 16, 8, 16, 0.0, 0.0, 1.0, 1.0, 0xABCDEF01),
+        "quad setup for triangles");
+    var tris: [6]std_present.D3d7Vertex = undefined;
+    std_present.d3d7QuadTriangles(&q, &tris);
+    ck(vertexEq(&tris[0], &q.v[0]) and vertexEq(&tris[1], &q.v[1]) and
+        vertexEq(&tris[2], &q.v[2]), "triangle first");
+    ck(vertexEq(&tris[3], &q.v[0]) and vertexEq(&tris[4], &q.v[2]) and
+        vertexEq(&tris[5], &q.v[3]), "triangle second");
+}
+
+fn testSelectionStatusCleanup() void {
+    ck(@enumToInt(std_present.D3d7Status.unavailable) == 0, "status unavailable ordinal");
+    ck(@enumToInt(std_present.D3d7Status.ready) == 1, "status ready ordinal");
+    ck(@enumToInt(std_present.D3d7Status.lost) == 2, "status lost ordinal");
+    ck(strEq(std_present.d3d7StatusName(.unavailable), "unavailable"), "status name unavailable");
+    ck(strEq(std_present.d3d7StatusName(.ready), "ready"), "status name ready");
+    ck(strEq(std_present.d3d7StatusName(.lost), "lost"), "status name lost");
+    ck(std_present.d3d7Status(false, false) == .unavailable, "status closed");
+    ck(std_present.d3d7Status(false, true) == .unavailable, "status closed dominates lost");
+    ck(std_present.d3d7Status(true, false) == .ready, "status ready");
+    ck(std_present.d3d7Status(true, true) == .lost, "status lost");
+
+    ck(std_present.d3d7AvailableMask(false, false, false) == 1, "mask memory only");
+    ck(std_present.d3d7AvailableMask(false, false, true) == 3, "mask gdi");
+    ck(std_present.d3d7AvailableMask(false, true, false) == 5, "mask glyph");
+    ck(std_present.d3d7AvailableMask(true, false, false) == 9, "mask d3d7");
+    ck(std_present.d3d7AvailableMask(true, true, true) == 15, "mask all");
+
+    ck(kindEq(std_present.d3d7SelectPresenter(.d3d7, true, false, false), .d3d7),
+        "select d3d7 available");
+    ck(kindEq(std_present.d3d7SelectPresenter(.d3d7, true, true, true), .d3d7),
+        "select d3d7 preferred");
+    ck(kindEq(std_present.d3d7SelectPresenter(.d3d7, false, true, true), .glyph),
+        "select fallback glyph");
+    ck(kindEq(std_present.d3d7SelectPresenter(.d3d7, false, false, true), .gdi),
+        "select fallback gdi");
+    ck(kindEq(std_present.d3d7SelectPresenter(.d3d7, false, false, false), .memory),
+        "select fallback memory");
+    ck(kindEq(std_present.d3d7SelectPresenter(.glyph, true, false, true), .gdi),
+        "select no upgrade to d3d7");
+    ck(kindEq(std_present.d3d7SelectPresenter(.memory, true, true, true), .memory),
+        "select memory unconditional");
+    ck(!std_present.d3d7FallbackRequired(.d3d7, .d3d7), "fallback not required");
+    ck(std_present.d3d7FallbackRequired(.d3d7, .glyph), "fallback d3d7->glyph");
+    ck(std_present.d3d7FallbackRequired(.glyph, .gdi), "fallback glyph->gdi");
+    ck(!std_present.d3d7FallbackRequired(.memory, .memory), "fallback memory same");
+
+    const owned_all = std_present.D3d7Owned{
+        .has_atlas = true,
+        .has_target = true,
+        .has_device = true,
+        .has_d3d = true,
+        .has_primary = true,
+        .has_clipper = true,
+        .owns_primary = true,
+        .has_ddraw7 = true,
+        .owns_ddraw7 = true,
+        .has_ddraw_v1 = true,
+        .has_lib = true,
+    };
+    const plan_all = std_present.d3d7CleanupPlan(owned_all);
+    ck(plan_all.release_atlas and plan_all.release_target and plan_all.release_device,
+        "cleanup owned device resources");
+    ck(plan_all.release_d3d and plan_all.release_primary and plan_all.release_clipper,
+        "cleanup owned ddraw resources");
+    ck(plan_all.release_ddraw7 and plan_all.release_ddraw_v1 and plan_all.free_library,
+        "cleanup owned library resources");
+
+    const owned_borrowed = std_present.D3d7Owned{
+        .has_atlas = true,
+        .has_target = true,
+        .has_device = true,
+        .has_d3d = true,
+        .has_primary = true,
+        .has_clipper = false,
+        .owns_primary = false,
+        .has_ddraw7 = true,
+        .owns_ddraw7 = false,
+        .has_ddraw_v1 = false,
+        .has_lib = false,
+    };
+    const plan_borrowed = std_present.d3d7CleanupPlan(owned_borrowed);
+    ck(plan_borrowed.release_atlas and plan_borrowed.release_target and plan_borrowed.release_device,
+        "cleanup borrowed-owned resources");
+    ck(plan_borrowed.release_d3d, "cleanup borrowed d3d owned");
+    ck(!plan_borrowed.release_primary and !plan_borrowed.release_clipper and
+        !plan_borrowed.release_ddraw7 and !plan_borrowed.release_ddraw_v1 and
+        !plan_borrowed.free_library, "cleanup borrowed ddraw not released");
+
+    const owned_empty = std_present.D3d7Owned{
+        .has_atlas = false,
+        .has_target = false,
+        .has_device = false,
+        .has_d3d = false,
+        .has_primary = false,
+        .has_clipper = false,
+        .owns_primary = true,
+        .has_ddraw7 = false,
+        .owns_ddraw7 = true,
+        .has_ddraw_v1 = false,
+        .has_lib = false,
+    };
+    const plan_empty = std_present.d3d7CleanupPlan(owned_empty);
+    ck(!plan_empty.release_atlas and !plan_empty.release_target and !plan_empty.release_device,
+        "cleanup absent device resources");
+    ck(!plan_empty.release_d3d and !plan_empty.release_primary and !plan_empty.release_clipper and
+        !plan_empty.release_ddraw7 and !plan_empty.release_ddraw_v1 and
+        !plan_empty.free_library, "cleanup absent ddraw resources");
+
+    ck(std_present.d3d7StageFailure(.host) == .unavailable, "stage host unavailable");
+    ck(std_present.d3d7StageFailure(.ddraw_load) == .unavailable, "stage ddraw load");
+    ck(std_present.d3d7StageFailure(.ddraw_create) == .device_failed, "stage ddraw create");
+    ck(std_present.d3d7StageFailure(.d3d7_query) == .device_failed, "stage d3d7 query");
+    ck(std_present.d3d7StageFailure(.device_create) == .device_failed, "stage device create");
+    ck(std_present.d3d7StageFailure(.primary) == .surface_failed, "stage primary");
+    ck(std_present.d3d7StageFailure(.target) == .surface_failed, "stage target");
+    ck(std_present.d3d7StageFailure(.atlas) == .surface_failed, "stage atlas");
+    ck(std_present.d3d7StageFailure(.allocation) == .out_of_memory, "stage allocation");
+    ck(std_present.d3d7StageFailure(.done) == .none, "stage done none");
+    ck(strEq(std_present.d3d7FailureName(.none), "none"), "failure name none");
+    ck(strEq(std_present.d3d7FailureName(.unavailable), "unavailable"), "failure name unavailable");
+    ck(strEq(std_present.d3d7FailureName(.device_failed), "device_failed"), "failure name device");
+    ck(strEq(std_present.d3d7FailureName(.surface_failed), "surface_failed"), "failure name surface");
+    ck(strEq(std_present.d3d7FailureName(.out_of_memory), "out_of_memory"), "failure name oom");
+}
+
+pub fn main() void {
+    testConstants();
+    testGlyphLayout();
+    testAlphaFixup();
+    testColorsAndQuads();
+    testSelectionStatusCleanup();
+    std.io.write("present d3d7 ok\n");
+}
