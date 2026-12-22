@@ -151,7 +151,8 @@ Expected target output:
       `d4_scroll_rc.txt` recorded below (pixel-exact shifted cells, clipped
       subrect, overlays/gutter/selection equal full repaint, invalid-scroll
       no-stale repaint, wrapper scroll counters/restore full repaint, forced
-      leaf-loss fallback full repaint).
+      leaf-loss fallback full repaint; POT 565 copy texture updated via
+      offscreen-plain staging Blt + Lock/Upload with POT UVs/budget).
 - [ ] D5 pixel scaling/filter exactness evidence (nearest scale 1..4 vs
       CPU/GDI nearest; z9gb/z98view/undersanded goldens/readback unchanged;
       D3D7 pixel presenter target metrics `presenter=d3d7 fallback=0`).

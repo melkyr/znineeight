@@ -13,9 +13,10 @@ conversion, status and selection/fallback helpers, cleanup/error mapping, and
 the D2 cell batch planning helpers (batch quad/vertex/byte bounds, fixed
 8x16 metrics gate, bounded flush count, and run validation with horizontal
 same-bg background merging and space-skipped glyph counts), and the D4 scroll
-copy budget/plan helpers (2 MiB 565 copy budget with overflow rejection, cell
-rect validation, positive/negative pixel shift source/destination rectangles,
-zero/over-height no-shift, and out-of-client rejection).
+copy budget/plan helpers (2 MiB 565 copy budget with overflow/POT-overflow
+rejection, cell rect validation, positive/negative pixel shift
+source/destination rectangles, zero/over-height no-shift, and out-of-client
+rejection; the leaf accounts the POT-rounded copy texture footprint).
 Imports `std_present.zig` and `std_cell.zig` (plus `std` for output); the
 Windows cross device/atlas leaf is covered by the alignment/cell-check
 harnesses and Win9x import gate.

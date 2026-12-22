@@ -277,9 +277,10 @@ used by `sf/src/std_gfx_d3d7_pal.zig` and the alignment harness:
 - **Copy budget** — `D3D7_SCROLL_COPY_MAX_BYTES=2097152` (2 MiB).
   `d3d7ScrollCopyBudgetOk(w, h, bpp) bool` overflow-safely validates nonzero
   dimensions/bpp and `w*h*bpp <= budget` (using division so maximum u32 inputs
-  cannot wrap); the leaf allocates its second offscreen scroll-copy texture
-  only when the 565 client footprint fits, otherwise it falls back to full
-  redraw.
+  cannot wrap); the leaf rounds the client to POT dimensions, checks the POT
+  565 texture footprint against this budget for its lazy copy texture plus
+  client-sized offscreen-plain staging surface, and otherwise falls back to
+  full redraw.
 - **Scroll plan** — `D3d7ScrollPlan { needs_shift, src_x, src_y, src_w, src_h,
   dst_x, dst_y, dst_w, dst_h }` and `d3d7CellScrollPlan(x, y, w, h, dy,
   client_w, client_h, out) bool` validate a cell-unit rect against the fixed

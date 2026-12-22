@@ -145,7 +145,9 @@ no `--verify`, `--presenter auto`.
   geometry leaves no stale pixels after forced repaint, then opens a D3D7 cell
   wrapper to verify `gfxScrollCells`/scroll counters, `gfxCellRestore` full
   repaint, and forced-leaf-loss fallback through the CPU chain with full
-  repaint equivalence. Output:
+  repaint equivalence. Leaf scroll uses a POT 565 copy texture updated from an
+  offscreen-plain staging Blt via Lock/Unlock (not Blt to texture), with POT
+  dimensions used for UVs and budget. Output:
   `present_bench d3d7-scroll-check: ok scroll=cell-overlays-gutter-selection pixel-exact fallback=full-repaint`
   (exit 0) or honest `unavailable`/`FAIL` (exit 1); no `PRESENT_METRIC` lines;
   requires a real DirectDraw7 device (D5 target).

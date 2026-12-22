@@ -516,15 +516,20 @@ integration documented below.
   clipped cell/pixel geometry. It requires a valid committed 565 cell frame
   (`cell_frame_valid`, not cleared/restored/formatted away) and rejects
   invalid/out-of-client rects, `target_rgb32`, cleared/lost state, or an
-  in-progress cell scene. A second offscreen 565 texture (`scroll_tex`) is
-  allocated lazily at client size only when `client_w * client_h * 2 <=
-  std_present.D3D7_SCROLL_COPY_MAX_BYTES` (2 MiB); allocations are bounded and
-  released on resize/format-switch/restore/close.
-- **GPU path / no bound-target sampling** — the target is DD7 `Blt`-copied
-  into the second offscreen texture, then the still-bound target draws a
-  shifted textured quad sampling that copy (never the target itself). The
-  copy texture is unbound before release; restore/format/size changes drop the
-  scratch copy and lazily recreate it. `dy == 0` or `|dy| >= h` is a
+  in-progress cell scene. A POT-sized 565 texture (`scroll_tex`) plus a
+  client-sized 565 offscreen-plain staging surface (`scroll_stage`) are
+  allocated lazily only when the POT texture footprint (`pot_w * pot_h * 2`)
+  fits `std_present.D3D7_SCROLL_COPY_MAX_BYTES` (2 MiB); allocations are
+  bounded and released on resize/format-switch/restore/close.
+- **GPU path / no bound-target sampling** — the retained target is DD7
+  `Blt`-copied into the client-sized offscreen-plain staging surface (render
+  target is unbound first when the driver allows it, Blt/bind results are
+  checked, then target is rebound), staging pixels are `Lock`/uploaded into
+  the POT-sized 565 texture, and the still-bound target draws a shifted
+  textured quad sampling that POT texture using actual POT texture dimensions
+  for UVs (never samples the target itself; no Blt to a texture destination).
+  The copy texture is unbound before release; restore/format/size changes drop
+  the scratch copies and lazily recreate them. `dy == 0` or `|dy| >= h` is a
   successful no-shift (the caller's exposed-band invalidation covers the whole
   rect). Overlays/gutter/selection must be repainted by absolute cell runs;
   shifted pixels outside changed cells remain exact, and next-present forced

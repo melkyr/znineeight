@@ -471,6 +471,7 @@ fn testScrollPlan() void {
     ck(std_present.d3d7ScrollCopyBudgetOk(800, 640, 2), "scroll budget 800x640 565");
     ck(std_present.d3d7ScrollCopyBudgetOk(1024, 1024, 2), "scroll budget exact limit");
     ck(!std_present.d3d7ScrollCopyBudgetOk(1025, 1024, 2), "scroll budget over limit");
+    ck(!std_present.d3d7ScrollCopyBudgetOk(2048, 1024, 2), "scroll budget POT overflow reject");
     ck(!std_present.d3d7ScrollCopyBudgetOk(0, 480, 2), "scroll budget zero width");
     ck(!std_present.d3d7ScrollCopyBudgetOk(640, 0, 2), "scroll budget zero height");
     ck(!std_present.d3d7ScrollCopyBudgetOk(640, 480, 0), "scroll budget zero bpp");
