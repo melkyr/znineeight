@@ -137,6 +137,8 @@ const D3DRS_SHADEMODE: u32 = 9;
 const D3DRS_ZWRITEENABLE: u32 = 14;
 const D3DRS_ALPHATESTENABLE: u32 = 15;
 const D3DRS_LASTPIXEL: u32 = 16;
+const D3DRS_SRCBLEND: u32 = 19;
+const D3DRS_DESTBLEND: u32 = 20;
 const D3DRS_CULLMODE: u32 = 22;
 const D3DRS_ALPHAREF: u32 = 24;
 const D3DRS_ALPHAFUNC: u32 = 25;
@@ -149,6 +151,8 @@ const D3DZB_FALSE: u32 = 0;
 const D3DSHADE_FLAT: u32 = 1;
 const D3DCULL_NONE: u32 = 1;
 const D3DCMP_GREATER: u32 = 5;
+const D3DBLEND_SRCALPHA: u32 = 5;
+const D3DBLEND_INVSRCALPHA: u32 = 6;
 const D3DTSS_COLOROP: u32 = 1;
 const D3DTSS_COLORARG1: u32 = 2;
 const D3DTSS_COLORARG2: u32 = 3;
@@ -515,13 +519,15 @@ fn logAtlasDescReadback(s: *D3d7State) void {
 
 fn logD3d7StateReadbacks(s: *D3d7State) void {
     if (!@isWindows()) return;
-    if (!d3d7DiagEnabled()) return;
+    if (!d3d7DiagEnabled() and !d3d7AlphaBlendDiagEnabled()) return;
     if (isNull(s.device) or isNull(s.atlas)) return;
     const dev = device7Vtbl(s.device);
     logRenderStateReadback(dev, s.device, D3DRS_ALPHATESTENABLE, "ALPHATESTENABLE");
     logRenderStateReadback(dev, s.device, D3DRS_ALPHAREF, "ALPHAREF");
     logRenderStateReadback(dev, s.device, D3DRS_ALPHAFUNC, "ALPHAFUNC");
     logRenderStateReadback(dev, s.device, D3DRS_ALPHABLENDENABLE, "ALPHABLENDENABLE");
+    logRenderStateReadback(dev, s.device, D3DRS_SRCBLEND, "SRCBLEND");
+    logRenderStateReadback(dev, s.device, D3DRS_DESTBLEND, "DESTBLEND");
     logTextureStageStateReadback(dev, s.device, D3DTSS_COLOROP, "COLOROP");
     logTextureStageStateReadback(dev, s.device, D3DTSS_COLORARG1, "COLORARG1");
     logTextureStageStateReadback(dev, s.device, D3DTSS_COLORARG2, "COLORARG2");
@@ -543,6 +549,18 @@ fn d3d7DiagEnabled() bool {
     if (@isWindows()) {
         var name: [24]u8 = undefined;
         copyCstr("Z98_GFX_D3D7_DIAG", name[0..]);
+        var buf: [8]u8 = undefined;
+        const n = win.GetEnvironmentVariableA(@ptrCast([*]const u8, &name[0]),
+            @ptrCast([*]u8, &buf[0]), 8);
+        return n == 1 and buf[0] == 49;
+    }
+    return false;
+}
+
+fn d3d7AlphaBlendDiagEnabled() bool {
+    if (@isWindows()) {
+        var name: [32]u8 = undefined;
+        copyCstr("Z98_D3D7_ALPHA_BLEND_DIAG", name[0..]);
         var buf: [8]u8 = undefined;
         const n = win.GetEnvironmentVariableA(@ptrCast([*]const u8, &name[0]),
             @ptrCast([*]u8, &buf[0]), 8);
@@ -1160,18 +1178,30 @@ fn uploadAtlas(s: *D3d7State) bool {
 fn applyState(s: *D3d7State) bool {
     if (@isWindows()) {
         const dev = device7Vtbl(s.device);
+        const alpha_blend_diag = d3d7AlphaBlendDiagEnabled();
         var ok = true;
+
         if (dev.SetRenderState(s.device, D3DRS_TEXTUREPERSPECTIVE, 0) != S_OK) ok = false;
         if (dev.SetRenderState(s.device, D3DRS_ZENABLE, D3DZB_FALSE) != S_OK) ok = false;
         if (dev.SetRenderState(s.device, D3DRS_SHADEMODE, D3DSHADE_FLAT) != S_OK) ok = false;
         if (dev.SetRenderState(s.device, D3DRS_ZWRITEENABLE, 0) != S_OK) ok = false;
-        if (dev.SetRenderState(s.device, D3DRS_ALPHATESTENABLE, 1) != S_OK) ok = false;
+        if (alpha_blend_diag) {
+            if (dev.SetRenderState(s.device, D3DRS_ALPHATESTENABLE, 0) != S_OK) ok = false;
+        } else {
+            if (dev.SetRenderState(s.device, D3DRS_ALPHATESTENABLE, 1) != S_OK) ok = false;
+        }
         if (dev.SetRenderState(s.device, D3DRS_LASTPIXEL, 0) != S_OK) ok = false;
         if (dev.SetRenderState(s.device, D3DRS_CULLMODE, D3DCULL_NONE) != S_OK) ok = false;
         if (dev.SetRenderState(s.device, D3DRS_ALPHAREF, 0) != S_OK) ok = false;
         if (dev.SetRenderState(s.device, D3DRS_ALPHAFUNC, D3DCMP_GREATER) != S_OK) ok = false;
         if (dev.SetRenderState(s.device, D3DRS_DITHERENABLE, 0) != S_OK) ok = false;
-        if (dev.SetRenderState(s.device, D3DRS_ALPHABLENDENABLE, 0) != S_OK) ok = false;
+        if (alpha_blend_diag) {
+            if (dev.SetRenderState(s.device, D3DRS_ALPHABLENDENABLE, 1) != S_OK) ok = false;
+            if (dev.SetRenderState(s.device, D3DRS_SRCBLEND, D3DBLEND_SRCALPHA) != S_OK) ok = false;
+            if (dev.SetRenderState(s.device, D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA) != S_OK) ok = false;
+        } else {
+            if (dev.SetRenderState(s.device, D3DRS_ALPHABLENDENABLE, 0) != S_OK) ok = false;
+        }
         if (dev.SetRenderState(s.device, D3DRS_FOGENABLE, 0) != S_OK) ok = false;
         if (dev.SetRenderState(s.device, D3DRS_SPECULARENABLE, 0) != S_OK) ok = false;
         if (dev.SetRenderState(s.device, D3DRS_LIGHTING, 0) != S_OK) ok = false;
@@ -1214,6 +1244,7 @@ fn applyFillStage(s: *D3d7State) bool {
 fn applyGlyphStage(s: *D3d7State) bool {
     if (@isWindows()) {
         const dev = device7Vtbl(s.device);
+        const alpha_blend_diag = d3d7AlphaBlendDiagEnabled();
         var ok = true;
         if (dev.SetTextureStageState(s.device, 0, D3DTSS_COLOROP, D3DTOP_MODULATE) != S_OK) ok = false;
         if (dev.SetTextureStageState(s.device, 0, D3DTSS_COLORARG1, D3DTA_TEXTURE) != S_OK) ok = false;
@@ -1221,7 +1252,14 @@ fn applyGlyphStage(s: *D3d7State) bool {
         if (dev.SetTextureStageState(s.device, 0, D3DTSS_ALPHAOP, D3DTOP_MODULATE) != S_OK) ok = false;
         if (dev.SetTextureStageState(s.device, 0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE) != S_OK) ok = false;
         if (dev.SetTextureStageState(s.device, 0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE) != S_OK) ok = false;
-        if (dev.SetRenderState(s.device, D3DRS_ALPHATESTENABLE, 1) != S_OK) ok = false;
+        if (alpha_blend_diag) {
+            if (dev.SetRenderState(s.device, D3DRS_ALPHATESTENABLE, 0) != S_OK) ok = false;
+            if (dev.SetRenderState(s.device, D3DRS_ALPHABLENDENABLE, 1) != S_OK) ok = false;
+            if (dev.SetRenderState(s.device, D3DRS_SRCBLEND, D3DBLEND_SRCALPHA) != S_OK) ok = false;
+            if (dev.SetRenderState(s.device, D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA) != S_OK) ok = false;
+        } else {
+            if (dev.SetRenderState(s.device, D3DRS_ALPHATESTENABLE, 1) != S_OK) ok = false;
+        }
         return ok;
     }
     return false;
