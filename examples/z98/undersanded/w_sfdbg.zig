@@ -64,6 +64,11 @@ fn isNull(p: *void) bool {
     return @ptrToInt(p) == 0;
 }
 
+fn closeHandleValue(v: u32) void {
+    if (v == 0 or v == 0xFFFFFFFF) return;
+    _ = os.closeHandle(@intToPtr(*void, @intCast(usize, v)));
+}
+
 fn readU32(p: [*]const u8) u32 {
     var b0: u32 = @intCast(u32, p[0]);
     var b1: u32 = @intCast(u32, p[1]);
@@ -563,9 +568,19 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         st.tid = readU32(ep + 8);
 
         if (code == CREATE_PROCESS_DEBUG_EVENT) {
-            st.process = @intToPtr(*void, readU32(ep + 16));
-            st.thread = @intToPtr(*void, readU32(ep + 20));
+            const file_handle = readU32(ep + 12);
+            const new_process = readU32(ep + 16);
+            const new_thread = readU32(ep + 20);
+            if (!isNull(st.process) and @ptrToInt(st.process) != @intCast(usize, new_process)) {
+                _ = os.closeHandle(st.process);
+            }
+            if (!isNull(st.thread) and @ptrToInt(st.thread) != @intCast(usize, new_thread)) {
+                _ = os.closeHandle(st.thread);
+            }
+            st.process = @intToPtr(*void, @intCast(usize, new_process));
+            st.thread = @intToPtr(*void, @intCast(usize, new_thread));
             st.process_base = readU32(ep + 24);
+            closeHandleValue(file_handle);
             logProcess(&st);
             _ = os.continueDebugEvent(st.pid, st.tid, DBG_CONTINUE);
             continue;
@@ -589,7 +604,9 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             continue;
         }
         if (code == LOAD_DLL_DEBUG_EVENT) {
+            const file_handle = readU32(ep + 12);
             const base = readU32(ep + 16);
+            closeHandleValue(file_handle);
             addDll(&st, base);
             logDll(&st, base);
             _ = os.continueDebugEvent(st.pid, st.tid, DBG_CONTINUE);
