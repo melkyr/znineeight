@@ -230,14 +230,12 @@ no `--verify`, `--presenter auto`.
   wrapper to verify `gfxScrollCells`/scroll counters, `gfxCellRestore` full
   repaint, and forced-leaf-loss fallback through the CPU chain with full
   repaint equivalence. Scroll/clip geometry follows the actual `cw/ch` metrics
-  (target 8x15, host 8x16). Leaf scroll uses a POT 565 dynamic texture
-  created managed—`TEXTURE`, `TEXTURE|3DDEVICE`, `TEXTURE|SYSTEMMEMORY`,
-  `TEXTURE|3DDEVICE|SYSTEMMEMORY` each with `DDSCAPS2_TEXTUREMANAGE`—with
-  non-managed `TEXTURE|3DDEVICE` fallback, updated from a system-memory 565
-  offscreen-plain staging surface
-  (`OFFSCREENPLAIN|SYSTEMMEMORY`) Blt via Lock/Unlock with aligned word row
-  copies and byte fallback (not Blt to texture), with POT dimensions used for
-  UVs and budget. Output:
+  (target 8x15, host 8x16). Leaf scroll uses a client-sized VRAM 565
+  offscreen-plain `scroll_stage` (created via the VRAM 565 offscreen
+  `makeTarget` helper) and two pure hardware DD7 `Blt`s (target source rect to
+  stage, then stage source rect to target destination rect, with the target
+  unbound/rebound around them), budgeted by the POT-rounded client footprint.
+  Output:
   `present_bench d3d7-scroll-check: ok scroll=cell-overlays-gutter-selection pixel-exact fallback=full-repaint`
   (exit 0) or honest `unavailable`/`FAIL` (exit 1); no `PRESENT_METRIC` lines;
   requires a real DirectDraw7 device (D5 target).
