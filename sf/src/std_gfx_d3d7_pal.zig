@@ -100,6 +100,9 @@ var g_cell_verts: [std_present.D3D7_BATCH_MAX_VERTS]std_present.D3d7Vertex = und
 
 // --- constants (ddraw.h / d3dtypes.h numeric values) -----------------------
 const S_OK: u32 = 0;
+const E_INVALIDARG: u32 = 0x80070057;
+const D3DENUMRET_CANCEL: u32 = 0;
+const D3DENUMRET_OK: u32 = 1;
 const DDERR_SURFACELOST: u32 = 0x887601C2;
 const DDSCL_NORMAL: u32 = 0x00000008;
 const DDSD_CAPS: u32 = 0x00000001;
@@ -111,6 +114,7 @@ const DDSCAPS_OFFSCREENPLAIN: u32 = 0x00000040;
 const DDSCAPS_SYSTEMMEMORY: u32 = 0x00000800;
 const DDSCAPS_TEXTURE: u32 = 0x00001000;
 const DDSCAPS_3DDEVICE: u32 = 0x00002000;
+const DDSCAPS_VIDEOMEMORY: u32 = 0x00004000;
 const DDPF_ALPHAPIXELS: u32 = 0x00000001;
 const DDPF_RGB: u32 = 0x00000040;
 const DDBLT_WAIT: u32 = 0x01000000;
@@ -328,6 +332,17 @@ const DdCaps2 = struct {
     dwCaps4: u32,
 };
 
+const DdPixelFormat = struct {
+    dwSize: u32,
+    dwFlags: u32,
+    dwFourCC: u32,
+    dwRGBBitCount: u32,
+    dwRBitMask: u32,
+    dwGBitMask: u32,
+    dwBBitMask: u32,
+    dwABitMask: u32,
+};
+
 const DdSurfaceDesc2 = struct {
     dwSize: u32,
     dwFlags: u32,
@@ -436,6 +451,27 @@ fn appendDiagHex32(buf: []u8, pos: *usize, v: u32) void {
     }
 }
 
+fn appendDiagDec(buf: []u8, pos: *usize, v: u32) void {
+    if (pos.* >= buf.len) return;
+    if (v == 0) {
+        buf[pos.*] = 48;
+        pos.* += 1;
+        return;
+    }
+    var digits: [10]u8 = undefined;
+    var n: usize = 0;
+    var x: u32 = v;
+    while (x > 0 and n < digits.len) : (x /= 10) {
+        digits[n] = @intCast(u8, 48 + (x % 10));
+        n += 1;
+    }
+    while (n > 0 and pos.* < buf.len) {
+        n -= 1;
+        buf[pos.*] = digits[n];
+        pos.* += 1;
+    }
+}
+
 fn logRenderStateReadback(dev: *const Device7Vtbl, iface: *void,
     state: u32, name: []const u8) void {
     var value: u32 = 0;
@@ -540,6 +576,214 @@ fn logD3d7StateReadbacks(s: *D3d7State) void {
     logTextureStageStateReadback(dev, s.device, D3DTSS_ALPHAARG1, "ALPHAARG1");
     logTextureStageStateReadback(dev, s.device, D3DTSS_ALPHAARG2, "ALPHAARG2");
     logAtlasDescReadback(s);
+}
+
+fn appendDiagSurfaceDescFields(buf: []u8, pos: *usize,
+    desc: *const DdSurfaceDesc2) void {
+    appendDiagAscii(buf, pos, " caps=");
+    appendDiagHex32(buf, pos, desc.ddsCaps.dwCaps);
+    appendDiagAscii(buf, pos, " pfFlags=");
+    appendDiagHex32(buf, pos, desc.pfFlags);
+    appendDiagAscii(buf, pos, " pfBitCount=");
+    appendDiagHex32(buf, pos, desc.pfBitCount);
+    appendDiagAscii(buf, pos, " pfRMask=");
+    appendDiagHex32(buf, pos, desc.pfRMask);
+    appendDiagAscii(buf, pos, " pfGMask=");
+    appendDiagHex32(buf, pos, desc.pfGMask);
+    appendDiagAscii(buf, pos, " pfBMask=");
+    appendDiagHex32(buf, pos, desc.pfBMask);
+    appendDiagAscii(buf, pos, " pfAMask=");
+    appendDiagHex32(buf, pos, desc.pfAMask);
+    appendDiagAscii(buf, pos, " width=");
+    appendDiagHex32(buf, pos, desc.dwWidth);
+    appendDiagAscii(buf, pos, " height=");
+    appendDiagHex32(buf, pos, desc.dwHeight);
+    appendDiagAscii(buf, pos, " pitch=");
+    appendDiagHex32(buf, pos, desc.lPitch);
+    appendDiagAscii(buf, pos, " alphaBits=");
+    appendDiagHex32(buf, pos, desc.dwAlphaBitDepth);
+}
+
+fn logSurfaceDescByKind(kind: []const u8, surface: *void) void {
+    if (!@isWindows()) return;
+    if (!d3d7LogEnabled()) return;
+    var desc = zeroDesc();
+    var hr: u32 = E_INVALIDARG;
+    if (!isNull(surface)) {
+        hr = surfaceVtbl(surface).GetSurfaceDesc(surface,
+            @ptrCast(*void, &desc));
+    }
+    var buf: [384]u8 = undefined;
+    var pos: usize = 0;
+    appendDiagAscii(buf[0..], &pos, "d3d7Desc kind=");
+    appendDiagAscii(buf[0..], &pos, kind);
+    appendDiagAscii(buf[0..], &pos, " hr=");
+    appendDiagHex32(buf[0..], &pos, hr);
+    if (!isNull(surface) and hr == S_OK) {
+        appendDiagSurfaceDescFields(buf[0..], &pos, &desc);
+    }
+    logD3d7Line(buf[0..pos]);
+}
+
+const D3d7EnumCtx = struct {
+    count: u32,
+};
+
+extern "stdcall" fn d3d7EnumTextureFormatCallback(fmt: *void, ctx: *void) u32 {
+    if (!@isWindows()) return D3DENUMRET_CANCEL;
+    if (isNull(fmt) or isNull(ctx)) {
+        logD3d7Line("d3d7Enum callback failure=null");
+        return D3DENUMRET_CANCEL;
+    }
+    const c: *D3d7EnumCtx = @ptrCast(*D3d7EnumCtx, ctx);
+    if (c.count >= 64) {
+        return D3DENUMRET_CANCEL;
+    }
+    const pf: *const DdPixelFormat = @ptrCast(*const DdPixelFormat, fmt);
+    var buf: [256]u8 = undefined;
+    var pos: usize = 0;
+    appendDiagAscii(buf[0..], &pos, "d3d7Enum idx=");
+    appendDiagDec(buf[0..], &pos, c.count);
+    appendDiagAscii(buf[0..], &pos, " pfFlags=");
+    appendDiagHex32(buf[0..], &pos, pf.dwFlags);
+    appendDiagAscii(buf[0..], &pos, " pfBitCount=");
+    appendDiagHex32(buf[0..], &pos, pf.dwRGBBitCount);
+    appendDiagAscii(buf[0..], &pos, " pfRMask=");
+    appendDiagHex32(buf[0..], &pos, pf.dwRBitMask);
+    appendDiagAscii(buf[0..], &pos, " pfGMask=");
+    appendDiagHex32(buf[0..], &pos, pf.dwGBitMask);
+    appendDiagAscii(buf[0..], &pos, " pfBMask=");
+    appendDiagHex32(buf[0..], &pos, pf.dwBBitMask);
+    appendDiagAscii(buf[0..], &pos, " pfAMask=");
+    appendDiagHex32(buf[0..], &pos, pf.dwABitMask);
+    logD3d7Line(buf[0..pos]);
+    c.count += 1;
+    return D3DENUMRET_OK;
+}
+
+fn logTextureFormatEnum(s: *D3d7State) void {
+    if (!@isWindows()) return;
+    if (!d3d7LogEnabled()) return;
+    if (isNull(s.device)) return;
+    var ctx = D3d7EnumCtx{ .count = 0 };
+    const hr = device7Vtbl(s.device).EnumTextureFormats(s.device,
+        @ptrCast(*const void, d3d7EnumTextureFormatCallback),
+        @ptrCast(*void, &ctx));
+    if (hr != S_OK) {
+        logD3d7Hr("d3d7Enum EnumTextureFormats", hr);
+    }
+    var buf: [64]u8 = undefined;
+    var pos: usize = 0;
+    appendDiagAscii(buf[0..], &pos, "d3d7Enum count=");
+    appendDiagDec(buf[0..], &pos, ctx.count);
+    appendDiagAscii(buf[0..], &pos, " hr=");
+    appendDiagHex32(buf[0..], &pos, hr);
+    logD3d7Line(buf[0..pos]);
+}
+
+fn logFormatProbe(s: *D3d7State, fmt_name: []const u8, bit_count: u32,
+    r_mask: u32, g_mask: u32, b_mask: u32, a_mask: u32,
+    caps_name: []const u8, caps: u32) void {
+    if (!@isWindows()) return;
+    if (!d3d7LogEnabled()) return;
+    if (isNull(s.dd7)) return;
+    var ddsd = zeroDesc();
+    ddsd.dwFlags = DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH | DDSD_PIXELFORMAT;
+    ddsd.dwHeight = ATLAS_H;
+    ddsd.dwWidth = ATLAS_W;
+    ddsd.pfSize = 32;
+    ddsd.pfFlags = DDPF_RGB | DDPF_ALPHAPIXELS;
+    ddsd.pfBitCount = bit_count;
+    ddsd.pfRMask = r_mask;
+    ddsd.pfGMask = g_mask;
+    ddsd.pfBMask = b_mask;
+    ddsd.pfAMask = a_mask;
+    ddsd.ddsCaps.dwCaps = caps;
+    var surf: *void = nullVoid();
+    const hr = dd7Vtbl(s.dd7).CreateSurface(s.dd7,
+        @ptrCast(*void, &ddsd), &surf, nullVoid());
+    var buf: [384]u8 = undefined;
+    var pos: usize = 0;
+    appendDiagAscii(buf[0..], &pos, "d3d7Fmt fmt=");
+    appendDiagAscii(buf[0..], &pos, fmt_name);
+    appendDiagAscii(buf[0..], &pos, " caps=");
+    appendDiagAscii(buf[0..], &pos, caps_name);
+    appendDiagAscii(buf[0..], &pos, " hr=");
+    appendDiagHex32(buf[0..], &pos, hr);
+    var desc_hr: u32 = S_OK;
+    var desc_ok = false;
+    if (hr == S_OK and !isNull(surf)) {
+        var desc = zeroDesc();
+        desc_hr = surfaceVtbl(surf).GetSurfaceDesc(surf,
+            @ptrCast(*void, &desc));
+        if (desc_hr == S_OK) {
+            appendDiagSurfaceDescFields(buf[0..], &pos, &desc);
+            desc_ok = true;
+        }
+    }
+    logD3d7Line(buf[0..pos]);
+    if (hr == S_OK and !isNull(surf) and !desc_ok) {
+        var ebuf: [160]u8 = undefined;
+        var epos: usize = 0;
+        appendDiagAscii(ebuf[0..], &epos, "d3d7Fmt fmt=");
+        appendDiagAscii(ebuf[0..], &epos, fmt_name);
+        appendDiagAscii(ebuf[0..], &epos, " caps=");
+        appendDiagAscii(ebuf[0..], &epos, caps_name);
+        appendDiagAscii(ebuf[0..], &epos, " GetSurfaceDesc");
+        logD3d7Hr(ebuf[0..epos], desc_hr);
+    }
+    if (!isNull(surf)) releaseSurface(surf);
+}
+
+fn logD3d7OpenTextureProbes(s: *D3d7State) void {
+    if (!@isWindows()) return;
+    if (!d3d7LogEnabled()) return;
+    if (isNull(s.device) or isNull(s.dd7)) return;
+    logTextureFormatEnum(s);
+    logSurfaceDescByKind("primary", s.primary);
+    logSurfaceDescByKind("target", s.target);
+    logSurfaceDescByKind("atlas", s.atlas);
+    logFormatProbe(s, "a4r4g4b4", 16, 0x0F00, 0x00F0, 0x000F, 0xF000,
+        "default", DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE);
+    logFormatProbe(s, "a4r4g4b4", 16, 0x0F00, 0x00F0, 0x000F, 0xF000,
+        "video", DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE | DDSCAPS_VIDEOMEMORY);
+    logFormatProbe(s, "a4r4g4b4", 16, 0x0F00, 0x00F0, 0x000F, 0xF000,
+        "system", DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE | DDSCAPS_SYSTEMMEMORY);
+    logFormatProbe(s, "a8r8g8b8", 32, 0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000,
+        "default", DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE);
+    logFormatProbe(s, "a8r8g8b8", 32, 0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000,
+        "video", DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE | DDSCAPS_VIDEOMEMORY);
+    logFormatProbe(s, "a8r8g8b8", 32, 0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000,
+        "system", DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE | DDSCAPS_SYSTEMMEMORY);
+    logFormatProbe(s, "a1r5g5b5", 16, 0x7C00, 0x03E0, 0x001F, 0x8000,
+        "default", DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE);
+    logFormatProbe(s, "a1r5g5b5", 16, 0x7C00, 0x03E0, 0x001F, 0x8000,
+        "video", DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE | DDSCAPS_VIDEOMEMORY);
+    logFormatProbe(s, "a1r5g5b5", 16, 0x7C00, 0x03E0, 0x001F, 0x8000,
+        "system", DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE | DDSCAPS_SYSTEMMEMORY);
+}
+
+fn logTextureBindingReadback(s: *D3d7State, dev: *const Device7Vtbl) void {
+    if (!@isWindows()) return;
+    if (!d3d7LogEnabled()) return;
+    if (isNull(s.device) or isNull(s.atlas)) return;
+    var tex: *void = nullVoid();
+    const hr = dev.GetTexture(s.device, 0, &tex);
+    var match: u32 = 0;
+    if (hr == S_OK and !isNull(tex) and
+        @ptrToInt(tex) == @ptrToInt(s.atlas)) {
+        match = 1;
+    }
+    var buf: [128]u8 = undefined;
+    var pos: usize = 0;
+    appendDiagAscii(buf[0..], &pos, "d3d7Bind stage=0 hr=");
+    appendDiagHex32(buf[0..], &pos, hr);
+    appendDiagAscii(buf[0..], &pos, " ptr=");
+    appendDiagHex32(buf[0..], &pos, @intCast(u32, @ptrToInt(tex)));
+    appendDiagAscii(buf[0..], &pos, " match=");
+    appendDiagDec(buf[0..], &pos, match);
+    logD3d7Line(buf[0..pos]);
+    if (!isNull(tex)) releaseSurface(tex);
 }
 
 fn copyCstr(s: []const u8, out: []u8) void {
@@ -727,7 +971,7 @@ const Device7Vtbl = struct {
     AddRef: extern "stdcall" fn() void,
     Release: extern "stdcall" fn(iface: *void) u32,
     GetCaps: extern "stdcall" fn(iface: *void, caps: *void) u32,
-    EnumTextureFormats: extern "stdcall" fn() void,
+    EnumTextureFormats: extern "stdcall" fn(iface: *void, cb: *const void, ctx: *void) u32,
     BeginScene: extern "stdcall" fn(iface: *void) u32,
     EndScene: extern "stdcall" fn(iface: *void) u32,
     GetDirect3D: extern "stdcall" fn() void,
@@ -757,7 +1001,7 @@ const Device7Vtbl = struct {
     DrawPrimitiveVB: extern "stdcall" fn() void,
     DrawIndexedPrimitiveVB: extern "stdcall" fn() void,
     ComputeSphereVisibility: extern "stdcall" fn() void,
-    GetTexture: extern "stdcall" fn() void,
+    GetTexture: extern "stdcall" fn(iface: *void, stage: u32, out: **void) u32,
     SetTexture: extern "stdcall" fn(iface: *void, stage: u32, surface: *void) u32,
     GetTextureStageState: extern "stdcall" fn(iface: *void, stage: u32, state: u32, out: *u32) u32,
     SetTextureStageState: extern "stdcall" fn(iface: *void, stage: u32, state: u32, value: u32) u32,
@@ -1579,6 +1823,7 @@ fn openWindows(cfg: *const D3d7Config) D3d7Error!D3d7 {
         cleanupState();
         return error.SurfaceFailed;
     }
+    logD3d7OpenTextureProbes(s);
     s.need_clear = true;
     s.state_dirty = true;
     s.in_cell_scene = false;
@@ -1870,6 +2115,7 @@ pub fn d3d7CellRuns(d: D3d7, runs: []const std_cell.Run, cols: u16,
         if (device7Vtbl(s.device).SetTexture(s.device, 0, s.atlas) != S_OK) {
             return cellFail(s);
         }
+        logTextureBindingReadback(s, device7Vtbl(s.device));
         if (!cellPassGlyphs(s, runs)) return cellFail(s);
         return true;
     }
@@ -2675,7 +2921,11 @@ fn alignWindows(s: *D3d7State, ch: u8, fg_colorref: u32, bg_colorref: u32,
     var ok = true;
     if (dev.Clear(s.device, 0, nullVoid(), D3DCLEAR_TARGET, bg_d3d, 1.0, 0) != S_OK) ok = false;
     if (ok) {
-        if (dev.SetTexture(s.device, 0, s.atlas) != S_OK) ok = false;
+        if (dev.SetTexture(s.device, 0, s.atlas) != S_OK) {
+            ok = false;
+        } else {
+            logTextureBindingReadback(s, dev);
+        }
     }
     if (ok) {
         if (dev.DrawPrimitive(s.device, D3DPT_TRIANGLELIST, std_present.D3D7_FVF,

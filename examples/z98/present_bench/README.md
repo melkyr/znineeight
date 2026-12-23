@@ -109,6 +109,28 @@ no `--verify`, `--presenter auto`.
   (`ALPHATESTENABLE=0`, `ALPHABLENDENABLE=1`, `SRCBLEND=D3DBLEND_SRCALPHA`,
   `DESTBLEND=D3DBLEND_INVSRCALPHA`) instead of alpha test; unset leaves the
   normal alpha-test path unchanged.
+  The same two env vars also gate diagnostic-only texture format/binding
+  probes during D3D7 open and atlas bind; with both unset, normal output,
+  format, render state, and fallback are unchanged. Enumeration logs
+  `d3d7Enum idx=<n> pfFlags=0x... pfBitCount=0x... pfRMask=0x... pfGMask=0x...
+  pfBMask=0x... pfAMask=0x...` per supported format (capped at 64 entries,
+  callback returns `D3DENUMRET_OK`/`D3DENUMRET_CANCEL`; null callback args log
+  `d3d7Enum callback failure=null`) followed by `d3d7Enum count=<n> hr=0x...`
+  (non-S_OK also logs `d3d7Enum EnumTextureFormats hr=...`). Open-time surface
+  readbacks log `d3d7Desc kind=<primary|target|atlas> hr=0x... caps=0x...
+  pfFlags=0x... pfBitCount=0x... pfRMask=0x... pfGMask=0x... pfBMask=0x...
+  pfAMask=0x... width=0x... height=0x... pitch=0x... alphaBits=0x...`
+  (existing `d3d7Atlas ...` lines remain unchanged). A temporary 1024x32
+  format/caps matrix probes `a4r4g4b4`, `a8r8g8b8`, `a1r5g5b5` with
+  `default`/`video`/`system` caps, logging `d3d7Fmt fmt=<fmt> caps=<caps>
+  hr=0x...` plus, when created, the descriptor suffix `caps=0x... pfFlags=0x...
+  pfBitCount=0x... pfRMask=0x... pfGMask=0x... pfBMask=0x... pfAMask=0x...
+  width=0x... height=0x... pitch=0x... alphaBits=0x...` (GetSurfaceDesc
+  failures log `d3d7Fmt fmt=... caps=... GetSurfaceDesc hr=...`; temporary
+  surfaces are always released and `s.atlas` is never touched). After atlas
+  `SetTexture(0, s.atlas)` succeeds in align/cell paths, the binding probe
+  logs `d3d7Bind stage=0 hr=0x... ptr=0x... match=<0|1>`; a non-null returned
+  texture is released after logging and probe errors never fail rendering.
 - `--d3d7-cell-check` runs the Task D2 batched cell pixel-equivalence
   diagnostic instead of metrics. It opens the cell window (also forcing
   `Z98_GFX_PRESENTER=glyph` before `open`), borrows the window DirectDraw7/
