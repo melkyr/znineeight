@@ -17,6 +17,7 @@ fn hasBenchArg(argc: i32, argv: [*][*]u8) bool {
 }
 
 pub fn main(argc: i32, argv: [*][*]u8) void {
+    app.installCrashDiag();
     app.underDiagMarker("main_entry_before_gfxOpen");
     const g = gfx.gfxOpen("UNDERSANDED", 80, 30) catch {
         var msg: []const u8 = "UNDERSANDED: gfxOpen failed\n";

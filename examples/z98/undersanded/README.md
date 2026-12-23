@@ -106,9 +106,19 @@ cell_typing|cell_full|all --frames N [--verify]` drives the production
 presenter/fallback from the shared cell/pixel presenter APIs. A non-empty
 `PRESENT_HARDWARE` sets the reported `hardware=` id (copied into stable
 bounded storage, 128-byte cap); unset or empty keeps `hardware=unspecified`.
-Setting `Z98_UNDER_DIAG=1` enables diagnostic-only boot/bench markers: each
-stage truncates, writes one marker line to `under_boot.txt` in the current
-working directory, and closes it (no marker file or extra output when unset).
+Setting `Z98_UNDER_DIAG=1` enables diagnostic-only boot/bench markers and an
+in-process Win32 SEH crash logger (pure kernel32 APIs, no CRT/heap/threads; no
+marker/crash file or extra output when unset). Each marker appends one line to
+`under_boot.txt` in the current working directory, flushes it, and closes it,
+preserving stage history across markers. `under.exe` installs the SEH logger at
+the start of `main()` (`installCrashDiag`): it sets `SEM_NOGPFAULTERRORBOX` and
+registers a `stdcall` unhandled-exception filter that writes `under_crash.txt`
+in the current working directory (`exception`, `address`, `eip`, `esp`, `ebp`,
+`eflags`, `eax`..`edi`, `module_base`, `module_offset`, `module`, and up to
+eight stack dwords when `VirtualQuery` confirms a committed readable ESP
+region) and terminates the process to avoid a modal hang. Dr Watson is not
+required for this diagnostic path; package scripts/docs will make Dr Watson
+optional. Target validation remains pending.
 
 ## Skeleton behaviour
 

@@ -45,10 +45,83 @@ const PATH_MAX: usize = 512;
 const ARENA_SIZE: usize = 256 * 1024;
 const BT_CAP: usize = 4096;
 const LINE: []const u8 = "UNDERSANDED M1: skeleton OK";
+const MARKER_ARENA_BYTES: usize = 256;
+const CRASH_BUF_MAX: usize = 2048;
+const MODULE_PATH_MAX: usize = 512;
+const STACK_WORDS_MAX: usize = 8;
+const SEM_NOGPFAULTERRORBOX: u32 = 0x0002;
+const MEM_COMMIT: u32 = 0x1000;
+const PAGE_GUARD: u32 = 0x100;
+
+// Win32 SEH/exception mirrors (i386 winnt.h layout). Pure kernel32 APIs:
+// no CRT, heap, or extra DLL imports. EXCEPTION_RECORD is 80 bytes;
+// Win32Context CONTEXT offsets: Eax=176, Ebp=180, Eip=184, EFlags=192,
+// Esp=196; MEMORY_BASIC_INFORMATION is 28 bytes on i386.
+const EXCEPTION_RECORD = struct {
+    ExceptionCode: u32,
+    ExceptionFlags: u32,
+    ExceptionRecord: *void,
+    ExceptionAddress: *void,
+    NumberParameters: u32,
+    ExceptionInformation: [15]u32,
+};
+
+const Win32Context = struct {
+    ContextFlags: u32,
+    Dr0: u32,
+    Dr1: u32,
+    Dr2: u32,
+    Dr3: u32,
+    Dr6: u32,
+    Dr7: u32,
+    FloatSave: [112]u8,
+    SegGs: u32,
+    SegFs: u32,
+    SegEs: u32,
+    SegDs: u32,
+    Edi: u32,
+    Esi: u32,
+    Ebx: u32,
+    Edx: u32,
+    Ecx: u32,
+    Eax: u32,
+    Ebp: u32,
+    Eip: u32,
+    SegCs: u32,
+    EFlags: u32,
+    Esp: u32,
+    SegSs: u32,
+};
+
+const EXCEPTION_POINTERS = struct {
+    record: *EXCEPTION_RECORD,
+    context: *Win32Context,
+};
+
+const MEMORY_BASIC_INFORMATION = struct {
+    BaseAddress: *void,
+    AllocationBase: *void,
+    AllocationProtect: u32,
+    RegionSize: usize,
+    State: u32,
+    Protect: u32,
+    Type: u32,
+};
+
+const CrashFilter = extern "stdcall" fn(ep: *EXCEPTION_POINTERS) u32;
+
+extern "stdcall" fn SetErrorMode(mode: u32) u32;
+extern "stdcall" fn SetUnhandledExceptionFilter(filter: CrashFilter) *void;
+extern "stdcall" fn VirtualQuery(addr: *void, mbi: *MEMORY_BASIC_INFORMATION, size: usize) usize;
+extern "stdcall" fn GetModuleFileNameA(hModule: *void, lpFilename: [*]u8, nSize: u32) u32;
+extern "stdcall" fn GetCurrentProcess() *void;
+extern "stdcall" fn TerminateProcess(hProcess: *void, code: u32) i32;
+extern "stdcall" fn ExitProcess(code: u32) void;
 
 var g_arena_buf: [ARENA_SIZE]u8 = undefined;
 var g_arena: arena_mod.Arena = undefined;
 var g_bt_buf: buf_mod.Buf = undefined;
+var g_marker_arena_buf: [MARKER_ARENA_BYTES]u8 = undefined;
 var g_crash_dmp: [PATH_MAX]u8 = undefined;
 var g_crash_dmp_len: usize = 0;
 var g_crash_log: [PATH_MAX]u8 = undefined;
@@ -63,10 +136,143 @@ fn underDiagEnabled() bool {
 
 pub fn underDiagMarker(label: []const u8) void {
     if (!underDiagEnabled()) return;
-    const fd = io.fileOpen("under_boot.txt", true) orelse return;
-    io.fileWrite(fd, label);
-    io.fileWrite(fd, "\n");
-    io.fileClose(fd);
+    var marker_arena = arena_mod.init(g_marker_arena_buf[0..]);
+    var f = file_mod.open(&marker_arena, "under_boot.txt", file_mod.Mode.Append) catch return;
+    file_mod.write(&f, label) catch {};
+    file_mod.write(&f, "\n") catch {};
+    file_mod.flush(&f) catch {};
+    file_mod.close(&f);
+}
+
+fn appendCrashChar(out: []u8, pos: *usize, c: u8) void {
+    if (pos.* >= out.len) return;
+    out[pos.*] = c;
+    pos.* += 1;
+}
+
+fn appendCrashSlice(out: []u8, pos: *usize, s: []const u8) void {
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        appendCrashChar(out, pos, s[i]);
+    }
+}
+
+fn crashHexChar(nib: u32) u8 {
+    if (nib < 10) return @intCast(u8, @intCast(u32, '0') + nib);
+    return @intCast(u8, @intCast(u32, 'a') + nib - 10);
+}
+
+fn appendCrashHex32(out: []u8, pos: *usize, v: u32) void {
+    appendCrashSlice(out, pos, "0x");
+    var shift: i32 = 28;
+    while (shift >= 0) : (shift -= 4) {
+        const nib: u32 = (v >> @intCast(u32, shift)) & 15;
+        appendCrashChar(out, pos, crashHexChar(nib));
+    }
+}
+
+fn appendCrashField(out: []u8, pos: *usize, name: []const u8, v: u32) void {
+    appendCrashSlice(out, pos, name);
+    appendCrashChar(out, pos, '=');
+    appendCrashHex32(out, pos, v);
+    appendCrashChar(out, pos, '\n');
+}
+
+fn crashProtectReadable(prot: u32) bool {
+    if ((prot & PAGE_GUARD) != 0) return false;
+    const low = prot & 255;
+    return low == 2 or low == 4 or low == 8 or low == 0x20 or low == 0x40 or low == 0x80;
+}
+
+// Crash logger body. Everything is stack/bounded: no heap, CRT, threads, or
+// extra DLLs. A secondary fault is avoided by confirming the ESP region is
+// committed and readable with VirtualQuery before reading stack dwords.
+fn writeCrashDiag(ep: *EXCEPTION_POINTERS) void {
+    const rec = ep.record;
+    const ctx = ep.context;
+    const fault_u32: u32 = @intCast(u32, @ptrToInt(rec.ExceptionAddress));
+
+    var module_buf: [MODULE_PATH_MAX]u8 = undefined;
+    var module_path: []const u8 = "?";
+    var module_base: u32 = 0;
+    var module_offset: u32 = 0;
+    var mbi: MEMORY_BASIC_INFORMATION = undefined;
+    if (VirtualQuery(rec.ExceptionAddress, &mbi, @sizeOf(MEMORY_BASIC_INFORMATION)) != 0) {
+        if (@ptrToInt(mbi.AllocationBase) != 0) {
+            const n = GetModuleFileNameA(mbi.AllocationBase, &module_buf[0], @intCast(u32, module_buf.len));
+            if (n != 0 and @intCast(usize, n) < module_buf.len) {
+                module_path = module_buf[0..@intCast(usize, n)];
+                module_base = @intCast(u32, @ptrToInt(mbi.AllocationBase));
+                module_offset = fault_u32 -% module_base;
+            }
+        }
+    }
+
+    var stack_words: [STACK_WORDS_MAX]u32 = undefined;
+    var stack_count: usize = 0;
+    const sp: usize = @intCast(usize, ctx.Esp);
+    var smbi: MEMORY_BASIC_INFORMATION = undefined;
+    if (VirtualQuery(@intToPtr(*void, sp), &smbi, @sizeOf(MEMORY_BASIC_INFORMATION)) != 0) {
+        if (smbi.State == MEM_COMMIT and crashProtectReadable(smbi.Protect)) {
+            const base: usize = @ptrToInt(smbi.BaseAddress);
+            const end: usize = base +% smbi.RegionSize;
+            if (end > base and sp >= base and sp < end) {
+                const avail: usize = end - sp;
+                var cnt: usize = avail / 4;
+                if (cnt > STACK_WORDS_MAX) cnt = STACK_WORDS_MAX;
+                const p: [*]const u32 = @intToPtr([*]const u32, sp);
+                while (stack_count < cnt) : (stack_count += 1) {
+                    stack_words[stack_count] = p[stack_count];
+                }
+            }
+        }
+    }
+
+    var out: [CRASH_BUF_MAX]u8 = undefined;
+    var pos: usize = 0;
+    appendCrashField(out[0..], &pos, "exception", rec.ExceptionCode);
+    appendCrashField(out[0..], &pos, "address", fault_u32);
+    appendCrashField(out[0..], &pos, "eip", ctx.Eip);
+    appendCrashField(out[0..], &pos, "esp", ctx.Esp);
+    appendCrashField(out[0..], &pos, "ebp", ctx.Ebp);
+    appendCrashField(out[0..], &pos, "eflags", ctx.EFlags);
+    appendCrashField(out[0..], &pos, "eax", ctx.Eax);
+    appendCrashField(out[0..], &pos, "ebx", ctx.Ebx);
+    appendCrashField(out[0..], &pos, "ecx", ctx.Ecx);
+    appendCrashField(out[0..], &pos, "edx", ctx.Edx);
+    appendCrashField(out[0..], &pos, "esi", ctx.Esi);
+    appendCrashField(out[0..], &pos, "edi", ctx.Edi);
+    appendCrashField(out[0..], &pos, "module_base", module_base);
+    appendCrashField(out[0..], &pos, "module_offset", module_offset);
+    appendCrashSlice(out[0..], &pos, "module=");
+    appendCrashSlice(out[0..], &pos, module_path);
+    appendCrashChar(out[0..], &pos, '\n');
+    appendCrashSlice(out[0..], &pos, "stack=");
+    if (stack_count == 0) {
+        appendCrashChar(out[0..], &pos, '?');
+    } else {
+        var si: usize = 0;
+        while (si < stack_count) : (si += 1) {
+            if (si != 0) appendCrashChar(out[0..], &pos, ' ');
+            appendCrashHex32(out[0..], &pos, stack_words[si]);
+        }
+    }
+    appendCrashChar(out[0..], &pos, '\n');
+    file_mod.writeAll("under_crash.txt", out[0..pos]) catch {};
+}
+
+pub fn installCrashDiag() void {
+    if (!underDiagEnabled()) return;
+    _ = SetErrorMode(SEM_NOGPFAULTERRORBOX);
+    _ = SetUnhandledExceptionFilter(crashFilter);
+}
+
+extern "stdcall" fn crashFilter(ep: *EXCEPTION_POINTERS) u32 {
+    writeCrashDiag(ep);
+    _ = TerminateProcess(GetCurrentProcess(), 1);
+    ExitProcess(1);
+    while (true) {}
+    return 0;
 }
 
 // Fatal trap handler. Everything it touches is pre-allocated at startup:
