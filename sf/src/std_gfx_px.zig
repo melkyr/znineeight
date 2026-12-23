@@ -13,6 +13,7 @@ const core = @import("std_gfx_px_core.zig");
 const pal = @import("std_gfx_pal.zig");
 const pxpal = @import("std_gfx_px_pal.zig");
 const d3d7_pal = @import("std_gfx_d3d7_pal.zig");
+const std_present = @import("std_present.zig");
 const gfx = @import("std_gfx.zig");
 const gpa_mod = @import("std_gpa.zig");
 const io = @import("std_io.zig");
@@ -115,6 +116,17 @@ fn tryD3d7(s: *core.GfxState) void {
         @ptrToInt(s.primary) == 0) {
         return;
     }
+    var cell_w: u32 = 8;
+    var cell_h: u32 = 16;
+    if (@ptrToInt(s.pst) != 0) {
+        const pst: *pal.State = @ptrCast(*pal.State, s.pst);
+        if (std_present.d3d7CellMetricsOk(pst.cw, pst.ch)) {
+            cell_w = pst.cw;
+            cell_h = pst.ch;
+        } else {
+            return;
+        }
+    }
     var d: d3d7_pal.D3d7 = undefined;
     var shared = false;
     if (d3d7_pal.d3d7CurrentFor(s.win, s.w, s.h)) |cur| {
@@ -129,6 +141,8 @@ fn tryD3d7(s: *core.GfxState) void {
             .client_h = s.h,
             .atlas_w = 1024,
             .atlas_h = 32,
+            .cell_w = @intCast(u16, cell_w),
+            .cell_h = @intCast(u16, cell_h),
         };
         d = d3d7_pal.d3d7Open(&cfg) catch return;
         if (d3d7_pal.d3d7Lost(d)) {

@@ -367,8 +367,8 @@ else
         else
             HR_MISSING=""
             for pat in \
-                'DirectDrawCreate hr=0x00000000' \
-                'QueryInterface(IID_IDirectDraw7) hr=0x00000000' \
+                'DirectDrawCreateEx hr=0x00000000' \
+                'QueryInterface(IID_IDirect3D7) hr=0x00000000' \
                 'SetCooperativeLevel(DDSCL_NORMAL) hr=0x00000000' \
                 'CreateSurface(primary) hr=0x00000000' \
                 'CreateSurface(offscreen) hr=0x00000000' \

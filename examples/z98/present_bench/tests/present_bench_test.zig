@@ -10,6 +10,7 @@
 const std = @import("std");
 const metrics = @import("../../common/present_metrics.zig");
 const pxcore = @import("std_gfx_px_core.zig");
+const present = @import("std_present.zig");
 const d3d7 = @import("std_gfx_d3d7_pal.zig");
 var g_fail: u32 = 0;
 var g_cells: [1280]metrics.ModelCell = undefined;
@@ -524,6 +525,64 @@ fn testD3d7PixelContract() void {
     d3d7.d3d7PixelDestroy(d);
 }
 
+fn testD3d7CompatContract() void {
+    ck("d3d7_metrics_8x16", present.d3d7CellMetricsOk(8, 16));
+    ck("d3d7_metrics_8x15", present.d3d7CellMetricsOk(8, 15));
+    ck("d3d7_metrics_edges", present.d3d7CellMetricsOk(1, 1) and
+        present.d3d7CellMetricsOk(8, 1) and present.d3d7CellMetricsOk(1, 16));
+    ck("d3d7_metrics_reject", !present.d3d7CellMetricsOk(0, 16) and
+        !present.d3d7CellMetricsOk(8, 0) and
+        !present.d3d7CellMetricsOk(9, 16) and
+        !present.d3d7CellMetricsOk(8, 17));
+
+    const a815 = present.d3d7AtlasGlyphActiveRect('A', 8, 15);
+    ck("d3d7_active_rect_8x15", a815.x == 264 and a815.w == 8 and
+        a815.h == 15);
+    var q: present.D3d7Quad = undefined;
+    ck("d3d7_glyph_quad_8x15",
+        present.d3d7GlyphQuadMetrics(&q, 'A', 8, 15, 8, 15, 8, 15, 0xFFFFFFFF) and
+        q.v[0].y == 14.5 and q.v[2].y == 29.5 and q.v[2].v == 0.46875);
+    ck("d3d7_glyph_quad_reject",
+        !present.d3d7GlyphQuadMetrics(&q, 'A', 0, 0, 8, 16, 9, 16, 0));
+
+    ck("d3d7_pow2_caps_target", present.d3d7TextureRequiresPow2(0x34C8F));
+    ck("d3d7_pow2_caps_conditional",
+        !present.d3d7TextureRequiresPow2(0x2 | 0x100));
+    var tw: u32 = 0;
+    var th: u32 = 0;
+    ck("d3d7_pot_160x144",
+        present.d3d7TextureAllocDims(160, 144, 2048, 2048, true, &tw, &th) and
+        tw == 256 and th == 256);
+    ck("d3d7_pot_1600x1200",
+        present.d3d7TextureAllocDims(1600, 1200, 2048, 2048, true, &tw, &th) and
+        tw == 2048 and th == 2048);
+    ck("d3d7_pot_limit",
+        !present.d3d7TextureAllocDims(2049, 1200, 2048, 2048, true, &tw, &th));
+    ck("d3d7_atlas_caps", present.d3d7AtlasCapsOk(2048, 2048) and
+        !present.d3d7AtlasCapsOk(512, 2048));
+    ck("d3d7_render_depth", present.d3d7RenderDepthOk(0x500, 16) and
+        present.d3d7RenderDepthOk(0x500, 32) and
+        !present.d3d7RenderDepthOk(0x400, 32));
+    ck("d3d7_acquire_ex",
+        present.d3d7DdrawPath(true, true, true) == .create_ex);
+    ck("d3d7_acquire_legacy_fallbacks",
+        present.d3d7DdrawPath(false, true, true) == .create_legacy and
+        present.d3d7DdrawPath(true, false, true) == .create_legacy and
+        present.d3d7DdrawPath(true, true, false) == .create_legacy);
+
+    var plan: present.D3d7ScrollPlan = undefined;
+    ck("d3d7_scroll_plan_8x15",
+        present.d3d7CellScrollPlan(1, 1, 4, 3, 1, 8, 15, 64, 60, &plan) and
+        plan.needs_shift and plan.src_y == 15 and plan.src_h == 30 and
+        plan.dst_y == 30 and plan.dst_h == 30);
+    ck("d3d7_scroll_plan_reject_metrics",
+        !present.d3d7CellScrollPlan(0, 0, 8, 4, 1, 9, 16, 64, 64, &plan));
+
+    var st: d3d7.D3d7State = undefined;
+    const d = d3d7.D3d7{ .opaque = &st };
+    d3d7.d3d7PixelDestroy(d);
+}
+
 fn testPresenterKeys() void {
     const names = [_][]const u8{ "memory", "glyph", "gdi", "d3d7" };
     var buf: [1024]u8 = undefined;
@@ -552,6 +611,7 @@ fn run() void {
     testModelOutcomes();
     testPresenterKeys();
     testD3d7PixelContract();
+    testD3d7CompatContract();
     if (g_fail != 0) {
         std.io.write("present_bench_test FAIL\n");
         std.os.exit(1);

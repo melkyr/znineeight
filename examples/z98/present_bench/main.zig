@@ -90,6 +90,15 @@ fn setGfxPresenterEnv(kind: []const u8) void {
         @ptrCast([*]const u8, &val[0]));
 }
 
+fn setD3d7DiagEnv() void {
+    var name: [24]u8 = undefined;
+    copyCStr("Z98_GFX_D3D7_DIAG", name[0..]);
+    var val: [8]u8 = undefined;
+    copyCStr("1", val[0..]);
+    _ = SetEnvironmentVariableA(@ptrCast([*]const u8, &name[0]),
+        @ptrCast([*]const u8, &val[0]));
+}
+
 fn failGpa() gpa_mod.Gpa {
     io.write("present_bench: gpa init failed\n");
     os.exit(1);
@@ -1269,6 +1278,30 @@ fn verifySample(sc: metrics.Scenario, s: *const metrics.Sample) bool {
 
 // --- D3D7 single-glyph alignment harness (Task D1) -------------------------
 
+fn printCellMetrics(prefix: []const u8, g: *gfx.Gfx) void {
+    var cw: u32 = 0;
+    var ch: u32 = 0;
+    var bw: u32 = 0;
+    var bh: u32 = 0;
+    gfx.gfxCharSize(g, &cw, &ch);
+    gfx.gfxBufferSize(g, &bw, &bh);
+    io.write(prefix);
+    io.write(" metrics cw=");
+    io.printInt(@intCast(i32, cw));
+    io.write(" ch=");
+    io.printInt(@intCast(i32, ch));
+    io.write(" buffer=");
+    io.printInt(@intCast(i32, bw));
+    io.write("x");
+    io.printInt(@intCast(i32, bh));
+    io.write(" cell_range=1..8x1..16 atlas_metrics_ok=");
+    if (present.d3d7CellMetricsOk(cw, ch)) {
+        io.write("1\n");
+    } else {
+        io.write("0\n");
+    }
+}
+
 fn alignFail(msg: []const u8) void {
     io.write("present_bench d3d7-align: ");
     io.write(msg);
@@ -1284,6 +1317,15 @@ fn runD3d7Align() void {
         alignFail("unavailable (gfxOpen)");
         return;
     };
+    printCellMetrics("present_bench d3d7-align:", g);
+    var cw: u32 = 0;
+    var ch: u32 = 0;
+    gfx.gfxCharSize(g, &cw, &ch);
+    if (!present.d3d7CellMetricsOk(cw, ch)) {
+        gfx.gfxClose(g);
+        alignFail("failed (cell metrics)");
+        return;
+    }
     const st = gfx.gfxNativeState(g);
     if (@ptrToInt(st.hwnd) == 0 or @ptrToInt(st.dd7) == 0 or
         @ptrToInt(st.primary) == 0) {
@@ -1294,7 +1336,10 @@ fn runD3d7Align() void {
     var bw: u32 = 0;
     var bh: u32 = 0;
     gfx.gfxBufferSize(g, &bw, &bh);
-    if (bw < 24 or bh < 24) {
+    const glyph_x: i32 = 8;
+    const glyph_y: i32 = 8;
+    if (bw < @intCast(u32, glyph_x + @intCast(i32, cw)) or
+        bh < @intCast(u32, glyph_y + @intCast(i32, ch))) {
         gfx.gfxClose(g);
         alignFail("failed (client too small)");
         return;
@@ -1307,6 +1352,8 @@ fn runD3d7Align() void {
         .client_h = bh,
         .atlas_w = 1024,
         .atlas_h = 32,
+        .cell_w = @intCast(u16, cw),
+        .cell_h = @intCast(u16, ch),
     };
     const d = gfx_d3d7.d3d7Open(&cfg) catch |err| {
         gfx.gfxClose(g);
@@ -1335,15 +1382,13 @@ fn runD3d7Align() void {
         return;
     }
     const glyph: u8 = 'A';
-    const rect = present.d3d7AtlasGlyphRect(glyph);
+    const rect = present.d3d7AtlasGlyphActiveRect(glyph, cw, ch);
     if (!present.d3d7MaskRectHasContrast(mask, 128, rect)) {
         gfx_d3d7.d3d7Close(d);
         gfx.gfxClose(g);
         alignFail("failed (degenerate atlas mask)");
         return;
     }
-    const glyph_x: i32 = 8;
-    const glyph_y: i32 = 8;
     const fg_ref: u32 = 0x0000FFFF;
     const bg_ref: u32 = 0x00000000;
     var out: [256]u8 = undefined;
@@ -1360,11 +1405,11 @@ fn runD3d7Align() void {
     var first_x: u32 = 0;
     var first_y: u32 = 0;
     var y: u32 = 0;
-    while (y < 16) : (y += 1) {
+    while (y < ch) : (y += 1) {
         const my: usize = @intCast(usize, rect.y + y);
         const mbase: usize = my * 128;
         var x: u32 = 0;
-        while (x < 8) : (x += 1) {
+        while (x < cw) : (x += 1) {
             const mx: usize = @intCast(usize, rect.x + x);
             const mbyte: u8 = mask[mbase + (mx >> 3)];
             const on: bool = (@intCast(u32, mbyte) &
@@ -1395,7 +1440,11 @@ fn runD3d7Align() void {
         os.exit(1);
         return;
     }
-    io.write("present_bench d3d7-align: ok glyph=A 8x16 pixel-exact\n");
+    io.write("present_bench d3d7-align: ok glyph=A ");
+    io.printInt(@intCast(i32, cw));
+    io.write("x");
+    io.printInt(@intCast(i32, ch));
+    io.write(" pixel-exact\n");
 }
 
 // --- D3D7 batched cell pixel-equivalence harness (Task D2) -----------------
@@ -1412,13 +1461,22 @@ fn cellCheckFail(msg: []const u8) void {
 fn runD3d7CellCheck() void {
     const cols: u32 = 8;
     const rows: u32 = 4;
-    const width: u32 = cols * 8;
-    const height: u32 = rows * 16;
     setGfxPresenterEnv("glyph");
     const g = gfx.gfxOpen("z98 present_bench d3d7 cell check", cols, rows) catch {
         cellCheckFail("unavailable (gfxOpen)");
         return;
     };
+    printCellMetrics("present_bench d3d7-cell-check:", g);
+    var cw: u32 = 0;
+    var ch: u32 = 0;
+    gfx.gfxCharSize(g, &cw, &ch);
+    if (!present.d3d7CellMetricsOk(cw, ch)) {
+        gfx.gfxClose(g);
+        cellCheckFail("failed (cell metrics)");
+        return;
+    }
+    const width: u32 = cols * cw;
+    const height: u32 = rows * ch;
     const st = gfx.gfxNativeState(g);
     if (@ptrToInt(st.hwnd) == 0 or @ptrToInt(st.dd7) == 0 or
         @ptrToInt(st.primary) == 0) {
@@ -1442,6 +1500,8 @@ fn runD3d7CellCheck() void {
         .client_h = bh,
         .atlas_w = 1024,
         .atlas_h = 32,
+        .cell_w = @intCast(u16, cw),
+        .cell_h = @intCast(u16, ch),
     };
     const d = gfx_d3d7.d3d7Open(&cfg) catch |err| {
         gfx.gfxClose(g);
@@ -1546,16 +1606,18 @@ fn runD3d7CellCheck() void {
             const ci: usize = @intCast(usize, cy * @intCast(u32, cols) + cx);
             const cell = surf.back[ci];
             const has_glyph = cell.ch != ' ';
-            var rect = present.D3d7AtlasRect{ .x = 0, .y = 0, .w = 8, .h = 16 };
-            if (has_glyph) rect = present.d3d7AtlasGlyphRect(cell.ch);
+            var rect = present.D3d7AtlasRect{ .x = 0, .y = 0, .w = 0, .h = 0 };
+            if (has_glyph) {
+                rect = present.d3d7AtlasGlyphActiveRect(cell.ch, cw, ch);
+            }
             const bg565 = present.d3d7Rgb565(palette[@intCast(usize, cell.bg & 15)]);
             const fg565 = present.d3d7Rgb565(palette[@intCast(usize, cell.fg & 15)]);
             var cpy: u32 = 0;
-            while (cpy < 16) : (cpy += 1) {
+            while (cpy < ch) : (cpy += 1) {
                 const my: usize = @intCast(usize, rect.y + cpy);
                 const mbase: usize = my * 128;
                 var cpx: u32 = 0;
-                while (cpx < 8) : (cpx += 1) {
+                while (cpx < cw) : (cpx += 1) {
                     var on = false;
                     if (has_glyph) {
                         const mx: u32 = rect.x + cpx;
@@ -1564,8 +1626,8 @@ fn runD3d7CellCheck() void {
                             (0x80 >> (mx & 7))) != 0;
                     }
                     const want: u16 = if (on) fg565 else bg565;
-                    const pxx: u32 = cx * 8 + cpx;
-                    const pyy: u32 = cy * 16 + cpy;
+                    const pxx: u32 = cx * cw + cpx;
+                    const pyy: u32 = cy * ch + cpy;
                     const off: usize = @intCast(usize,
                         (pyy * width + pxx) * 2);
                     const got: u16 = @intCast(u16,
@@ -1609,11 +1671,11 @@ fn runD3d7CellCheck() void {
 const SCC_COLS: u32 = 12;
 const SCC_ROWS: u32 = 8;
 const SCC_CELLS: usize = 96;
-const SCC_W: u32 = 96;
-const SCC_H: u32 = 128;
 var g_scroll_check_out: [24576]u8 = undefined;
 var g_scc_front: [SCC_CELLS]scell.Cell = undefined;
 var g_scc_back: [SCC_CELLS]scell.Cell = undefined;
+var g_scc_cw: u32 = 8;
+var g_scc_ch: u32 = 16;
 
 const SCC_INITIAL = [_][]const u8{
     "init0abcd", "init1efgh", "init2ijkl", "init3mnop",
@@ -1700,8 +1762,8 @@ fn sccRenderLeaf(d: gfx_d3d7.D3d7, surf: *scell.Surface) bool {
 
 fn sccVerifyTarget(d: gfx_d3d7.D3d7, surf: *const scell.Surface,
     mask: []const u8, palette: []const u32) bool {
-    const width: u32 = SCC_COLS * 8;
-    const height: u32 = SCC_ROWS * 16;
+    const width: u32 = SCC_COLS * g_scc_cw;
+    const height: u32 = SCC_ROWS * g_scc_ch;
     if (!gfx_d3d7.d3d7ReadTarget(d, 0, 0, width, height,
         g_scroll_check_out[0..], width * 2)) return false;
     var mismatches: u32 = 0;
@@ -1712,18 +1774,21 @@ fn sccVerifyTarget(d: gfx_d3d7.D3d7, surf: *const scell.Surface,
             const ci: usize = @intCast(usize, cy * SCC_COLS + cx);
             const cell = surf.front[ci];
             const has_glyph = cell.ch != ' ';
-            var rect = present.D3d7AtlasRect{ .x = 0, .y = 0, .w = 8, .h = 16 };
-            if (has_glyph) rect = present.d3d7AtlasGlyphRect(cell.ch);
+            var rect = present.D3d7AtlasRect{ .x = 0, .y = 0, .w = 0, .h = 0 };
+            if (has_glyph) {
+                rect = present.d3d7AtlasGlyphActiveRect(cell.ch,
+                    g_scc_cw, g_scc_ch);
+            }
             const bg565 = present.d3d7Rgb565(
                 palette[@intCast(usize, cell.bg & 15)]);
             const fg565 = present.d3d7Rgb565(
                 palette[@intCast(usize, cell.fg & 15)]);
             var cpy: u32 = 0;
-            while (cpy < 16) : (cpy += 1) {
+            while (cpy < g_scc_ch) : (cpy += 1) {
                 const my: usize = @intCast(usize, rect.y + cpy);
                 const mbase: usize = my * 128;
                 var cpx: u32 = 0;
-                while (cpx < 8) : (cpx += 1) {
+                while (cpx < g_scc_cw) : (cpx += 1) {
                     var on = false;
                     if (has_glyph) {
                         const mx: u32 = rect.x + cpx;
@@ -1732,8 +1797,8 @@ fn sccVerifyTarget(d: gfx_d3d7.D3d7, surf: *const scell.Surface,
                             (0x80 >> (mx & 7))) != 0;
                     }
                     const want: u16 = if (on) fg565 else bg565;
-                    const pxx: u32 = cx * 8 + cpx;
-                    const pyy: u32 = cy * 16 + cpy;
+                    const pxx: u32 = cx * g_scc_cw + cpx;
+                    const pyy: u32 = cy * g_scc_ch + cpy;
                     const off: usize = @intCast(usize,
                         (pyy * width + pxx) * 2);
                     const got: u16 = @intCast(u16,
@@ -1763,6 +1828,19 @@ fn runD3d7ScrollCheck() void {
         scrollCheckFail("unavailable (gfxOpen)");
         return;
     };
+    printCellMetrics("present_bench d3d7-scroll-check:", g);
+    var cw: u32 = 0;
+    var ch: u32 = 0;
+    gfx.gfxCharSize(g, &cw, &ch);
+    if (!present.d3d7CellMetricsOk(cw, ch)) {
+        gfx.gfxClose(g);
+        scrollCheckFail("failed (cell metrics)");
+        return;
+    }
+    g_scc_cw = cw;
+    g_scc_ch = ch;
+    const scc_w: u32 = SCC_COLS * cw;
+    const scc_h: u32 = SCC_ROWS * ch;
     const st = gfx.gfxNativeState(g);
     if (@ptrToInt(st.hwnd) == 0 or @ptrToInt(st.dd7) == 0 or
         @ptrToInt(st.primary) == 0) {
@@ -1773,7 +1851,7 @@ fn runD3d7ScrollCheck() void {
     var bw: u32 = 0;
     var bh: u32 = 0;
     gfx.gfxBufferSize(g, &bw, &bh);
-    if (bw < SCC_W or bh < SCC_H) {
+    if (bw < scc_w or bh < scc_h) {
         gfx.gfxClose(g);
         scrollCheckFail("failed (client too small)");
         return;
@@ -1786,6 +1864,8 @@ fn runD3d7ScrollCheck() void {
         .client_h = bh,
         .atlas_w = 1024,
         .atlas_h = 32,
+        .cell_w = @intCast(u16, cw),
+        .cell_h = @intCast(u16, ch),
     };
     const d = gfx_d3d7.d3d7Open(&cfg) catch |err| {
         gfx.gfxClose(g);
@@ -2078,8 +2158,10 @@ fn runD3d7ScrollCheck() void {
 
 // --- D3D7 pixel texture/update/scaling/readback harness (Task D3) ----------
 
-const D3D7_PIX_W: u32 = 8;
-const D3D7_PIX_H: u32 = 4;
+// Non-POT source dimensions force the D3D7 leaf's texture capability path to
+// allocate a POT texture and map UVs through the actual texture dimensions.
+const D3D7_PIX_W: u32 = 10;
+const D3D7_PIX_H: u32 = 5;
 
 var g_px_check_src: [256]u8 = undefined;
 var g_px_check_out: [4096]u8 = undefined;
@@ -2196,6 +2278,14 @@ fn runD3d7PixelCheck() void {
         pixelCheckFail("unavailable (gfxOpen)");
         return;
     };
+    var cw: u32 = 0;
+    var ch: u32 = 0;
+    gfx.gfxCharSize(g, &cw, &ch);
+    if (!present.d3d7CellMetricsOk(cw, ch)) {
+        gfx.gfxClose(g);
+        pixelCheckFail("failed (cell metrics)");
+        return;
+    }
     const st = gfx.gfxNativeState(g);
     if (@ptrToInt(st.hwnd) == 0 or @ptrToInt(st.dd7) == 0 or
         @ptrToInt(st.primary) == 0) {
@@ -2219,6 +2309,8 @@ fn runD3d7PixelCheck() void {
         .client_h = bh,
         .atlas_w = 1024,
         .atlas_h = 32,
+        .cell_w = @intCast(u16, cw),
+        .cell_h = @intCast(u16, ch),
     };
     const d = gfx_d3d7.d3d7Open(&cfg) catch |err| {
         gfx.gfxClose(g);
@@ -2827,6 +2919,7 @@ fn runD3d7PxWrapperCheck() void {
 
 pub fn main(argc: i32, argv: [*][*]u8) void {
     os.initArgs(argc, argv);
+    setD3d7DiagEnv();
 
     var mode_s: []const u8 = "legacy";
     var scenario_s: []const u8 = "all";

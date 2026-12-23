@@ -278,14 +278,140 @@ fn testColorsAndQuads() void {
         vertexEq(&tris[5], &q.v[3]), "triangle second");
 }
 
+fn testCellMetricsGeometry() void {
+    const a815 = std_present.d3d7AtlasGlyphActiveRect('A', 8, 15);
+    ck(a815.x == 264 and a815.y == 0 and a815.w == 8 and a815.h == 15,
+        "active rect A 8x15");
+    const a816 = std_present.d3d7AtlasGlyphActiveRect('A', 8, 16);
+    ck(a816.x == 264 and a816.y == 0 and a816.w == 8 and a816.h == 16,
+        "active rect A 8x16 preserved");
+    const a412 = std_present.d3d7AtlasGlyphActiveRect('A', 4, 12);
+    ck(a412.x == 264 and a412.y == 0 and a412.w == 4 and a412.h == 12,
+        "active rect A 4x12");
+    const bad = std_present.d3d7AtlasGlyphActiveRect('A', 9, 16);
+    ck(bad.w == 0 and bad.h == 0, "active rect reject width");
+    const bad2 = std_present.d3d7AtlasGlyphActiveRect('A', 8, 17);
+    ck(bad2.w == 0 and bad2.h == 0, "active rect reject height");
+
+    var q: std_present.D3d7Quad = undefined;
+    ck(std_present.d3d7GlyphQuadMetrics(&q, 'A', 8, 15, 8, 15, 8, 15, 0xFFFFFFFF),
+        "glyph metrics quad 8x15 ok");
+    ck(q.v[0].x == 7.5 and q.v[0].y == 14.5 and q.v[2].x == 15.5 and
+        q.v[2].y == 29.5, "glyph metrics quad 8x15 dest");
+    ck(q.v[0].u == 0.2578125 and q.v[1].u == 0.265625,
+        "glyph metrics quad 8x15 u");
+    ck(q.v[0].v == 0.0 and q.v[2].v == 0.46875, "glyph metrics quad 8x15 v");
+
+    ck(std_present.d3d7GlyphQuadMetrics(&q, 'A', 0, 0, 4, 12, 4, 12, 0xFFFFFFFF),
+        "glyph metrics quad 4x12 ok");
+    ck(q.v[0].x == -0.5 and q.v[0].y == -0.5 and q.v[2].x == 3.5 and
+        q.v[2].y == 11.5, "glyph metrics quad 4x12 dest");
+    ck(q.v[0].u == 0.2578125 and q.v[1].u == 0.26171875,
+        "glyph metrics quad 4x12 u");
+    ck(q.v[0].v == 0.0 and q.v[2].v == 0.375, "glyph metrics quad 4x12 v");
+
+    ck(std_present.d3d7GlyphQuadMetrics(&q, 'A', 0, 0, 8, 16, 8, 16, 0xFFFFFFFF),
+        "glyph metrics quad 8x16 preserved");
+    ck(q.v[0].u == 0.2578125 and q.v[1].u == 0.265625 and
+        q.v[0].v == 0.0 and q.v[2].v == 0.5, "glyph metrics quad 8x16 uv");
+
+    ck(!std_present.d3d7GlyphQuadMetrics(&q, 'A', 0, 0, 8, 16, 0, 16, 0),
+        "glyph metrics quad reject zero width");
+    ck(!std_present.d3d7GlyphQuadMetrics(&q, 'A', 0, 0, 8, 16, 9, 16, 0),
+        "glyph metrics quad reject width");
+    ck(!std_present.d3d7GlyphQuadMetrics(&q, 'A', 0, 0, 8, 16, 8, 17, 0),
+        "glyph metrics quad reject height");
+    ck(!std_present.d3d7GlyphQuadMetrics(&q, 'A', 0, 0, 0, 16, 8, 16, 0),
+        "glyph metrics quad reject zero dest");
+}
+
+fn testTextureCapsAndAcquire() void {
+    ck(std_present.D3D7_TEXTURECAPS_POW2 == 0x2, "pow2 cap constant");
+    ck(std_present.D3D7_TEXTURECAPS_NONPOW2CONDITIONAL == 0x100,
+        "nonpow2conditional cap constant");
+    ck(std_present.d3d7NextPow2(0) == 0, "next pow2 zero");
+    ck(std_present.d3d7NextPow2(1) == 1, "next pow2 one");
+    ck(std_present.d3d7NextPow2(2) == 2, "next pow2 two");
+    ck(std_present.d3d7NextPow2(3) == 4, "next pow2 three");
+    ck(std_present.d3d7NextPow2(144) == 256, "next pow2 144");
+    ck(std_present.d3d7NextPow2(160) == 256, "next pow2 160");
+    ck(std_present.d3d7NextPow2(1200) == 2048, "next pow2 1200");
+    ck(std_present.d3d7NextPow2(1600) == 2048, "next pow2 1600");
+    ck(std_present.d3d7NextPow2(2048) == 2048, "next pow2 exact");
+
+    ck(std_present.d3d7TextureRequiresPow2(0x2), "caps pow2 requires pot");
+    ck(std_present.d3d7TextureRequiresPow2(0x34C8F),
+        "target caps pow2 requires pot");
+    ck(!std_present.d3d7TextureRequiresPow2(0x2 | 0x100),
+        "caps nonpow2conditional allows npot");
+    ck(!std_present.d3d7TextureRequiresPow2(0x100), "caps conditional only");
+    ck(!std_present.d3d7TextureRequiresPow2(0), "caps none");
+
+    var aw: u32 = 0;
+    var ah: u32 = 0;
+    ck(std_present.d3d7TextureAllocDims(160, 144, 2048, 2048, true, &aw, &ah) and
+        aw == 256 and ah == 256, "pot dims 160x144");
+    ck(std_present.d3d7TextureAllocDims(1600, 1200, 2048, 2048, true, &aw, &ah) and
+        aw == 2048 and ah == 2048, "pot dims 1600x1200");
+    ck(std_present.d3d7TextureAllocDims(8, 4, 2048, 2048, true, &aw, &ah) and
+        aw == 8 and ah == 4, "pot dims exact powers");
+    ck(std_present.d3d7TextureAllocDims(1024, 1024, 2048, 2048, true, &aw, &ah) and
+        aw == 1024 and ah == 1024, "pot dims 1024 square");
+    ck(std_present.d3d7TextureAllocDims(160, 144, 2048, 2048, false, &aw, &ah) and
+        aw == 160 and ah == 144, "npot dims passthrough");
+    ck(!std_present.d3d7TextureAllocDims(160, 144, 128, 2048, true, &aw, &ah),
+        "pot dims reject width max");
+    ck(!std_present.d3d7TextureAllocDims(160, 144, 2048, 128, true, &aw, &ah),
+        "pot dims reject height max");
+    ck(!std_present.d3d7TextureAllocDims(2049, 1200, 2048, 2048, true, &aw, &ah),
+        "pot dims reject rounded max");
+    ck(!std_present.d3d7TextureAllocDims(4097, 1200, 4096, 4096, false, &aw, &ah),
+        "npot dims reject over max");
+    ck(!std_present.d3d7TextureAllocDims(0, 144, 2048, 2048, true, &aw, &ah),
+        "pot dims reject zero width");
+    ck(!std_present.d3d7TextureAllocDims(160, 0, 2048, 2048, true, &aw, &ah),
+        "pot dims reject zero height");
+    ck(!std_present.d3d7TextureAllocDims(160, 144, 0, 2048, true, &aw, &ah),
+        "pot dims reject zero max width");
+    ck(!std_present.d3d7TextureAllocDims(0xFFFFFFFF, 144, 2048, 2048, false, &aw, &ah),
+        "pot dims overflow reject");
+
+    ck(std_present.d3d7AtlasCapsOk(2048, 2048), "atlas caps 2048 ok");
+    ck(std_present.d3d7AtlasCapsOk(1024, 32), "atlas caps exact ok");
+    ck(!std_present.d3d7AtlasCapsOk(512, 2048), "atlas caps reject width");
+    ck(!std_present.d3d7AtlasCapsOk(2048, 16), "atlas caps reject height");
+
+    ck(std_present.d3d7RenderDepthOk(0x500, 16), "render depth 16 from 0x500");
+    ck(std_present.d3d7RenderDepthOk(0x500, 32), "render depth 32 from 0x500");
+    ck(std_present.d3d7RenderDepthOk(0x400, 16), "render depth 16 only");
+    ck(!std_present.d3d7RenderDepthOk(0x400, 32), "render depth 32 absent");
+    ck(std_present.d3d7RenderDepthOk(0x100, 32), "render depth 32 only");
+    ck(!std_present.d3d7RenderDepthOk(0x100, 16), "render depth 16 absent");
+    ck(!std_present.d3d7RenderDepthOk(0, 16), "render depth none");
+    ck(!std_present.d3d7RenderDepthOk(0x500, 24), "render depth reject 24");
+
+    ck(std_present.d3d7DdrawPath(true, true, true) == .create_ex,
+        "acquire prefer ex");
+    ck(std_present.d3d7DdrawPath(false, true, true) == .create_legacy,
+        "acquire missing ex export fallback");
+    ck(std_present.d3d7DdrawPath(true, false, true) == .create_legacy,
+        "acquire ex create failure fallback");
+    ck(std_present.d3d7DdrawPath(true, true, false) == .create_legacy,
+        "acquire ex d3d7 qi failure fallback");
+}
+
 fn testCellBatchPlanning() void {
     ck(std_present.D3D7_BATCH_MAX_QUADS == 1024, "batch max quads");
     ck(std_present.D3D7_BATCH_MAX_VERTS == 6144, "batch max verts");
     ck(std_present.D3D7_BATCH_MAX_BYTES == 172032, "batch max bytes");
     ck(std_present.D3D7_BATCH_MAX_BYTES <= 262144, "batch bytes within 256 KiB");
     ck(std_present.d3d7CellMetricsOk(8, 16), "metrics 8x16 ok");
-    ck(!std_present.d3d7CellMetricsOk(8, 15), "metrics reject height");
+    ck(std_present.d3d7CellMetricsOk(8, 15), "metrics 8x15 ok");
+    ck(std_present.d3d7CellMetricsOk(1, 1), "metrics 1x1 ok");
+    ck(std_present.d3d7CellMetricsOk(8, 1), "metrics 8x1 ok");
+    ck(std_present.d3d7CellMetricsOk(1, 16), "metrics 1x16 ok");
     ck(!std_present.d3d7CellMetricsOk(9, 16), "metrics reject width");
+    ck(!std_present.d3d7CellMetricsOk(8, 17), "metrics reject height");
     ck(!std_present.d3d7CellMetricsOk(0, 16), "metrics reject zero width");
     ck(!std_present.d3d7CellMetricsOk(8, 0), "metrics reject zero height");
 
@@ -479,44 +605,68 @@ fn testScrollPlan() void {
         "scroll budget overflow reject");
 
     var p: std_present.D3d7ScrollPlan = undefined;
-    ck(std_present.d3d7CellScrollPlan(1, 1, 4, 3, 1, 64, 64, &p),
+    ck(std_present.d3d7CellScrollPlan(1, 1, 4, 3, 1, 8, 16, 64, 64, &p),
         "scroll plan down ok");
     ck(p.needs_shift and p.src_x == 8 and p.src_y == 16 and
         p.src_w == 32 and p.src_h == 32, "scroll plan down src");
     ck(p.dst_x == 8 and p.dst_y == 32 and p.dst_w == 32 and p.dst_h == 32,
         "scroll plan down dst");
 
-    ck(std_present.d3d7CellScrollPlan(1, 1, 4, 3, -2, 64, 64, &p),
+    ck(std_present.d3d7CellScrollPlan(1, 1, 4, 3, -2, 8, 16, 64, 64, &p),
         "scroll plan up ok");
     ck(p.needs_shift and p.src_x == 8 and p.src_y == 48 and
         p.src_w == 32 and p.src_h == 16, "scroll plan up src");
     ck(p.dst_x == 8 and p.dst_y == 16 and p.dst_w == 32 and p.dst_h == 16,
         "scroll plan up dst");
 
-    ck(std_present.d3d7CellScrollPlan(0, 0, 8, 4, 0, 64, 64, &p) and
-        !p.needs_shift, "scroll plan zero dy");
-    ck(std_present.d3d7CellScrollPlan(0, 0, 8, 4, 4, 64, 64, &p) and
-        !p.needs_shift, "scroll plan full down exposed");
-    ck(std_present.d3d7CellScrollPlan(0, 0, 8, 4, -4, 64, 64, &p) and
-        !p.needs_shift, "scroll plan full up exposed");
-    ck(std_present.d3d7CellScrollPlan(0, 0, 8, 4, 9, 64, 64, &p) and
-        !p.needs_shift, "scroll plan over-height exposed");
+    ck(std_present.d3d7CellScrollPlan(1, 1, 4, 3, 1, 8, 15, 64, 60, &p),
+        "scroll plan metrics down ok");
+    ck(p.needs_shift and p.src_x == 8 and p.src_y == 15 and
+        p.src_w == 32 and p.src_h == 30, "scroll plan metrics down src");
+    ck(p.dst_x == 8 and p.dst_y == 30 and p.dst_w == 32 and p.dst_h == 30,
+        "scroll plan metrics down dst");
 
-    ck(!std_present.d3d7CellScrollPlan(-1, 0, 8, 4, 1, 64, 64, &p),
+    ck(std_present.d3d7CellScrollPlan(1, 1, 4, 3, -2, 8, 15, 64, 60, &p),
+        "scroll plan metrics up ok");
+    ck(p.needs_shift and p.src_x == 8 and p.src_y == 45 and
+        p.src_w == 32 and p.src_h == 15, "scroll plan metrics up src");
+    ck(p.dst_x == 8 and p.dst_y == 15 and p.dst_w == 32 and p.dst_h == 15,
+        "scroll plan metrics up dst");
+
+    ck(std_present.d3d7CellScrollPlan(0, 0, 8, 4, 0, 8, 16, 64, 64, &p) and
+        !p.needs_shift, "scroll plan zero dy");
+    ck(std_present.d3d7CellScrollPlan(0, 0, 8, 4, 4, 8, 16, 64, 64, &p) and
+        !p.needs_shift, "scroll plan full down exposed");
+    ck(std_present.d3d7CellScrollPlan(0, 0, 8, 4, -4, 8, 16, 64, 64, &p) and
+        !p.needs_shift, "scroll plan full up exposed");
+    ck(std_present.d3d7CellScrollPlan(0, 0, 8, 4, 9, 8, 16, 64, 64, &p) and
+        !p.needs_shift, "scroll plan over-height exposed");
+    ck(std_present.d3d7CellScrollPlan(0, 0, 8, 4, 0, 8, 15, 64, 60, &p) and
+        !p.needs_shift, "scroll plan metrics zero dy");
+
+    ck(!std_present.d3d7CellScrollPlan(-1, 0, 8, 4, 1, 8, 16, 64, 64, &p),
         "scroll plan reject negative x");
-    ck(!std_present.d3d7CellScrollPlan(0, -1, 8, 4, 1, 64, 64, &p),
+    ck(!std_present.d3d7CellScrollPlan(0, -1, 8, 4, 1, 8, 16, 64, 64, &p),
         "scroll plan reject negative y");
-    ck(!std_present.d3d7CellScrollPlan(0, 0, 0, 4, 1, 64, 64, &p),
+    ck(!std_present.d3d7CellScrollPlan(0, 0, 0, 4, 1, 8, 16, 64, 64, &p),
         "scroll plan reject zero width");
-    ck(!std_present.d3d7CellScrollPlan(0, 0, 8, 0, 1, 64, 64, &p),
+    ck(!std_present.d3d7CellScrollPlan(0, 0, 8, 0, 1, 8, 16, 64, 64, &p),
         "scroll plan reject zero height");
-    ck(!std_present.d3d7CellScrollPlan(7, 0, 2, 4, 1, 64, 64, &p),
+    ck(!std_present.d3d7CellScrollPlan(7, 0, 2, 4, 1, 8, 16, 64, 64, &p),
         "scroll plan reject x overflow");
-    ck(!std_present.d3d7CellScrollPlan(0, 3, 8, 2, 1, 64, 64, &p),
+    ck(!std_present.d3d7CellScrollPlan(0, 3, 8, 2, 1, 8, 16, 64, 64, &p),
         "scroll plan reject y overflow");
-    ck(!std_present.d3d7CellScrollPlan(0, 0, 8, 4, 1, 0, 64, &p),
+    ck(!std_present.d3d7CellScrollPlan(0, 3, 8, 2, 1, 8, 15, 64, 60, &p),
+        "scroll plan metrics reject y overflow");
+    ck(!std_present.d3d7CellScrollPlan(0, 0, 8, 4, 1, 0, 16, 64, 64, &p),
+        "scroll plan reject zero cell width");
+    ck(!std_present.d3d7CellScrollPlan(0, 0, 8, 4, 1, 9, 16, 64, 64, &p),
+        "scroll plan reject cell width");
+    ck(!std_present.d3d7CellScrollPlan(0, 0, 8, 4, 1, 8, 17, 64, 64, &p),
+        "scroll plan reject cell height");
+    ck(!std_present.d3d7CellScrollPlan(0, 0, 8, 4, 1, 8, 16, 0, 64, &p),
         "scroll plan reject zero client width");
-    ck(!std_present.d3d7CellScrollPlan(0, 0, 8, 4, 1, 64, 0, &p),
+    ck(!std_present.d3d7CellScrollPlan(0, 0, 8, 4, 1, 8, 16, 64, 0, &p),
         "scroll plan reject zero client height");
 }
 
@@ -526,6 +676,8 @@ pub fn main() void {
     testAlphaFixup();
     testMaskContrast();
     testColorsAndQuads();
+    testCellMetricsGeometry();
+    testTextureCapsAndAcquire();
     testCellBatchPlanning();
     testScrollPlan();
     testSelectionStatusCleanup();

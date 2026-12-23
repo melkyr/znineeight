@@ -157,6 +157,13 @@ pub const D3D7_BATCH_MAX_VERTS: usize = D3D7_BATCH_MAX_QUADS * 6;
 pub const D3D7_BATCH_MAX_BYTES: usize =
     D3D7_BATCH_MAX_VERTS * D3D7_VERTEX_BYTES;
 
+pub const D3D7_TEXTURECAPS_POW2: u32 = 0x00000002;
+pub const D3D7_TEXTURECAPS_NONPOW2CONDITIONAL: u32 = 0x00000100;
+pub const D3D7_RENDER_DEPTH_16: u32 = 0x00000400;
+pub const D3D7_RENDER_DEPTH_32: u32 = 0x00000100;
+
+pub const D3d7DdrawPath = enum(u8) { create_ex, create_legacy };
+
 pub const D3d7AtlasRect = struct {
     x: u32,
     y: u32,
@@ -243,6 +250,22 @@ pub fn d3d7AtlasGlyphRect(ch: u8) D3d7AtlasRect {
         .y = (slot / D3D7_ATLAS_COLS) * D3D7_GLYPH_H,
         .w = D3D7_GLYPH_W,
         .h = D3D7_GLYPH_H,
+    };
+}
+
+// Active subrect of a glyph slot for the actual cell metrics. The atlas slot
+// remains 8x16; supported metrics fit inside it (1..8 x 1..16) and sample only
+// the actual cw x ch pixels from the slot origin.
+pub fn d3d7AtlasGlyphActiveRect(ch: u8, cell_w: u32, cell_h: u32) D3d7AtlasRect {
+    if (!d3d7CellMetricsOk(cell_w, cell_h)) {
+        return D3d7AtlasRect{ .x = 0, .y = 0, .w = 0, .h = 0 };
+    }
+    const slot = d3d7AtlasGlyphRect(ch);
+    return D3d7AtlasRect{
+        .x = slot.x,
+        .y = slot.y,
+        .w = cell_w,
+        .h = cell_h,
     };
 }
 
@@ -379,14 +402,21 @@ pub fn d3d7FillQuad(out: *D3d7Quad, px: i32, py: i32, pw: i32, ph: i32,
     return d3d7QuadSetup(out, px, py, pw, ph, 0.0, 0.0, 0.0, 0.0, diffuse);
 }
 
-pub fn d3d7GlyphQuad(out: *D3d7Quad, ch: u8, px: i32, py: i32, pw: i32,
-    ph: i32, diffuse: u32) bool {
-    const rect = d3d7AtlasGlyphRect(ch);
+pub fn d3d7GlyphQuadMetrics(out: *D3d7Quad, ch: u8, px: i32, py: i32,
+    pw: i32, ph: i32, cell_w: u32, cell_h: u32, diffuse: u32) bool {
+    if (!d3d7CellMetricsOk(cell_w, cell_h)) return false;
+    const rect = d3d7AtlasGlyphActiveRect(ch, cell_w, cell_h);
     const u0 = d3d7AtlasU(rect.x);
     const v0 = d3d7AtlasV(rect.y);
     const u1 = d3d7AtlasU(rect.x + rect.w);
     const v1 = d3d7AtlasV(rect.y + rect.h);
     return d3d7QuadSetup(out, px, py, pw, ph, u0, v0, u1, v1, diffuse);
+}
+
+pub fn d3d7GlyphQuad(out: *D3d7Quad, ch: u8, px: i32, py: i32, pw: i32,
+    ph: i32, diffuse: u32) bool {
+    return d3d7GlyphQuadMetrics(out, ch, px, py, pw, ph,
+        D3D7_GLYPH_W, D3D7_GLYPH_H, diffuse);
 }
 
 pub fn d3d7QuadTriangles(q: *const D3d7Quad, out: *[6]D3d7Vertex) void {
@@ -398,10 +428,12 @@ pub fn d3d7QuadTriangles(q: *const D3d7Quad, out: *[6]D3d7Vertex) void {
     out[5] = q.v[3];
 }
 
-// The D3D7 cell atlas is a fixed 8x16 grid; other cell metrics stay on the
-// glyph/CPU fallback path so D3D7 pixels remain exact.
+// The D3D7 cell atlas keeps 8x16 slots; actual GDI cell metrics must fit inside
+// a slot (1..8 x 1..16) so the active UV subrect/quad size stay exact. Metrics
+// outside that range fall back to the glyph/CPU presenter.
 pub fn d3d7CellMetricsOk(cw: u32, ch: u32) bool {
-    return cw == D3D7_GLYPH_W and ch == D3D7_GLYPH_H;
+    return cw >= 1 and cw <= D3D7_GLYPH_W and
+        ch >= 1 and ch <= D3D7_GLYPH_H;
 }
 
 // Number of bounded DrawPrimitive flushes needed for a quad count drawn at
@@ -502,12 +534,13 @@ pub fn d3d7ScrollCopyBudgetOk(w: u32, h: u32, bpp: u32) bool {
     return wh * bu <= limit;
 }
 
-// Validate a cell-unit scroll rect against the fixed 8x16 client grid and
+// Validate a cell-unit scroll rect against the actual cw x ch client grid and
 // compute the pixel copy/draw rectangles for the retained D3D7 target. A zero
 // or over-height shift reports needs_shift=false (the exposed band is the whole
 // rect, so the caller's forced repaint already covers it).
 pub fn d3d7CellScrollPlan(x: i32, y: i32, w: i32, h: i32, dy: i32,
-    client_w: u32, client_h: u32, out: *D3d7ScrollPlan) bool {
+    cell_w: u32, cell_h: u32, client_w: u32, client_h: u32,
+    out: *D3d7ScrollPlan) bool {
     out.needs_shift = false;
     out.src_x = 0;
     out.src_y = 0;
@@ -517,10 +550,11 @@ pub fn d3d7CellScrollPlan(x: i32, y: i32, w: i32, h: i32, dy: i32,
     out.dst_y = 0;
     out.dst_w = 0;
     out.dst_h = 0;
+    if (!d3d7CellMetricsOk(cell_w, cell_h)) return false;
     if (client_w == 0 or client_h == 0) return false;
     if (x < 0 or y < 0 or w <= 0 or h <= 0) return false;
-    const gw: i64 = @intCast(i64, D3D7_GLYPH_W);
-    const gh: i64 = @intCast(i64, D3D7_GLYPH_H);
+    const gw: i64 = @intCast(i64, cell_w);
+    const gh: i64 = @intCast(i64, cell_h);
     const px: i64 = @intCast(i64, x) * gw;
     const py: i64 = @intCast(i64, y) * gh;
     const pw: i64 = @intCast(i64, w) * gw;
@@ -550,6 +584,62 @@ pub fn d3d7CellScrollPlan(x: i32, y: i32, w: i32, h: i32, dy: i32,
     out.dst_w = @intCast(i32, pw);
     out.dst_h = @intCast(i32, run_h);
     return true;
+}
+
+// D3D7 texture capability helpers. POW2 means dimensions must be powers of
+// two unless NONPOW2CONDITIONAL allows limited NPOT use (mip 0 + clamp, which
+// this presenter satisfies). Texture allocation rounds up to POT when needed
+// and rejects anything beyond the device's max texture dimensions.
+pub fn d3d7TextureRequiresPow2(dwTextureCaps: u32) bool {
+    return (dwTextureCaps & D3D7_TEXTURECAPS_POW2) != 0 and
+        (dwTextureCaps & D3D7_TEXTURECAPS_NONPOW2CONDITIONAL) == 0;
+}
+
+pub fn d3d7NextPow2(v: u32) u32 {
+    if (v == 0) return 0;
+    if (v == 1) return 1;
+    var n: u32 = 1;
+    while (n < v) {
+        if (n > 0x40000000) return 0;
+        n <<= 1;
+    }
+    return n;
+}
+
+pub fn d3d7TextureAllocDims(w: u32, h: u32, max_w: u32, max_h: u32,
+    requires_pow2: bool, out_w: *u32, out_h: *u32) bool {
+    out_w.* = 0;
+    out_h.* = 0;
+    if (w == 0 or h == 0 or max_w == 0 or max_h == 0) return false;
+    if (requires_pow2) {
+        const pw = d3d7NextPow2(w);
+        const ph = d3d7NextPow2(h);
+        if (pw == 0 or ph == 0) return false;
+        if (pw > max_w or ph > max_h) return false;
+        out_w.* = pw;
+        out_h.* = ph;
+        return true;
+    }
+    if (w > max_w or h > max_h) return false;
+    out_w.* = w;
+    out_h.* = h;
+    return true;
+}
+
+pub fn d3d7AtlasCapsOk(max_w: u32, max_h: u32) bool {
+    return max_w >= D3D7_ATLAS_W and max_h >= D3D7_ATLAS_H;
+}
+
+pub fn d3d7RenderDepthOk(render_bit_depth: u32, bits: u32) bool {
+    if (bits == 16) return (render_bit_depth & D3D7_RENDER_DEPTH_16) != 0;
+    if (bits == 32) return (render_bit_depth & D3D7_RENDER_DEPTH_32) != 0;
+    return false;
+}
+
+pub fn d3d7DdrawPath(ex_export: bool, ex_ok: bool,
+    ex_d3d7_ready: bool) D3d7DdrawPath {
+    if (ex_export and ex_ok and ex_d3d7_ready) return .create_ex;
+    return .create_legacy;
 }
 
 pub fn d3d7StatusName(status: D3d7Status) []const u8 {

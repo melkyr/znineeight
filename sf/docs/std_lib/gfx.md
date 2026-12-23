@@ -42,11 +42,19 @@ Unknown indices wrap (`idx & 15`).
 
 ### DirectDraw7 discipline
 
-`DirectDrawCreate` returns the **v1 `IDirectDraw`**. The layer immediately
-`QueryInterface(IID_IDirectDraw7)` and uses `IDirectDraw7` /
-`IDirectDrawSurface7` from then on. Passing a 124-byte `DDSURFACEDESC2` to the
-v1 `CreateSurface` fails with `E_INVALIDARG 0x80070057` (confirmed under Wine).
-The windowed path is `DDSCL_NORMAL`, primary + a `cols×cw` by `rows×ch`
+DirectDraw7 acquisition is capability/interface based (no OS/DX/GPU version
+branches): prefer dynamic `DirectDrawCreateEx(NULL, &dd7, IID_IDirectDraw7,
+NULL)` and validate `IDirectDraw7::QueryInterface(IID_IDirect3D7)`; if the
+export is absent/fails or the QI fails, release and fall back to
+`DirectDrawCreate` returning v1 `IDirectDraw` → `QueryInterface(IID_IDirectDraw7)`
+→ `QueryInterface(IID_IDirect3D7)`. The single selected `IDirectDraw7` object
+is used for cooperative level, primary, clipper, back/target and device, and
+legacy v1 objects are released after upgrade. `DirectDrawCreateEx` success logs
+`DirectDrawCreateEx hr=...` and `QueryInterface(IID_IDirect3D7) hr=...`; legacy
+fallback logs `DirectDrawCreate hr=...`, `QueryInterface(IID_IDirectDraw7)
+hr=...`, and the legacy `IDirect3D7` QI. Passing a 124-byte `DDSURFACEDESC2` to
+the v1 `CreateSurface` fails with `E_INVALIDARG 0x80070057` (confirmed under
+Wine). The windowed path is `DDSCL_NORMAL`, primary + a `cols×cw` by `rows×ch`
 offscreen (`DDSCAPS_OFFSCREENPLAIN`), GDI text into the offscreen DC, then
 `Blt(primary <- offscreen, DDBLT_WAIT)`. There is **no** `Flip`, no back-buffer
 caps, and no `CoInitialize`; the GUID is a local 16-byte value so `dxguid` is
@@ -55,8 +63,9 @@ not linked.
 ### GDI software fallback (16-color machines)
 
 Backend selection is **startup-only**. `gfxOpen` uses GDI when any step of the
-DirectDraw open sequence fails (`DirectDrawCreate` → `QueryInterface` →
-`SetCooperativeLevel` → primary/back `CreateSurface` → clipper), when
+DirectDraw open sequence fails (`DirectDrawCreateEx` preferred / `DirectDrawCreate`
+fallback → `QueryInterface` → `SetCooperativeLevel` → primary/back
+`CreateSurface` → clipper), when
 `GetDeviceCaps(GetDC(NULL), BITSPIXEL) < 8`, or when `Z98_GFX_SOFTWARE=1` is set
 in the environment. `gfxOpenMemory` ignores that variable and never opens a
 backend.
@@ -270,7 +279,8 @@ pub fn gfxCellSink(g: *Gfx, out: *std_present.CellSink) void;
 
 - **Presenter selection** is startup-only and restored via
   `gfxPresenterInfo`: memory/headless is `memory`; windowed DirectDraw prefers
-  `d3d7` when the fixed 8x16 cell metrics and CPU fallback hooks allow it,
+  `d3d7` when actual GDI `cw/ch` metrics fit the 8×16 atlas slot
+  (`1<=cw<=8`, `1<=ch<=16`) and CPU fallback hooks allow it,
   otherwise `glyph` (CPU precomposed glyph cache + DD7 software-blit); windowed
   GDI defaults to `gdi`. Chain is `d3d7 -> glyph/CPU -> GDI -> memory`;
   explicit `Z98_GFX_PRESENTER=d3d7` always attempts D3D7, while explicit
@@ -405,23 +415,29 @@ pub fn gfxPxPresentScaled(g: *Gfx, scale: u8, filter: u8) bool;
 ### D3D7 device/atlas core leaf (Task D1)
 
 `sf/src/std_gfx_d3d7_pal.zig` is the isolated D3D7 device/atlas leaf added
-after the STOP `PROCEED`. Task D2 wires its batched cell presenter into the
-`std_gfx` presenter selection and adds the `d3d7Cell*` API documented below;
-Task D3 adds the `d3d7Pixel*` texture/scaling API and pixel presenter
-integration documented below.
+after the STOP `PROCEED`. Tasks D2-D4 wire its batched cell presenter, pixel
+texture/scaling presenter, GPU scroll copy, and fallback/lost-device paths into
+the shared presenters documented below. Final D3D7 behavior/limits and the
+pending D5 hardware validation gate are summarized at the end of the D3D7
+sections.
 
 - **Types/API** — `D3d7Error = error{ Unavailable, DeviceFailed,
   SurfaceFailed, OutOfMemory }`, `D3d7Config { hwnd, ddraw7, primary,
-  client_w, client_h, atlas_w, atlas_h }`, `D3d7 { opaque: *D3d7State }`,
-  `d3d7Open`, `d3d7Close`, `d3d7Lost`, `d3d7Restore`. One static D3D7 state
-  lives per process. `d3d7Open` validates nonzero client dimensions and atlas
-  dims either 0/0 (defaults to 1024×32) or exactly 1024×32.
+  client_w, client_h, atlas_w, atlas_h, cell_w, cell_h }`,
+  `D3d7 { opaque: *D3d7State }`, `d3d7Open`, `d3d7Close`, `d3d7Lost`,
+  `d3d7Restore`. One static D3D7 state lives per process. `d3d7Open` validates
+  nonzero client dimensions, atlas dims either 0/0 (defaults to 1024×32) or
+  exactly 1024×32, and actual cell metrics within `1<=cell_w<=8`,
+  `1<=cell_h<=16`.
 - **Device path** — borrowed `cfg.ddraw7`/`cfg.primary` (cell Gfx surfaces) or
-  an owned dynamic path: `LoadLibraryA("ddraw.dll") -> DirectDrawCreate ->
-  QueryInterface(IID_IDirectDraw7) -> SetCooperativeLevel(DDSCL_NORMAL)`, then
-  `IDirectDraw7::QueryInterface(IID_IDirect3D7) -> CreateDevice(
-  IID_IDirect3DHALDevice, 16bpp 565 offscreen render target)`, `SetRenderTarget`
-  and `SetViewport`. Owned primaries get a clipper. Present is a DD7 `Blt`
+  an owned dynamic path using the same capability-based acquisition:
+  `LoadLibraryA("ddraw.dll") -> DirectDrawCreateEx(IID_IDirectDraw7) + QI
+  IDirect3D7`, else `DirectDrawCreate -> QI IID_IDirectDraw7 -> QI IDirect3D7`
+  -> `SetCooperativeLevel(DDSCL_NORMAL)`, then an actual HAL
+  `CreateDevice(IID_IDirect3DHALDevice, 16bpp 565 offscreen render target)`
+  plus `GetCaps` (MaxTextureWidth/Height, texture caps, render bit depths),
+  `SetRenderTarget` and `SetViewport`; missing/failed HAL device falls back.
+  Owned primaries get a clipper. Present is a DD7 `Blt`
   offscreen->primary over the client rectangle (a minimized/0x0 client is a
   successful no-op); there is no Flip, no back buffer, and no `CoInitialize`.
   Borrowed handles must be supplied as a pair: `TestCooperativeLevel` must
@@ -450,12 +466,13 @@ integration documented below.
   with DirectDraw7, opens this leaf with the Gfx ddraw7/primary, renders one
   `'A'` glyph through a pre-transformed textured quad using the D3D7 state
   block (alpha test, point filter, no mips, no blend), presents via DD7 Blt,
-  reads back the 8×16 565 render-target cell, and compares it pixel-exactly
-  against the CPU expected pixels derived from the same GDI mask. The baked
-  mask and harness both require the `'A'` glyph rect to contain both opaque and
-  transparent pixels, so an empty/all-opaque degenerate mask fails explicitly
-  instead of passing vacuously. It prints
-  `present_bench d3d7-align: ok glyph=A 8x16 pixel-exact` on pass, or
+  reads back the actual `cw×ch` 565 render-target cell (for example host 8×16
+  or target 8×15), and compares it pixel-exactly against the CPU expected
+  pixels derived from the same GDI mask active subrect. The baked mask and
+  harness both require the `'A'` active glyph rect (`d3d7AtlasGlyphActiveRect`)
+  to contain both opaque and transparent pixels, so an empty/all-opaque
+  degenerate mask fails explicitly instead of passing vacuously. It prints
+  `present_bench d3d7-align: ok glyph=A <cw>x<ch> pixel-exact` on pass, or
   `unavailable`/`FAIL` with nonzero exit. The harness forces
   `Z98_GFX_PRESENTER=glyph` before opening its window so auto D3D7 selection
   cannot claim the single static leaf handle. Running it on host Wine/xvfb or
@@ -481,12 +498,15 @@ integration documented below.
   D3D7 half-pixel offset, no mips, point filter, no blend. Background quads
   use the zero-UV `d3d7FillQuad` with texture stage `COLOROP/ALPHAOP =
   SELECTARG2(DIFFUSE)` and alpha test off, so atlas texel (0,0) is never
-  sampled. Glyph quads use `d3d7GlyphQuad` with `MODULATE(texture, diffuse)`
-  and alpha test on (`ALPHAREF=0`, `GREATER`), with palette fg/bg diffuse from
-  the active theme. Vertices are flushed at `std_present.D3D7_BATCH_MAX_QUADS`
+  sampled. Glyph quads use `d3d7GlyphQuadMetrics` with the actual `cw×ch`
+  active atlas UV subrect and quad size, `MODULATE(texture, diffuse)` and
+  alpha test on (`ALPHAREF=0`, `GREATER`), with palette fg/bg diffuse from the
+  active theme. Vertices are flushed at `std_present.D3D7_BATCH_MAX_QUADS`
   (1024 quads / 6144 vertices / 172032 bytes, within the 256 KiB vertex
-  budget). Only fixed 8x16 cell metrics use D3D7; other metrics stay on
-  glyph/CPU fallback.
+  budget). D3D7 cell geometry uses the actual GDI `cw/ch` metrics passed in
+  `D3d7Config.cell_w/cell_h`: supported range `1<=cw<=8`, `1<=ch<=16` fitting
+  the 8×16 atlas slot (target 8×15, host 8×16; 8×16 behavior preserved).
+  Metrics outside that range stay on glyph/CPU fallback.
 - **Selection/fallback** — startup selection is `d3d7 -> glyph -> gdi ->
   memory` (explicit env honours gdi/glyph/memory/d3d7). Any begin/runs/end
   failure (device/texture/present/loss) closes the leaf, switches to the
@@ -512,8 +532,9 @@ integration documented below.
 
 - **Scroll API** — `d3d7CellScroll(d:D3d7, x:i32, y:i32, w:i32, h:i32,
   dy:i32) bool` shifts a committed cell frame's 565 render-target rect by
-  `dy * 16` pixels for an 8x16 grid, using `std_present.d3d7CellScrollPlan` for
-  clipped cell/pixel geometry. It requires a valid committed 565 cell frame
+  `dy * cell_h` pixels using the configured `cw/ch` metrics, using
+  `std_present.d3d7CellScrollPlan` with the actual cell metrics for clipped
+  cell/pixel geometry. It requires a valid committed 565 cell frame
   (`cell_frame_valid`, not cleared/restored/formatted away) and rejects
   invalid/out-of-client rects, `target_rgb32`, cleared/lost state, or an
   in-progress cell scene. A POT-sized 565 texture (`scroll_tex`) plus a
@@ -568,9 +589,15 @@ integration documented below.
   `format` uses the shared `PixelFormat` values (`rgb565=0`, `rgb32=1`);
   textures are created as 16bpp 565 or 32bpp BGRX (`0x00RRGGBB` lane, little
   endian B,G,R,0) with `DDSCAPS_TEXTURE|DDSCAPS_3DDEVICE` and a
-  `DDSCAPS_SYSTEMMEMORY` retry. `d3d7PixelUpdate` locks the texture, copies
-  `w*bpp` bytes per row honoring source and surface pitch, and rejects short
-  buffers/pitches. `d3d7PixelPresent` validates source bounds and `filter=0`
+  `DDSCAPS_SYSTEMMEMORY` retry. Device `GetCaps` supplies MaxTextureWidth/
+  Height and texture caps: when `D3DPTEXTURECAPS_POW2` is set without
+  `NONPOW2CONDITIONAL`, pixel textures allocate next-power-of-two dimensions
+  within the max limits (for example 160×144→256×256, 1600×1200→2048×2048),
+  while update copies logical `w` rows and present UVs divide by the actual
+  allocated texture dimensions; unsupported max/budget/allocation fails
+  cleanly for transparent fallback. `d3d7PixelUpdate` locks the texture,
+  copies `w*bpp` bytes per row honoring source and surface pitch, and rejects
+  short buffers/pitches. `d3d7PixelPresent` validates source bounds and `filter=0`
   (nearest only; bilinear/unapproved values return false), draws one
   pre-transformed `XYZRHW|DIFFUSE|TEX1` quad with texture
   `SELECTARG1(TEXTURE)`, point filtering, no mips and alpha test/blend off,
@@ -617,6 +644,96 @@ integration documented below.
   undersanded target scaling/metrics) for the mandatory D5 Win98/Pentium 4/
   DirectDraw7 matrix. No hardware pass is claimed by D3; host Wine cannot
   create a D3D7 device in this container.
+
+### Final D3D7 presenters, filters, fallback, and limits (Task D5)
+
+- **Final presenter chains** — cell: `d3d7 -> glyph/CPU -> gdi -> memory`;
+  pixel: `d3d7 -> CPU/GDI/DD7-software -> gdi -> memory`. Startup selection is
+  `std_present.choosePresenter`; windowed DirectDraw auto-prefers D3D7 when
+  actual GDI cell metrics fit the 8×16 atlas slot (`1<=cw<=8`, `1<=ch<=16`;
+  target 8×15, host 8×16) and the CPU fallback test hooks are unset, else
+  `glyph`; windowed GDI defaults `gdi`; headless is `memory`.
+  DirectDraw7 acquisition is capability-based with no OS/DX/GPU version checks:
+  prefer dynamic `DirectDrawCreateEx(NULL, &dd7, IID_IDirectDraw7, NULL)` and
+  validate `QI IDirect3D7`; if the export is absent/fails or the QI fails,
+  release and fall back to `DirectDrawCreate`→`QI IID_IDirectDraw7`→
+  `QI IDirect3D7`. The single selected `IDirectDraw7` object is used for
+  cooperative level, primary, clipper, back/target and device; successful Ex
+  path logs `DirectDrawCreateEx hr=...` and `QueryInterface(IID_IDirect3D7)
+  hr=...`, while fallback logs `DirectDrawCreate hr=...` and
+  `QueryInterface(IID_IDirectDraw7) hr=...` plus the legacy D3D7 QI.
+  `Z98_GFX_PRESENTER=auto|gdi|glyph|memory|d3d7` selects a preference for tests
+  with transparent fallback; `Z98_GFX_SOFTWARE=1`, `Z98_GFX_FORCE_DDRAW=1`,
+  `Z98_GFX_FORCE_TEXT_FALLBACK=1`, and `Z98_GFX_NO_GLYPH_CACHE=1` preserve
+  their documented behavior. Presenter kind/caps/stats/fallback are reported
+  through `gfxPresenter*`/`gfxPxPresenter*`; apps must not require hardware
+  features and there are no app-specific D3D7 branches.
+- **Approved pixel filter** — nearest-neighbor (`filter=0`) only, scales 1..4.
+  Bilinear/any non-zero filter and invalid formats return false/reject and
+  must never silently run an unapproved filter. Unscaled and nearest-scaled
+  output must match CPU/GDI nearest output pixel-exactly; cell/RGB565 output
+  must match CPU pixel-exactly.
+- **Targets and atlas limits** — one static D3D7 state per process
+  (borrowed `ddraw7`/`primary` never released; `ddraw.dll` loaded dynamically,
+  no new Win9x import). The leaf uses the actual HAL `CreateDevice` result
+  (not EnumDevices alone; absence fails open and falls back) and queries
+  `IDirect3DDevice7::GetCaps` for MaxTextureWidth/Height, texture caps and
+  render bit depths. Cell/RGB565 keep the 16bpp 565 offscreen render target
+  (requires 16bpp render depth); RGB32 pixel presentation switches to a
+  format-matched 32bpp BGRX offscreen target within that same state (requires
+  32bpp render depth or create/SetRenderTarget success; failure transparently
+  falls back without disturbing 565/cell). Pixel textures allocate POT
+  dimensions when caps require POW2 and map UVs through the actual texture
+  dimensions; max-texture/allocation failure returns false for fallback.
+  Glyph atlas is 1024×32 16bpp A4R4G4B4 = 64 KiB on CPU/GPU (256 8×16 slots,
+  95 ASCII used) plus the retained 4 KiB GDI mask used for restore/alignment.
+  D3D7 cell rendering uses actual GDI `cw/ch` metrics within `1..8 x 1..16`
+  (active atlas subrect, cell quads, viewport/client, scroll plan); out-of-range
+  metrics use glyph/CPU fallback. Vertex batches are bounded to 1024 quads /
+  6144 vertices / 172032 bytes (within the 256 KiB budget).
+- **Scroll limits** — GPU scroll uses a POT-sized 565 `scroll_tex` plus a
+  client-sized 565 offscreen-plain `scroll_stage`, allocated lazily only when
+  the POT-rounded `pot_w * pot_h * 2` footprint fits the 2 MiB
+  `D3D7_SCROLL_COPY_MAX_BYTES` budget; it `Blt`s the target to staging,
+  `Lock`/uploads into the POT texture, and draws a shifted textured quad with
+  POT UVs (never samples the bound render target and never Blts to a texture).
+  Invalid geometry, format mismatch (`target_rgb32`), missing committed cell
+  frame, budget/creation failure, or loss return false for transparent
+  full-rect repaint without shifting; scratch surfaces are bounded and released
+  on resize/format/restore/close.
+- **Fallback/restore** — any open/device/surface/texture/present/update/scroll/
+  restore failure falls back transitively through the chain with `fallback`
+  reported honestly; theme, resize, `gfxCellRestore`/`gfxPxRestore`, loss, and
+  fallback force full invalidation/repaint. Existing CPU glyph cache, GDI
+  backend, DD7 software pixel path, memory mode, attach/standalone, and legacy
+  `gfxScroll` (still false on DirectDraw) behavior are preserved.
+- **Diagnostics** — when `Z98_GFX_D3D7_DIAG=1` (set by `present_bench` and the
+  D5 validation scripts, leaving normal/golden output unchanged when unset),
+  `d3d7Open` logs open-stage HRESULT lines (owned/borrowed coop/clipper,
+  `ddraw_create_ex`, `ddraw_d3d7_probe`, fallback, `ddraw_create`,
+  `ddraw7_query`, `QueryInterface IDirect3D7`, `CreateDevice HAL`,
+  `SetRenderTarget`, `device_caps`, `SetViewport`, `CreateSurface`, and
+  failure stages for config/cell_metrics/primary/target/atlas_caps/
+  render_depth16/atlas create/bake/upload) to the normal gfx output.
+  `present_bench --d3d7-align`, `--d3d7-cell-check`, and
+  `--d3d7-scroll-check` print `metrics cw=<n> ch=<n> buffer=<bw>x<bh>
+  cell_range=1..8x1..16 atlas_metrics_ok=<0|1>` before gating; harness
+  dimensions/output follow actual metrics (for example
+  `present_bench d3d7-align: ok glyph=A 8x15 pixel-exact` on target).
+- **Driver caveat / D5 hardware gate** — D3D7 pixel textures allocate POT
+  dimensions when caps require POW2 and map UVs through actual texture
+  dimensions; if the target driver refuses max texture/POT allocation or
+  32bpp offscreen targets, transparent fallback engages and `presenter=d3d7
+  fallback=0` fails D5. Target hardware validation is mandatory and pending:
+  see `docs/development/ddraw-d3d7-validation.md` for the single final D5
+  Win98/Pentium 4/DirectDraw7 matrix and `lin_bin/ddraw_stop/final_v185/`
+  handoff. A pre-remediation target run failed and recorded target font
+  metrics `cw=8,ch=15` plus D3D7 device creation failure (probe showed legacy
+  DirectDrawCreate lacks IDirect3D7 while DirectDrawCreateEx succeeds on that
+  target); Task D6 implements actual-metrics cells, Ex/fallback acquisition,
+  capability/POT gates and metric-driven harnesses. No target PASS is claimed
+  until operator evidence is recorded; missing/failing evidence remains
+  STOP-present.
 
 ### Consumer migration and legacy `std_ddraw` status (Task M6)
 

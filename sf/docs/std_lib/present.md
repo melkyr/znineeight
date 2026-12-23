@@ -240,8 +240,9 @@ used by `sf/src/std_gfx_d3d7_pal.zig` and the alignment harness:
   `XYZRHW|DIFFUSE|TEX1` layout (`x,y,z,rhw:f32`, `diffuse:u32`, `u,v:f32`);
   `D3D7_VERTEX_BYTES=28`, `D3D7_FVF=0x144`, `D3D7_HALF_PIXEL=-0.5`.
   `d3d7QuadSetup` lays out TL/TR/BR/BL vertices at `px-0.5`/`py-0.5` with
-  `z=0`, `rhw=1` (D3D7 half-pixel convention); `d3d7GlyphQuad` supplies the
-  glyph's atlas UVs (`x/1024`, `y/32`), `d3d7FillQuad` uses zero UVs, and
+  `z=0`, `rhw=1` (D3D7 half-pixel convention); `d3d7GlyphQuad`/
+  `d3d7GlyphQuadMetrics` supply glyph atlas UVs (`x/1024`, `y/32`, with the
+  latter restricted to the active `cw×ch` subrect), `d3d7FillQuad` uses zero UVs, and
   `d3d7QuadTriangles` expands a quad to the 6-vertex triangle list.
   `d3d7Diffuse(colorref, alpha)` converts a GDI `0x00BBGGRR` COLORREF to
   `0xAARRGGBB` D3DCOLOR; `d3d7Rgb565(colorref)` converts to 16-bit 565.
@@ -264,7 +265,8 @@ used by `sf/src/std_gfx_d3d7_pal.zig` and the alignment harness:
   `D3D7_BATCH_MAX_VERTS=6144`, `D3D7_BATCH_MAX_BYTES=172032` (<=256 KiB).
   `d3d7BatchFlushCount(total_quads, max_quads)` returns the number of bounded
   flushes (zero for zero quads or zero cap). `d3d7CellMetricsOk(cw, ch)` is
-  true only for the fixed 8x16 cell atlas metrics.
+  true when actual GDI metrics fit inside the 8×16 atlas slot
+  (`1<=cw<=8`, `1<=ch<=16`; target 8×15, host 8×16).
 - **Run quad planning** — `D3d7RunQuadCounts { runs, cells, fills, glyphs }`
   and `d3d7CountRunQuads(runs, cols, rows, out) bool` validate run geometry
   (nonzero len, `cells.len >= len`, x/y inside the grid, nonzero cols/rows)
@@ -283,16 +285,41 @@ used by `sf/src/std_gfx_d3d7_pal.zig` and the alignment harness:
   full redraw.
 - **Scroll plan** — `D3d7ScrollPlan { needs_shift, src_x, src_y, src_w, src_h,
   dst_x, dst_y, dst_w, dst_h }` and `d3d7CellScrollPlan(x, y, w, h, dy,
-  client_w, client_h, out) bool` validate a cell-unit rect against the fixed
-  8x16 client pixel grid (rejecting negative/zero geometry and out-of-client
-  bounds). For `dy > 0` the old top rows are copied/redrawn down (`src_y =
-  y*16`, `dst_y = src_y + dy*16`); for `dy < 0` the old lower rows move up
-  (`src_y = y*16 + |dy|*16`, `dst_y = y*16`); height is `h*16 - |dy|*16`.
-  `dy == 0` or `|dy| >= h` returns `needs_shift=false` (whole requested rect is
-  exposed/forced by `std_cell.surfaceScroll`).
+  cell_w, cell_h, client_w, client_h, out) bool` validate supported cell
+  metrics and a cell-unit rect against the actual `cell_w×cell_h` client pixel
+  grid (rejecting negative/zero geometry, metrics outside 1..8×1..16, and
+  out-of-client bounds). For `dy > 0` the old top rows are copied/redrawn down
+  (`src_y = y*cell_h`, `dst_y = src_y + dy*cell_h`); for `dy < 0` the old lower
+  rows move up (`src_y = y*cell_h + |dy|*cell_h`, `dst_y = y*cell_h`); height
+  is `h*cell_h - |dy|*cell_h`. `dy == 0` or `|dy| >= h` returns
+  `needs_shift=false` (whole requested rect is exposed/forced by
+  `std_cell.surfaceScroll`).
 
-Host fixture: `repro/mi_matrix/stdlib_present_d3d7_xmod` (now also imports
-`std_cell` to construct run fixtures and covers the scroll plan/budget).
+### D3D7 cell metrics, texture caps, and acquisition helpers (Task D6)
+
+- **Metric-driven cell geometry** — `d3d7CellMetricsOk(cw, ch)` accepts
+  `1..8 x 1..16`; `d3d7AtlasGlyphActiveRect(ch, cw, ch)` returns the active
+  `cw×ch` subrect inside the glyph's 8×16 atlas slot (zero rect for
+  unsupported metrics); `d3d7GlyphQuadMetrics(out, ch, px, py, pw, ph, cw, ch,
+  diffuse)` emits the textured quad with UVs bounded to that active subrect.
+  `d3d7GlyphQuad` remains the 8×16 wrapper.
+- **Texture capability/POT** — `D3D7_TEXTURECAPS_POW2=0x2`,
+  `D3D7_TEXTURECAPS_NONPOW2CONDITIONAL=0x100`; `d3d7TextureRequiresPow2(caps)`
+  is true for POW2 without conditional NPOT. `d3d7NextPow2(v)` and
+  `d3d7TextureAllocDims(w, h, max_w, max_h, requires_pow2, out_w, out_h)`
+  compute/validate allocated texture dimensions (160×144→256×256,
+  1600×1200→2048×2048 with 2048 max; rejects overflow/zero/over-max).
+  `d3d7AtlasCapsOk(max_w, max_h)` checks the fixed 1024×32 atlas fits.
+- **Render depth / acquisition** — `D3D7_RENDER_DEPTH_16=0x400`,
+  `D3D7_RENDER_DEPTH_32=0x100`; `d3d7RenderDepthOk(mask, bits)` gates 16bpp
+  565/cell and 32bpp BGRX/RGB32 targets from `GetCaps` RenderBitDepth.
+  `D3d7DdrawPath { create_ex, create_legacy }` and
+  `d3d7DdrawPath(ex_export, ex_ok, ex_d3d7_ready)` select the preferred Ex
+  path only when present/created and IDirect3D7-valid, else legacy.
+
+Host fixture: `repro/mi_matrix/stdlib_present_d3d7_xmod` (imports `std_cell`
+for run fixtures and covers metrics/UV/scroll plan, POT caps/limits, and
+acquisition selection).
 
 ## See also
 

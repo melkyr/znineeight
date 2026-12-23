@@ -1,8 +1,10 @@
 // std_gfx_pal.zig — Z98 std_gfx std-side PAL: Win9x window + DirectDraw7
 // windowed present path + hand-written COM vtables + clipboard.
 //
-// Contract (P4-M1): window class + PeekMessageA pump; DirectDrawCreate ->
-// QueryInterface(IID_IDirectDraw7) -> SetCooperativeLevel(DDSCL_NORMAL) ->
+// Contract (P4-M1): window class + PeekMessageA pump; capability-based
+// DirectDraw7 acquisition (prefer DirectDrawCreateEx for IID_IDirectDraw7 with
+// QI IDirect3D7 validation, else fall back to DirectDrawCreate -> QI
+// IID_IDirectDraw7 -> QI IDirect3D7) -> SetCooperativeLevel(DDSCL_NORMAL) ->
 // primary + 640x480 offscreen DDSCAPS_OFFSCREENPLAIN (+ best-effort clipper);
 // GDI GetDC/SYSTEM_FIXED_FONT/TextOutA into the offscreen; Blt(primary <- back,
 // DDBLT_WAIT). No Flip, no back buffer, no CoInitialize.
@@ -307,6 +309,14 @@ const IID_DD7: Guid = Guid{
     .data4 = [8]u8{ 0xb9, 0x2f, 0x00, 0x60, 0x97, 0x97, 0xea, 0x5b },
 };
 
+// IID_IDirect3D7 = {f5049e77-4861-11d2-a407-00a0c90629a8}
+const IID_D3D7: Guid = Guid{
+    .data1 = 0xf5049e77,
+    .data2 = 0x4861,
+    .data3 = 0x11d2,
+    .data4 = [8]u8{ 0xa4, 0x07, 0x00, 0xa0, 0xc9, 0x06, 0x29, 0xa8 },
+};
+
 const WndProc = extern "stdcall" fn(hwnd: *void, msg: u32, wparam: u32, lparam: i32) i32;
 
 const WndClassA = struct {
@@ -583,9 +593,11 @@ pub fn surfaceVtbl(p: *void) *const Surface7Vtbl {
 }
 
 // --- external Win32 / GDI / DDraw symbols ----------------------------------
-// DirectDrawCreate is resolved dynamically from ddraw.dll at open time, so the
-// exe imports no DDRAW.DLL (the Win9x build scripts ship no ddraw import lib).
+// DirectDrawCreate/DirectDrawCreateEx are resolved dynamically from ddraw.dll
+// at open time, so the exe imports no DDRAW.DLL (the Win9x build scripts ship
+// no ddraw import lib).
 const DirectDrawCreateFn = extern "stdcall" fn(lpGuid: *void, out: **void, outer: *void) u32;
+const DirectDrawCreateExFn = extern "stdcall" fn(lpGuid: *void, out: **void, iid: *const void, outer: *void) u32;
 const GetDIBitsFn = extern "stdcall" fn(dc: *void, bmp: *void, start: u32, lines: u32, bits: *void, bmi: *void, usage: u32) i32;
 
 // Shared declaration owners (P5-M2 Task 11): the gfx-only Win32 symbols stay
@@ -671,6 +683,7 @@ pub const State = struct {
     dd7: *void,
     dd_lib: *void,
     dd_create: *void,
+    dd_create_ex: *void,
     primary: *void,
     back: *void,
     atlas_color_dc: *void,
@@ -908,7 +921,7 @@ fn envIs(name_lit: []const u8, value_lit: []const u8) bool {
 }
 
 // Startup-only cell presenter preference. Windowed DirectDraw defaults to
-// D3D7 when the fixed 8x16 atlas metrics and CPU test hooks allow it; explicit
+// D3D7 when actual cw/ch metrics fit the 8x16 atlas slot and CPU test hooks allow it; explicit
 // Z98_GFX_PRESENTER overrides the preference. D3D7 -> glyph/CPU -> GDI ->
 // memory fallback is applied by chooseCellPresenter/choosePresenter.
 pub fn cellPresenterPreference(st: *State) std_present.PresenterKind {
@@ -987,6 +1000,7 @@ pub fn clearState(st: *State) void {
     st.dd7 = nullVoid();
     st.dd_lib = nullVoid();
     st.dd_create = nullVoid();
+    st.dd_create_ex = nullVoid();
     st.primary = nullVoid();
     st.back = nullVoid();
     st.clipper = nullVoid();
@@ -1168,6 +1182,7 @@ fn releaseDdrawLib(st: *State) void {
     }
     st.dd_lib = nullVoid();
     st.dd_create = nullVoid();
+    st.dd_create_ex = nullVoid();
 }
 
 fn makeSurface(st: *State, w: u32, h: u32, primary: bool, label: []const u8) *void {
@@ -1213,41 +1228,91 @@ fn loadDdraw(st: *State) bool {
         return false;
     }
     st.dd_lib = lib;
+    var ex_name: [32]u8 = undefined;
+    copyCstr("DirectDrawCreateEx", ex_name[0..]);
+    st.dd_create_ex = GetProcAddress(lib, @ptrCast([*]const u8, &ex_name[0]));
     var fn_name: [32]u8 = undefined;
     copyCstr("DirectDrawCreate", fn_name[0..]);
-    const proc = GetProcAddress(lib, @ptrCast([*]const u8, &fn_name[0]));
-    if (isNull(proc)) {
+    st.dd_create = GetProcAddress(lib, @ptrCast([*]const u8, &fn_name[0]));
+    if (isNull(st.dd_create_ex) and isNull(st.dd_create)) {
         logLine("GetProcAddress(DirectDrawCreate) failed");
         releaseDdrawLib(st);
         return false;
     }
-    st.dd_create = proc;
+    return true;
+}
+
+fn validateD3d7On(dd7: *void) bool {
+    if (@ptrToInt(dd7) == 0) return false;
+    var d3d_raw: *void = nullVoid();
+    const hr = dd7Vtbl(dd7).QueryInterface(dd7,
+        @ptrCast(*const void, &IID_D3D7), &d3d_raw);
+    logHr("QueryInterface(IID_IDirect3D7)", hr);
+    if (hr != S_OK or isNull(d3d_raw)) return false;
+    releaseDd7(d3d_raw);
+    return true;
+}
+
+fn acquireDdraw7(st: *State) bool {
+    const ex_export = !isNull(st.dd_create_ex);
+    var ex_ok = false;
+    var ex_d3d7 = false;
+    var ex_obj: *void = nullVoid();
+    if (ex_export) {
+        const create_ex: DirectDrawCreateExFn = @ptrCast(DirectDrawCreateExFn, st.dd_create_ex);
+        const hr = create_ex(nullVoid(), &ex_obj,
+            @ptrCast(*const void, &IID_DD7), nullVoid());
+        logHr("DirectDrawCreateEx", hr);
+        if (hr == S_OK and !isNull(ex_obj)) {
+            ex_ok = true;
+            ex_d3d7 = validateD3d7On(ex_obj);
+        } else if (!isNull(ex_obj)) {
+            releaseDd7(ex_obj);
+            ex_obj = nullVoid();
+        }
+    }
+    if (std_present.d3d7DdrawPath(ex_export, ex_ok, ex_d3d7) == .create_ex) {
+        st.dd7 = ex_obj;
+        return true;
+    }
+    if (!isNull(ex_obj)) releaseDd7(ex_obj);
+    if (ex_export) {
+        logLine("DirectDrawCreateEx path rejected; falling back to DirectDrawCreate");
+    } else {
+        logLine("DirectDrawCreateEx unavailable; falling back to DirectDrawCreate");
+    }
+    if (isNull(st.dd_create)) {
+        logLine("GetProcAddress(DirectDrawCreate) failed");
+        return false;
+    }
+    const create: DirectDrawCreateFn = @ptrCast(DirectDrawCreateFn, st.dd_create);
+    var dd_raw: *void = nullVoid();
+    var hr = create(nullVoid(), &dd_raw, nullVoid());
+    logHr("DirectDrawCreate", hr);
+    if (hr != S_OK or isNull(dd_raw)) {
+        if (!isNull(dd_raw)) releaseDd(dd_raw);
+        return false;
+    }
+    var dd7_raw: *void = nullVoid();
+    hr = ddVtbl(dd_raw).QueryInterface(dd_raw,
+        @ptrCast(*const void, &IID_DD7), &dd7_raw);
+    logHr("QueryInterface(IID_IDirectDraw7)", hr);
+    releaseDd(dd_raw);
+    if (hr != S_OK or isNull(dd7_raw)) {
+        if (!isNull(dd7_raw)) releaseDd7(dd7_raw);
+        return false;
+    }
+    // Legacy DDraw7 remains usable for 2D/DD7-software if IDirect3D7 is absent;
+    // the D3D7 cell/pixel presenters transparently fall back.
+    _ = validateD3d7On(dd7_raw);
+    st.dd7 = dd7_raw;
     return true;
 }
 
 fn openDdraw(st: *State) bool {
     if (!loadDdraw(st)) return false;
-    const create: DirectDrawCreateFn = @ptrCast(DirectDrawCreateFn, st.dd_create);
-    // DirectDraw: v1 create, then upgrade to v7 (the T0-pre gotcha).
-    var dd_raw: *void = nullVoid();
-    var hr = create(nullVoid(), &dd_raw, nullVoid());
-    logHr("DirectDrawCreate", hr);
-    if (hr != S_OK) return false;
-    if (isNull(dd_raw)) {
-        logLine("DirectDrawCreate returned null v1 interface");
-        return false;
-    }
-    st.dd = dd_raw;
-    var dd7_raw: *void = nullVoid();
-    hr = ddVtbl(st.dd).QueryInterface(st.dd, @ptrCast(*const void, &IID_DD7), &dd7_raw);
-    logHr("QueryInterface(IID_IDirectDraw7)", hr);
-    if (hr != S_OK) return false;
-    if (isNull(dd7_raw)) {
-        logLine("QueryInterface(IID_IDirectDraw7) returned null");
-        return false;
-    }
-    st.dd7 = dd7_raw;
-    hr = dd7Vtbl(st.dd7).SetCooperativeLevel(st.dd7, st.hwnd, DDSCL_NORMAL);
+    if (!acquireDdraw7(st)) return false;
+    var hr = dd7Vtbl(st.dd7).SetCooperativeLevel(st.dd7, st.hwnd, DDSCL_NORMAL);
     logHr("SetCooperativeLevel(DDSCL_NORMAL)", hr);
     if (hr != S_OK) return false;
 
@@ -1281,6 +1346,7 @@ pub fn openWindow(title: []const u8, cols: u32, rows: u32, st: *State, create_wi
     st.dd7 = nullVoid();
     st.dd_lib = nullVoid();
     st.dd_create = nullVoid();
+    st.dd_create_ex = nullVoid();
     st.primary = nullVoid();
     st.back = nullVoid();
     st.atlas_color_dc = nullVoid();

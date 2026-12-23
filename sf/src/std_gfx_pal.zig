@@ -70,6 +70,8 @@ fn cellD3d7Open(st: *State) bool {
         .client_h = bh,
         .atlas_w = 1024,
         .atlas_h = 32,
+        .cell_w = @intCast(u16, st.cw),
+        .cell_h = @intCast(u16, st.ch),
     };
     const d = d3d7_pal.d3d7Open(&cfg) catch return false;
     if (d3d7_pal.d3d7Lost(d)) {

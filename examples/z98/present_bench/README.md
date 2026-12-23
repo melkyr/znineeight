@@ -76,12 +76,14 @@ no `--verify`, `--presenter auto`.
   instead of emitting metrics. It opens the cell window, opens
   `std_gfx_d3d7_pal` with the borrowed DirectDraw7/primary, renders one `'A'`
   glyph through a pre-transformed textured quad with the D3D7 atlas/state, DD7
-  Blt presents it, reads back the 8×16 565 render-target cell, and compares it
-  pixel-exactly against CPU pixels derived from the same GDI 1bpp mask. The
-  `'A'` mask rect must contain both opaque and transparent pixels; an
-  empty/all-opaque degenerate mask fails explicitly rather than passing
-  vacuously. Output
-  is `present_bench d3d7-align: ok glyph=A 8x16 pixel-exact` (exit 0) or
+  Blt presents it, reads back the actual `cw×ch` 565 render-target cell
+  (target 8×15, host 8×16), and compares it pixel-exactly against CPU pixels
+  derived from the same GDI 1bpp mask active subrect. The `'A'` mask rect
+  must contain both opaque and transparent pixels; an empty/all-opaque
+  degenerate mask fails explicitly rather than passing vacuously. It prints
+  `metrics cw=<n> ch=<n> buffer=<bw>x<bh> cell_range=1..8x1..16
+  atlas_metrics_ok=<0|1>` before gating. Output
+  is `present_bench d3d7-align: ok glyph=A <cw>x<ch> pixel-exact` (exit 0) or
   `unavailable (...)`/`FAIL ...` (exit 1). It requires a real DirectDraw7
   window; it does not emit `PRESENT_METRIC` lines and is not a STOP metric.
   Host Wine/xvfb or target Win98/P4/DD7 execution is evidence only; D1 does
@@ -96,10 +98,11 @@ no `--verify`, `--presenter auto`.
   backgrounds, spaces, invalid-ish punctuation and multiple palette fg/bg
   combinations (including same-row same-bg runs that exercise background
   merging), force-invalidates all cells, renders through
-  `d3d7CellBegin`/`d3d7CellRuns`/`d3d7CellEnd`, reads back the 64x64 565
-  render target, and compares every pixel with the CPU expectation derived
-  from the same GDI glyph mask and palette (background for spaces, fg on
-  opaque mask bits, bg on transparent bits). Output is
+  `d3d7CellBegin`/`d3d7CellRuns`/`d3d7CellEnd`, reads back the actual
+  `8*cw` by `4*ch` 565 render target (host 64x64, target 64x60), and compares
+  every pixel with the CPU expectation derived from the same GDI glyph mask
+  active subrect and palette (background for spaces, fg on opaque mask bits,
+  bg on transparent bits). Output is
   `present_bench d3d7-cell-check: ok cells=8x4 pixel-exact` (exit 0) or
   `unavailable (...)`/`FAIL ...` (exit 1); it emits no `PRESENT_METRIC` lines.
 - `--d3d7-pixel-check` runs the Task D3 pixel texture/update/scaling/readback
@@ -110,7 +113,9 @@ no `--verify`, `--presenter auto`.
   for RGB32). RGB32 inputs are non-565-representable arbitrary 24-bit values
   and read back exactly through `d3d7ReadTarget32` (RGB lanes masked
   `0x00FFFFFF`); 565 readback uses `d3d7ReadTarget`. It creates textures with a
-  padded source pitch, updates a deterministic 8x4 pattern, presents 1:1 and
+  padded source pitch, updates a deterministic non-POT 10x5 pattern (forcing
+  POT texture allocation and actual-texture-dimension UV mapping when caps
+  require POW2), presents 1:1 and
   reads back pixel-exactly, republishes a patched sub-rect through a
   damage-rect present and verifies outside pixels are retained, presents
   nearest-scaled quads for scales 1..4 and compares every scaled pixel to
@@ -145,7 +150,8 @@ no `--verify`, `--presenter auto`.
   geometry leaves no stale pixels after forced repaint, then opens a D3D7 cell
   wrapper to verify `gfxScrollCells`/scroll counters, `gfxCellRestore` full
   repaint, and forced-leaf-loss fallback through the CPU chain with full
-  repaint equivalence. Leaf scroll uses a POT 565 copy texture updated from an
+  repaint equivalence. Scroll/clip geometry follows the actual `cw/ch` metrics
+  (target 8x15, host 8x16). Leaf scroll uses a POT 565 copy texture updated from an
   offscreen-plain staging Blt via Lock/Unlock (not Blt to texture), with POT
   dimensions used for UVs and budget. Output:
   `present_bench d3d7-scroll-check: ok scroll=cell-overlays-gutter-selection pixel-exact fallback=full-repaint`

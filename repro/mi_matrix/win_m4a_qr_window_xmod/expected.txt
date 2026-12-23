@@ -1,5 +1,5 @@
-DirectDrawCreate hr=0x00000000
-QueryInterface(IID_IDirectDraw7) hr=0x00000000
+DirectDrawCreateEx hr=0x00000000
+QueryInterface(IID_IDirect3D7) hr=0x00000000
 SetCooperativeLevel(DDSCL_NORMAL) hr=0x00000000
 CreateSurface(primary) hr=0x00000000
 CreateSurface(offscreen) hr=0x00000000
@@ -14,8 +14,8 @@ qr open
 CreateSurface(resize) hr=0x00000000
 qr presenter=gdi presents=1 rects=1
 esc close
-DirectDrawCreate hr=0x00000000
-QueryInterface(IID_IDirectDraw7) hr=0x00000000
+DirectDrawCreateEx hr=0x00000000
+QueryInterface(IID_IDirect3D7) hr=0x00000000
 SetCooperativeLevel(DDSCL_NORMAL) hr=0x00000000
 CreateSurface(primary) hr=0x00000000
 CreateSurface(offscreen) hr=0x00000000
@@ -29,8 +29,8 @@ gfxPx: backend=gdi
 CreateSurface(resize) hr=0x00000000
 qr presenter=gdi presents=1 rects=1
 click close
-DirectDrawCreate hr=0x00000000
-QueryInterface(IID_IDirectDraw7) hr=0x00000000
+DirectDrawCreateEx hr=0x00000000
+QueryInterface(IID_IDirect3D7) hr=0x00000000
 SetCooperativeLevel(DDSCL_NORMAL) hr=0x00000000
 CreateSurface(primary) hr=0x00000000
 CreateSurface(offscreen) hr=0x00000000
