@@ -2349,7 +2349,7 @@ const D3D7_PIX_H: u32 = 5;
 
 var g_px_check_src: [256]u8 = undefined;
 var g_px_check_out: [4096]u8 = undefined;
-var g_px_primary_out: [65536]u8 = undefined;
+var g_px_primary_out: [128]u8 = undefined;
 
 fn pixelCheckFail(msg: []const u8) void {
     io.write("present_bench d3d7-pixel-check: ");
@@ -2466,8 +2466,8 @@ fn diagD3d7Primary(d: gfx_d3d7.D3d7, format: u8) void {
     var h: u32 = 0;
     io.write("present_bench d3d7-primary: fmt=");
     io.write(if (format == 0) "565" else "rgb32");
-    if (!gfx_d3d7.d3d7ReadPrimaryClient(d, g_px_primary_out[0..], stride,
-        &w, &h)) {
+    if (!gfx_d3d7.d3d7ReadPrimaryClient(d, 0, 0, D3D7_PIX_W, D3D7_PIX_H,
+        g_px_primary_out[0..], stride, &w, &h)) {
         io.write(" readback=failed\n");
         return;
     }

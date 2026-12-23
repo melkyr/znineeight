@@ -3195,13 +3195,17 @@ pub fn d3d7ReadTarget32(d: D3d7, px: u32, py: u32, w: u32, h: u32,
     return false;
 }
 
-pub fn d3d7ReadPrimaryClient(d: D3d7, out: []u8, out_stride: u32,
-    out_w: *u32, out_h: *u32) bool {
+pub fn d3d7ReadPrimaryClient(d: D3d7, rx: u32, ry: u32, rw: u32,
+    rh: u32, out: []u8, out_stride: u32, out_w: *u32, out_h: *u32) bool {
     _ = d;
     out_w.* = 0;
     out_h.* = 0;
     if (@isWindows()) {
         if (!g_opened or !g_state.open) return false;
+        if (rw == 0 or rh == 0) {
+            logD3d7Line("d3d7PrimaryReadback failed stage=region");
+            return false;
+        }
         const s = &g_state;
         if (isNull(s.primary) or isNull(s.hwnd)) {
             logD3d7Line("d3d7PrimaryReadback failed stage=guard");
@@ -3222,6 +3226,20 @@ pub fn d3d7ReadPrimaryClient(d: D3d7, out: []u8, out_stride: u32,
             logD3d7Line("d3d7PrimaryReadback failed stage=clipped_client");
             return false;
         }
+        const client_w_u: u32 = @intCast(u32, cw);
+        const client_h_u: u32 = @intCast(u32, ch);
+        if (rx >= client_w_u or ry >= client_h_u) {
+            logD3d7Line("d3d7PrimaryReadback failed stage=region_bounds");
+            return false;
+        }
+        var pw: u32 = rw;
+        var ph: u32 = rh;
+        if (pw > client_w_u - rx) pw = client_w_u - rx;
+        if (ph > client_h_u - ry) ph = client_h_u - ry;
+        if (pw == 0 or ph == 0) {
+            logD3d7Line("d3d7PrimaryReadback failed stage=region");
+            return false;
+        }
         var origin = Point{ .x = crc.left, .y = crc.top };
         if (win.ClientToScreen(s.hwnd, @ptrCast(*void, &origin)) == 0) {
             logD3d7Line("d3d7PrimaryReadback failed stage=screen_origin");
@@ -3231,10 +3249,10 @@ pub fn d3d7ReadPrimaryClient(d: D3d7, out: []u8, out_stride: u32,
             logD3d7Line("d3d7PrimaryReadback failed stage=origin_bounds");
             return false;
         }
-        const ox: u32 = @intCast(u32, origin.x);
-        const oy: u32 = @intCast(u32, origin.y);
-        const pw: u32 = @intCast(u32, cw);
-        const ph: u32 = @intCast(u32, ch);
+        const sx: u64 = @intCast(u64, @intCast(u32, origin.x)) +
+            @intCast(u64, rx);
+        const sy: u64 = @intCast(u64, @intCast(u32, origin.y)) +
+            @intCast(u64, ry);
         var sdesc = zeroDesc();
         var hr = surfaceVtbl(s.primary).GetSurfaceDesc(s.primary,
             @ptrCast(*void, &sdesc));
@@ -3247,10 +3265,8 @@ pub fn d3d7ReadPrimaryClient(d: D3d7, out: []u8, out_stride: u32,
             logD3d7Line("d3d7PrimaryReadback failed stage=format");
             return false;
         }
-        if (@intCast(u64, ox) + @intCast(u64, pw) >
-            @intCast(u64, sdesc.dwWidth) or
-            @intCast(u64, oy) + @intCast(u64, ph) >
-            @intCast(u64, sdesc.dwHeight)) {
+        if (sx + @intCast(u64, pw) > @intCast(u64, sdesc.dwWidth) or
+            sy + @intCast(u64, ph) > @intCast(u64, sdesc.dwHeight)) {
             logD3d7Line("d3d7PrimaryReadback failed stage=primary_bounds");
             return false;
         }
@@ -3283,10 +3299,9 @@ pub fn d3d7ReadPrimaryClient(d: D3d7, out: []u8, out_stride: u32,
             const base: [*]u8 = @ptrCast([*]u8, ldesc.lpSurface);
             var row: u32 = 0;
             while (row < ph) : (row += 1) {
-                const sy: u32 = oy + row;
+                const sy_row: u64 = sy + @intCast(u64, row);
                 const src_off: usize = @intCast(usize,
-                    @intCast(u64, sy) * @intCast(u64, ldesc.lPitch) +
-                    @intCast(u64, ox) * 2);
+                    sy_row * @intCast(u64, ldesc.lPitch) + sx * 2);
                 const dst_off: usize = @intCast(usize,
                     @intCast(u64, row) * @intCast(u64, out_stride));
                 var col: usize = 0;
