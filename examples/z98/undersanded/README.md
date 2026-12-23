@@ -88,7 +88,12 @@ alpha-composed simultaneously. Presenter reporting (name/fallback/stats)
 follows the layer that actually presented: the cell presenter APIs when the
 cell path presented (including the non-8x16 target cell fallback with an
 attached pixel handle) or no attached pixel path presented, and the attached
-pixel APIs only when the pixel path presented.
+pixel APIs only when the pixel path presented. `--present-bench --verify`
+likewise follows the actual presented path: the cell grid hash against the
+cell-path expected constants when the cell path presented (even with an
+attached pixel handle), or the attached pixel surface hash against the
+pixel-path constants when the pixel path presented; pixel-only damage and
+full-repaint checks run only on the actual pixel path.
 Mouse clicks are translated
 only in the live fight: the four exported button rects synthesize the same
 `S`/`R`/`E`/`F` key. Rendering never initialises RNG or advances game phases.

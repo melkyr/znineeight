@@ -71,6 +71,11 @@ fn benchPresentRects(p: *px.Gfx, rects: []const px.PxRect) void {
     g_bench_presents += 1;
 }
 
+// Actual path that presented last (cell vs attached pixel).
+pub fn lastPresentIsCell() bool {
+    return g_last_present_cell;
+}
+
 // Shared presenter reporting for the production bench path: follow the path
 // that actually presented last (attached pixel path or cell presenter).
 pub fn presenterName(g: *gfx.Gfx, p: ?*px.Gfx) []const u8 {

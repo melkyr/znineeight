@@ -7,6 +7,8 @@ const os = @import("std_os.zig");
 
 pub const UNDER_BENCH_HASH_FULL: u32 = 2002445704;
 pub const UNDER_BENCH_HASH_TYPING: u32 = 2458497378;
+pub const UNDER_BENCH_HASH_CELL_TYPING: u32 = 3727539936;
+pub const UNDER_BENCH_HASH_CELL_FULL: u32 = 2197608437;
 pub const BENCH_HW_MAX: usize = 128;
 
 var bench_hw_buf: [BENCH_HW_MAX]u8 = undefined;

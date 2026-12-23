@@ -556,21 +556,32 @@ pub fn runPresentBench(g: *gfx.Gfx, argc: i32, argv: [*][*]u8) void {
                 os.exit(1);
                 return;
             }
-            if (p_opt) |pxp| {
-                if (pxp.opaque.damage_count != 0) {
-                    io.write("undersanded: VERIFY FAIL pending pixel damage\n");
-                    os.exit(1);
-                    return;
-                }
-                if (gfx_px.gfxPxNeedsFullRepaint(pxp)) {
-                    io.write("undersanded: VERIFY FAIL pixel full repaint uncleared\n");
-                    os.exit(1);
-                    return;
+            const pixel_presented = p_opt != null and !frame.lastPresentIsCell();
+            if (pixel_presented) {
+                if (p_opt) |pxp| {
+                    if (pxp.opaque.damage_count != 0) {
+                        io.write("undersanded: VERIFY FAIL pending pixel damage\n");
+                        os.exit(1);
+                        return;
+                    }
+                    if (gfx_px.gfxPxNeedsFullRepaint(pxp)) {
+                        io.write("undersanded: VERIFY FAIL pixel full repaint uncleared\n");
+                        os.exit(1);
+                        return;
+                    }
                 }
             }
             if (sc == .cell_typing and opt.frames == 30) {
-                const h = if (p_opt) |pxp| bsupport.benchSurfaceHash(pxp) else metrics.hashBytes(gfx.gfxDumpGrid(g));
-                if (h != bsupport.UNDER_BENCH_HASH_TYPING) {
+                var h: u32 = 0;
+                var want: u32 = 0;
+                if (pixel_presented) {
+                    if (p_opt) |pxp| h = bsupport.benchSurfaceHash(pxp);
+                    want = bsupport.UNDER_BENCH_HASH_TYPING;
+                } else {
+                    h = metrics.hashBytes(gfx.gfxDumpGrid(g));
+                    want = bsupport.UNDER_BENCH_HASH_CELL_TYPING;
+                }
+                if (h != want) {
                     io.write("undersanded: VERIFY FAIL scenario=cell_typing hash=");
                     bsupport.benchWriteHash(h);
                     io.write("\n");
@@ -579,8 +590,16 @@ pub fn runPresentBench(g: *gfx.Gfx, argc: i32, argv: [*][*]u8) void {
                 }
             }
             if (sc == .cell_full and opt.frames == 30) {
-                const h = if (p_opt) |pxp| bsupport.benchSurfaceHash(pxp) else metrics.hashBytes(gfx.gfxDumpGrid(g));
-                if (h != bsupport.UNDER_BENCH_HASH_FULL) {
+                var h: u32 = 0;
+                var want: u32 = 0;
+                if (pixel_presented) {
+                    if (p_opt) |pxp| h = bsupport.benchSurfaceHash(pxp);
+                    want = bsupport.UNDER_BENCH_HASH_FULL;
+                } else {
+                    h = metrics.hashBytes(gfx.gfxDumpGrid(g));
+                    want = bsupport.UNDER_BENCH_HASH_CELL_FULL;
+                }
+                if (h != want) {
                     io.write("undersanded: VERIFY FAIL scenario=cell_full hash=");
                     bsupport.benchWriteHash(h);
                     io.write("\n");

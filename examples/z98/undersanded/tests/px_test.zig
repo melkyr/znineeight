@@ -25,6 +25,7 @@ const os = @import("std_os");
 const arena_mod = @import("std_arena");
 const file_mod = @import("std_file");
 const def = @import("../def.zig");
+const nav = @import("../nav.zig");
 const game = @import("../game.zig");
 const fight = @import("../fight.zig");
 const render = @import("../render_term.zig");
@@ -466,6 +467,79 @@ fn tPresenterPathReportingSource() bool {
     return true;
 }
 
+fn tPresenterPathVerifySource() bool {
+    const frame_src = readSrc("examples/z98/undersanded/frame_gfx.zig") orelse return false;
+    if (!srcContains(frame_src, "pub fn lastPresentIsCell() bool {\n    return g_last_present_cell;\n}")) return false;
+    const app_src = readSrc("examples/z98/undersanded/app.zig") orelse return false;
+    if (!srcContains(app_src, "            const pixel_presented = p_opt != null and !frame.lastPresentIsCell();")) return false;
+    if (!srcContains(app_src, "            if (pixel_presented) {\n                if (p_opt) |pxp| {\n                    if (pxp.opaque.damage_count != 0) {")) return false;
+    if (!srcContains(app_src, "                    if (gfx_px.gfxPxNeedsFullRepaint(pxp)) {")) return false;
+    if (srcContains(app_src, "            if (p_opt) |pxp| {\n                if (pxp.opaque.damage_count != 0) {")) return false;
+    if (!srcContains(app_src, "                var h: u32 = 0;\n                var want: u32 = 0;\n                if (pixel_presented) {\n                    if (p_opt) |pxp| h = bsupport.benchSurfaceHash(pxp);\n                    want = bsupport.UNDER_BENCH_HASH_TYPING;\n                } else {\n                    h = metrics.hashBytes(gfx.gfxDumpGrid(g));\n                    want = bsupport.UNDER_BENCH_HASH_CELL_TYPING;\n                }")) return false;
+    if (!srcContains(app_src, "                var h: u32 = 0;\n                var want: u32 = 0;\n                if (pixel_presented) {\n                    if (p_opt) |pxp| h = bsupport.benchSurfaceHash(pxp);\n                    want = bsupport.UNDER_BENCH_HASH_FULL;\n                } else {\n                    h = metrics.hashBytes(gfx.gfxDumpGrid(g));\n                    want = bsupport.UNDER_BENCH_HASH_CELL_FULL;\n                }")) return false;
+    return true;
+}
+
+fn cellDumpHash(sc: *const render.Screen) u32 {
+    var buf: [render.COLS * render.ROWS + render.ROWS]u8 = undefined;
+    var p: usize = 0;
+    var y: usize = 0;
+    while (y < render.ROWS) : (y += 1) {
+        const start = p;
+        var x: usize = 0;
+        while (x < render.COLS) : (x += 1) {
+            buf[p] = sc.cells[y * render.COLS + x];
+            p += 1;
+        }
+        while (p > start and buf[p - 1] == 32) p -= 1;
+        buf[p] = 10;
+        p += 1;
+    }
+    return fnv(buf[0..p]);
+}
+
+fn modelCellTypingHash() u32 {
+    var g: def.GameState = undefined;
+    var st = nav.initState();
+    game.newGame(&g);
+    g.screen = def.NAV_DOCK;
+    var sc: render.Screen = undefined;
+    nav.drawScreen(&g, &st, &sc);
+    const y: usize = render.ROWS - 1;
+    var x: usize = 0;
+    while (x < render.COLS) : (x += 1) sc.cells[y * render.COLS + x] = ' ';
+    sc.cells[y * render.COLS + 0] = 'f';
+    sc.cells[y * render.COLS + 1] = '=';
+    sc.cells[y * render.COLS + 2] = '3';
+    sc.cells[y * render.COLS + 3] = '0';
+    return cellDumpHash(&sc);
+}
+
+fn modelCellFullHash() u32 {
+    var g: def.GameState = undefined;
+    var st = nav.initState();
+    game.newGame(&g);
+    game.startFight(&g, 0);
+    var sc: render.Screen = undefined;
+    nav.drawScreen(&g, &st, &sc);
+    return cellDumpHash(&sc);
+}
+
+fn tCellPathHashModel() bool {
+    const typing = modelCellTypingHash();
+    const full = modelCellFullHash();
+    const bench_src = readSrc("examples/z98/undersanded/bench_support.zig") orelse return false;
+    if (!srcContains(bench_src, "pub const UNDER_BENCH_HASH_TYPING: u32 = 2458497378;")) return false;
+    if (!srcContains(bench_src, "pub const UNDER_BENCH_HASH_FULL: u32 = 2002445704;")) return false;
+    if (!srcContains(bench_src, "pub const UNDER_BENCH_HASH_CELL_TYPING: u32 = 3727539936;")) return false;
+    if (!srcContains(bench_src, "pub const UNDER_BENCH_HASH_CELL_FULL: u32 = 2197608437;")) return false;
+    if (typing != 3727539936) return false;
+    if (full != 2197608437) return false;
+    if (typing == 2458497378 or typing == 2002445704) return false;
+    if (full == 2458497378 or full == 2002445704) return false;
+    return typing != full;
+}
+
 pub fn main() void {
     _ = assets.load(ASSETS_DIR);
     const dump = goldenDump();
@@ -488,6 +562,8 @@ pub fn main() void {
     report("d3d7_pixel_ownership_source", tD3d7PixelOwnershipSource());
     report("d3d7_frame_dc_ownership_source", tD3d7FrameDcOwnershipSource());
     report("undersanded_presenter_reporting_source", tPresenterPathReportingSource());
+    report("undersanded_verify_path_hash_source", tPresenterPathVerifySource());
+    report("undersanded_cell_path_hash_model", tCellPathHashModel());
 
     if (fails != 0) {
         io.write("px_test FAIL\n");
