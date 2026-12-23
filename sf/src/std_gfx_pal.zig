@@ -329,7 +329,12 @@ fn createWindowBridge(ex_style: u32, cls: *void, title: *void, style: u32,
         parent, menu, inst, param);
 }
 
-pub fn open(title: []const u8, cols: u32, rows: u32, st: *State) bool {
+pub const OpenOptions = struct {
+    cell_d3d7: bool,
+};
+
+pub fn openOptions(title: []const u8, cols: u32, rows: u32, st: *State,
+    opts: OpenOptions) bool {
     text_pal.prepareOpen();
     if (!core.openWindow(title, cols, rows, st, createWindowBridge)) {
         close(st);
@@ -342,12 +347,16 @@ pub fn open(title: []const u8, cols: u32, rows: u32, st: *State) bool {
     }
     const cache_ok = text_pal.glyphCacheEligible(st);
     var d3d7_ok = false;
-    if (core.cellPresenterPreference(st) == .d3d7) {
+    if (opts.cell_d3d7 and core.cellPresenterPreference(st) == .d3d7) {
         d3d7_ok = cellD3d7Open(st);
     }
     core.chooseCellPresenter(st, cache_ok, d3d7_ok);
     core.logBackend(st);
     return true;
+}
+
+pub fn open(title: []const u8, cols: u32, rows: u32, st: *State) bool {
+    return openOptions(title, cols, rows, st, .{ .cell_d3d7 = true });
 }
 
 pub fn close(st: *State) void {

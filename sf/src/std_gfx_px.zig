@@ -55,6 +55,8 @@ var g_mem_gpa_live: bool = false;
 var g_px_d3d7: d3d7_pal.D3d7 = undefined;
 var g_px_d3d7_active: bool = false;
 var g_px_d3d7_shared: bool = false;
+var g_px_d3d7_shared_w: u32 = 0;
+var g_px_d3d7_shared_h: u32 = 0;
 
 fn strEq(a: []const u8, b: []const u8) bool {
     if (a.len != b.len) return false;
@@ -103,7 +105,37 @@ fn dropD3d7(s: *core.GfxState) void {
         g_px_d3d7_active = false;
         g_px_d3d7_shared = false;
     }
+    g_px_d3d7_shared_w = 0;
+    g_px_d3d7_shared_h = 0;
     core.pxCoreSetD3d7(s, false);
+}
+
+// The D3D7 target belongs to the window client, not the pixel canvas: a
+// standalone px window uses its fixed canvas dims, while an attached px window
+// uses the owning cell window's current client dims.
+fn d3d7ClientDims(s: *core.GfxState, out_w: *u32, out_h: *u32) void {
+    if (s.owned or @ptrToInt(s.pst) == 0) {
+        out_w.* = s.w;
+        out_h.* = s.h;
+        return;
+    }
+    const pst: *pal.State = @ptrCast(*pal.State, s.pst);
+    if (pst.last_client_w != 0 and pst.last_client_h != 0) {
+        out_w.* = pst.last_client_w;
+        out_h.* = pst.last_client_h;
+        return;
+    }
+    out_w.* = pst.cols * pst.cw;
+    out_h.* = pst.rows * pst.ch;
+}
+
+fn sharedD3d7Current(s: *core.GfxState) bool {
+    var tw: u32 = 0;
+    var th: u32 = 0;
+    d3d7ClientDims(s, &tw, &th);
+    if (tw == 0 or th == 0) return false;
+    if (tw != g_px_d3d7_shared_w or th != g_px_d3d7_shared_h) return false;
+    return d3d7_pal.d3d7CurrentFor(s.win, tw, th) != null;
 }
 
 fn tryD3d7(s: *core.GfxState) void {
@@ -127,18 +159,28 @@ fn tryD3d7(s: *core.GfxState) void {
             return;
         }
     }
+    var target_w: u32 = 0;
+    var target_h: u32 = 0;
+    d3d7ClientDims(s, &target_w, &target_h);
+    if (target_w == 0 or target_h == 0) return;
     var d: d3d7_pal.D3d7 = undefined;
     var shared = false;
-    if (d3d7_pal.d3d7CurrentFor(s.win, s.w, s.h)) |cur| {
+    if (d3d7_pal.d3d7CurrentFor(s.win, target_w, target_h)) |cur| {
         d = cur;
         shared = true;
     } else {
+        // Another owner holds the single global D3D7 state at different
+        // window/client dims: fall back cleanly, never open a second instance.
+        if (d3d7_pal.d3d7Opened()) {
+            core.pxCoreSetD3d7(s, false);
+            return;
+        }
         const cfg = d3d7_pal.D3d7Config{
             .hwnd = s.win,
             .ddraw7 = s.dd7,
             .primary = s.primary,
-            .client_w = s.w,
-            .client_h = s.h,
+            .client_w = target_w,
+            .client_h = target_h,
             .atlas_w = 1024,
             .atlas_h = 32,
             .cell_w = @intCast(u16, cell_w),
@@ -157,6 +199,12 @@ fn tryD3d7(s: *core.GfxState) void {
     g_px_d3d7 = d;
     g_px_d3d7_active = true;
     g_px_d3d7_shared = shared;
+    g_px_d3d7_shared_w = 0;
+    g_px_d3d7_shared_h = 0;
+    if (shared) {
+        g_px_d3d7_shared_w = target_w;
+        g_px_d3d7_shared_h = target_h;
+    }
     core.pxCoreSetD3d7(s, true);
 }
 
@@ -197,7 +245,7 @@ fn d3d7ReadyUpload(s: *core.GfxState) bool {
     // released the shared pixel texture. Reuse the same shared state when it
     // still matches this window/client by recreating the pixel texture;
     // otherwise let the caller fall back cleanly with full repaint.
-    if (d3d7_pal.d3d7CurrentFor(s.win, s.w, s.h) == null) return false;
+    if (!sharedD3d7Current(s)) return false;
     if (!d3d7_pal.d3d7PixelCreate(g_px_d3d7, @enumToInt(s.format), s.w, s.h)) {
         return false;
     }
@@ -340,16 +388,18 @@ fn bind(s: *core.GfxState, pst: *pal.State, surface: *void, owned: bool,
 }
 
 // Standalone variable-size px window (w/h in 1..MAX_VIEW_W x MAX_VIEW_H).
-// pal.open creates the window + DD7 + primary clipper; pxFixClient makes the
-// client exactly w x h and removes the resizable frame. The cell/back/atlas
-// resources in pal.State are released by gfxPxClose because this px Gfx owns
-// the window. Memory mode and gfxPxAttach keep the 640x480 canvas.
+// pal.openOptions creates the window + DD7 + primary clipper without opening a
+// cell D3D7 instance; pxFixClient makes the client exactly w x h and removes
+// the resizable frame, and bind/tryD3d7 opens the one D3D7 state at that fixed
+// px client size. The cell/back/atlas resources in pal.State are released by
+// gfxPxClose because this px Gfx owns the window. Memory mode and gfxPxAttach
+// keep the 640x480 canvas.
 pub fn gfxPxOpen(title: []const u8, w: u32, h: u32) PxError!*Gfx {
     if (w == 0 or h == 0 or w > core.MAX_VIEW_W or h > core.MAX_VIEW_H) {
         return error.OpenFailed;
     }
     if (!pxpal.pxDepthOk()) return error.OpenFailed;
-    if (!pal.open(title, 80, 30, &g_px_win_state)) return error.OpenFailed;
+    if (!pal.openOptions(title, 80, 30, &g_px_win_state, .{ .cell_d3d7 = false })) return error.OpenFailed;
     if (!pxpal.pxFixClient(&g_px_win_state, w, h)) {
         pal.close(&g_px_win_state);
         return error.OpenFailed;
@@ -375,7 +425,7 @@ pub fn gfxPxOpenRgb32(title: []const u8, w: u32, h: u32) PxError!*Gfx {
         return error.OpenFailed;
     }
     if (!pxpal.pxDepthOk()) return error.OpenFailed;
-    if (!pal.open(title, 80, 30, &g_px_win_state)) return error.OpenFailed;
+    if (!pal.openOptions(title, 80, 30, &g_px_win_state, .{ .cell_d3d7 = false })) return error.OpenFailed;
     if (!pxpal.pxFixClient(&g_px_win_state, w, h)) {
         pal.close(&g_px_win_state);
         return error.OpenFailed;
@@ -886,7 +936,7 @@ pub fn gfxPxRestore(g: *Gfx) bool {
     const primary_lost = pal.surfaceIsLost(s.primary);
     var shared_lost = false;
     if (g_px_d3d7_active and g_px_d3d7_shared and
-        d3d7_pal.d3d7CurrentFor(s.win, s.w, s.h) == null) {
+        !sharedD3d7Current(s)) {
         // Shared cell D3D7 was closed/recreated at a different size; drop the
         // borrowed pixel presenter and let the legacy CPU/GDI path repaint.
         dropD3d7(s);

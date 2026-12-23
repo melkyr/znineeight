@@ -137,8 +137,9 @@ no `--verify`, `--presenter auto`.
   `PRESENT_METRIC` lines and requires a real DirectDraw7 device (D5 target).
 - `--d3d7-px-wrapper-check` runs the Task D3 wrapper integration diagnostic
   instead of metrics. With `Z98_GFX_PRESENTER=d3d7`, it opens a standalone
-  RGB32 pixel window through `gfxPxOpenRgb32`, verifies `d3d7` presenter
-  info/caps/fallback/stats, drives `gfxPxPresent` (1:1), `gfxPxPresentRects`
+  RGB32 pixel window through `gfxPxOpenRgb32` (which opens D3D7 once at the
+  fixed px client size without a pre-resize cell D3D7 instance), verifies
+  `d3d7` presenter info/caps/fallback/stats, drives `gfxPxPresent` (1:1), `gfxPxPresentRects`
   (coalesced damage rect) and `gfxPxPresentScaled` (nearest 2x) with exact
   non-565 RGB32 target readback, exercises `gfxPxTestRestore`/`gfxPxRestore`
   forced full repaint, forces present failure (undersized leaf texture) and

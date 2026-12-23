@@ -417,6 +417,27 @@ fn tHybridSourceWiring() bool {
     return true;
 }
 
+fn tD3d7PixelOwnershipSource() bool {
+    const pal_src = readSrc("sf/src/std_gfx_pal.zig") orelse return false;
+    if (!srcContains(pal_src, "pub const OpenOptions = struct")) return false;
+    if (!srcContains(pal_src, "cell_d3d7: bool,")) return false;
+    if (!srcContains(pal_src, "pub fn openOptions(")) return false;
+    if (!srcContains(pal_src, "opts.cell_d3d7 and")) return false;
+    if (!srcContains(pal_src, "return openOptions(title, cols, rows, st, .{ .cell_d3d7 = true });")) return false;
+    const px_src = readSrc("sf/src/std_gfx_px.zig") orelse return false;
+    if (!srcContains(px_src, "pal.openOptions(title, 80, 30, &g_px_win_state, .{ .cell_d3d7 = false })")) return false;
+    if (srcContains(px_src, "pal.open(title, 80, 30")) return false;
+    if (!srcContains(px_src, "d3d7ClientDims(s, &target_w, &target_h)")) return false;
+    if (!srcContains(px_src, "d3d7CurrentFor(s.win, target_w, target_h)")) return false;
+    if (!srcContains(px_src, "sharedD3d7Current(s)")) return false;
+    if (!srcContains(px_src, "if (d3d7_pal.d3d7Opened())")) return false;
+
+    const d3_src = readSrc("sf/src/std_gfx_d3d7_pal.zig") orelse return false;
+    if (!srcContains(d3_src, "pub fn d3d7Opened() bool")) return false;
+    if (!srcContains(d3_src, "if (@isWindows()) return g_opened;")) return false;
+    return true;
+}
+
 pub fn main() void {
     _ = assets.load(ASSETS_DIR);
     const dump = goldenDump();
@@ -436,6 +457,7 @@ pub fn main() void {
     report("surface_lost_full_repaint_after_restore", tSurfaceLostRepaint());
     report("presenter_damage_restore_transitions", tPresenterDamageRestore());
     report("hybrid_source_wiring", tHybridSourceWiring());
+    report("d3d7_pixel_ownership_source", tD3d7PixelOwnershipSource());
 
     if (fails != 0) {
         io.write("px_test FAIL\n");

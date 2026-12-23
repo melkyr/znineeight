@@ -1944,6 +1944,12 @@ pub fn d3d7CellPaletteRgb(d: D3d7, idx: u8) u32 {
 // lie inside the texture. Present blits the clipped target region through the
 // DD7 primary.
 
+// True while the process-static D3D7 state is open (owned by cell or pixel).
+pub fn d3d7Opened() bool {
+    if (@isWindows()) return g_opened;
+    return false;
+}
+
 pub fn d3d7CurrentFor(hwnd: *void, client_w: u32, client_h: u32) ?D3d7 {
     if (@isWindows()) {
         if (!g_opened or !g_state.open) return null;

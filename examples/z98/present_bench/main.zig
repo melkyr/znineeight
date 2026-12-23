@@ -3037,8 +3037,11 @@ fn runD3d7PxWrapperCheck() void {
         wrapFail("failed (shared attached presenter)");
         return;
     }
-    const chwnd = gfx.gfxNativeState(cell).hwnd;
-    const shared = gfx_d3d7.d3d7CurrentFor(chwnd, 640, 480) orelse {
+    const cst = gfx.gfxNativeState(cell);
+    const chwnd = cst.hwnd;
+    const cell_w: u32 = if (cst.last_client_w != 0) cst.last_client_w else cst.cols * cst.cw;
+    const cell_h: u32 = if (cst.last_client_h != 0) cst.last_client_h else cst.rows * cst.ch;
+    const shared = gfx_d3d7.d3d7CurrentFor(chwnd, cell_w, cell_h) orelse {
         px.gfxPxClose(p);
         gfx.gfxClose(cell);
         wrapFail("failed (shared leaf handle)");

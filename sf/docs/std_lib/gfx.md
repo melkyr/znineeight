@@ -615,13 +615,21 @@ sections.
   prefers D3D7 for auto/`Z98_GFX_PRESENTER=d3d7` when the window DirectDraw7/
   primary is available; explicit `gdi|glyph|memory` and auto with
   `Z98_GFX_SOFTWARE=1` or `Z98_GFX_FORCE_TEXT_FALLBACK=1` keep the pre-D3D7
-  path. When the cell D3D7 presenter already owns the single static D3D7 state
-  for the same window/client (undersanded attached pixel), the pixel presenter
-  reuses that handle without closing it; if the cell owner closes/recreates
-  the shared state and releases the pixel texture, the next present recreates
-  the pixel texture when the shared state still matches the window/client, or
-  falls back cleanly with full repaint on resize/state loss, and restore
-  revalidates shared state before full repaint. `gfxPxPresent`/
+  path. Standalone `gfxPxOpen`/`gfxPxOpenRgb32` use the additive internal
+  `pal.openOptions(..., .{ .cell_d3d7 = false })` option so no cell D3D7
+  instance opens before `pxFixClient`; the pixel owner then opens D3D7 once at
+  the fixed px client size. When the cell D3D7 presenter already owns the
+  single static D3D7 state for the same window client (undersanded attached
+  pixel), the pixel presenter reuses that handle without closing it; a
+  mismatched cell state falls back cleanly and never opens a second global
+  instance (default `pal.open` still auto-selects cell D3D7 unchanged). The
+  attached path matches/queries the cell window client dims and records them,
+  so a later cell resize invalidates the shared pixel state. If the cell owner
+  closes/recreates the shared state and releases the pixel texture, the next
+  present recreates the pixel texture when the shared state still matches the
+  window/client, or falls back cleanly with full repaint on resize/state loss,
+  and restore revalidates shared state before full repaint.
+  `gfxPxPresent`/
   `gfxPxPresentRects` upload the current px surface to the D3D7 texture and
   present 1:1/damage rects; `gfxPxPresentScaled` presents the nearest-scaled
   quad for RGB32 scales 1..4. Any open/device/texture/update/present/loss/

@@ -510,6 +510,7 @@ fn testD3d7PixelContract() void {
 
     var st: d3d7.D3d7State = undefined;
     const d = d3d7.D3d7{ .opaque = &st };
+    ck("d3d7_host_opened_false", !d3d7.d3d7Opened());
     ck("d3d7_host_create_false", !d3d7.d3d7PixelCreate(d, 0, 8, 8));
     ck("d3d7_host_create_rgb32_false", !d3d7.d3d7PixelCreate(d, 1, 8, 8));
     ck("d3d7_host_create_bad_format", !d3d7.d3d7PixelCreate(d, 2, 8, 8));
