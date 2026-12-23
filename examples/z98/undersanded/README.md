@@ -106,6 +106,9 @@ cell_typing|cell_full|all --frames N [--verify]` drives the production
 presenter/fallback from the shared cell/pixel presenter APIs. A non-empty
 `PRESENT_HARDWARE` sets the reported `hardware=` id (copied into stable
 bounded storage, 128-byte cap); unset or empty keeps `hardware=unspecified`.
+Setting `Z98_UNDER_DIAG=1` enables diagnostic-only boot/bench markers: each
+stage truncates, writes one marker line to `under_boot.txt` in the current
+working directory, and closes it (no marker file or extra output when unset).
 
 ## Skeleton behaviour
 

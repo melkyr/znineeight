@@ -17,6 +17,7 @@ fn hasBenchArg(argc: i32, argv: [*][*]u8) bool {
 }
 
 pub fn main(argc: i32, argv: [*][*]u8) void {
+    app.underDiagMarker("main_entry_before_gfxOpen");
     const g = gfx.gfxOpen("UNDERSANDED", 80, 30) catch {
         var msg: []const u8 = "UNDERSANDED: gfxOpen failed\n";
         @stderrWrite(msg.ptr, msg.len);
@@ -24,6 +25,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         @exit(@intCast(u8, 1));
         return;
     };
+    app.underDiagMarker("main_after_gfxOpen");
 
     // The logical grid is fixed at 80x30; size the client from the real fixed-
     // font metrics so the grid agrees with the client on every machine (not a
@@ -35,6 +37,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     _ = gfx.gfxSetClientSize(g,
         geometry.LOGICAL_COLS * geometry.cellMetric(cw),
         geometry.LOGICAL_ROWS * geometry.cellMetric(ch));
+    app.underDiagMarker("main_after_client_size");
 
     if (hasBenchArg(argc, argv)) {
         app.runPresentBench(g, argc, argv);

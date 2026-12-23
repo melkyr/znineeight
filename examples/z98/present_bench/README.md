@@ -96,6 +96,14 @@ no `--verify`, `--presenter auto`.
   records the required target alignment pass). The harness forces
   `Z98_GFX_PRESENTER=glyph` before
   `gfxOpen` so auto D3D7 selection cannot take the single static leaf handle.
+  With `Z98_GFX_D3D7_DIAG=1`, the align/glyph setup path also performs
+  diagnostic-only readbacks: `ALPHATESTENABLE`, `ALPHAREF`, `ALPHAFUNC`,
+  `ALPHABLENDENABLE` via `GetRenderState`; stage-0 `COLOROP`, `COLORARG1`,
+  `COLORARG2`, `ALPHAOP`, `ALPHAARG1`, `ALPHAARG2` via
+  `GetTextureStageState`; and atlas pixel format/pitch/caps via
+  `GetSurfaceDesc`. It prints deterministic `d3d7State ...`/`d3d7Atlas ...`
+  lines (or `d3d7State Get... hr=...` on readback failure) without changing
+  rendering or gating.
 - `--d3d7-cell-check` runs the Task D2 batched cell pixel-equivalence
   diagnostic instead of metrics. It opens the cell window (also forcing
   `Z98_GFX_PRESENTER=glyph` before `open`), borrows the window DirectDraw7/

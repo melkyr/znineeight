@@ -54,6 +54,21 @@ var g_crash_dmp_len: usize = 0;
 var g_crash_log: [PATH_MAX]u8 = undefined;
 var g_crash_log_len: usize = 0;
 
+fn underDiagEnabled() bool {
+    if (os.env("Z98_UNDER_DIAG")) |v| {
+        return v.len == 1 and v[0] == 49;
+    }
+    return false;
+}
+
+pub fn underDiagMarker(label: []const u8) void {
+    if (!underDiagEnabled()) return;
+    const fd = io.fileOpen("under_boot.txt", true) orelse return;
+    io.fileWrite(fd, label);
+    io.fileWrite(fd, "\n");
+    io.fileClose(fd);
+}
+
 // Fatal trap handler. Everything it touches is pre-allocated at startup:
 // the arena/Buf for crash.log and the crash.* path strings. No allocation and
 // no path resolution happen here (spec §33).
@@ -111,8 +126,10 @@ fn fail(console_mode: bool, msg: []const u8) void {
 
 
 pub fn runPresentBench(g: *gfx.Gfx, argc: i32, argv: [*][*]u8) void {
+    underDiagMarker("bench_entry");
     os.initArgs(argc, argv);
     const opt = bsupport.benchParse(argc, argv);
+    underDiagMarker("bench_after_parse");
     if (!bsupport.eqSlice(opt.mode, "legacy")
         and !bsupport.eqSlice(opt.mode, "shared")) {
         bsupport.benchDie("undersanded: --mode must be legacy or shared");
@@ -142,6 +159,7 @@ pub fn runPresentBench(g: *gfx.Gfx, argc: i32, argv: [*][*]u8) void {
     var writable_buf: [PATH_MAX]u8 = undefined;
     const writable_dir = paths.dataDirOrFallback(writable_buf[0..]);
     installTrap(writable_dir);
+    underDiagMarker("bench_after_installTrap");
 
     const boot = content_boot.loadFromDir(&g_arena, &data.g_tables, exe_dir);
     switch (boot.result) {
@@ -159,11 +177,15 @@ pub fn runPresentBench(g: *gfx.Gfx, argc: i32, argv: [*][*]u8) void {
         },
         else => {},
     }
+    underDiagMarker("bench_after_content_boot");
     _ = assets.loadFromExeDir(exe_dir);
     _ = gfx.gfxSetTheme(g, gfx.Theme.dark);
+    underDiagMarker("bench_after_assets_theme");
     const mem_bytes: u64 = @intCast(u64, g_arena.used);
     var p_attach: ?*gfx_px.Gfx = gfx_px.gfxPxAttach(g);
+    underDiagMarker("bench_after_gfxPxAttach");
 
+    underDiagMarker("bench_before_scenario_loop");
     var idx: usize = 0;
     while (idx < n) : (idx += 1) {
         const sc = scenarios[idx];
@@ -180,9 +202,11 @@ pub fn runPresentBench(g: *gfx.Gfx, argc: i32, argv: [*][*]u8) void {
         var prev_notice_len: usize = 0;
 
         if (sc == .cell_full) {
+            underDiagMarker("bench_scenario_cell_full_enter");
             game.newGame(&gs);
             game.startFight(&gs, 0);
         } else {
+            underDiagMarker("bench_scenario_cell_typing_enter");
             game.newGame(&gs);
             gs.screen = def.NAV_DOCK;
             nav.refreshMenuOptions(&st, writable_dir);
@@ -191,7 +215,9 @@ pub fn runPresentBench(g: *gfx.Gfx, argc: i32, argv: [*][*]u8) void {
             prev_notice_len = notice0.len;
             var cp: usize = 0;
             while (cp < notice0.len) : (cp += 1) prev_notice_buf[cp] = notice0[cp];
+            underDiagMarker("bench_cell_typing_pre_first_sceneDraw");
             p_opt = frame.sceneDraw(&pp, g, &gs, p_opt, &st, notice0, false);
+            underDiagMarker("bench_cell_typing_post_first_sceneDraw");
         }
 
         frame.benchBegin();
@@ -203,7 +229,9 @@ pub fn runPresentBench(g: *gfx.Gfx, argc: i32, argv: [*][*]u8) void {
             if (sc == .cell_full) {
                 frame.resetFrameState();
                 const t0 = time_mod.highRes();
+                if (f == 0) underDiagMarker("bench_cell_full_pre_first_sceneDraw");
                 p_opt = frame.sceneDraw(&pp, g, &gs, p_opt, &st, "", false);
+                if (f == 0) underDiagMarker("bench_cell_full_post_first_sceneDraw");
                 const t1 = time_mod.highRes();
                 scene_us += metrics.ticksToUs(t1 - t0, freq);
                 lcells += @intCast(u32, render.COLS * render.ROWS);
@@ -307,14 +335,17 @@ pub fn runPresentBench(g: *gfx.Gfx, argc: i32, argv: [*][*]u8) void {
         }
         var lbuf: [1024]u8 = undefined;
         var line: []const u8 = "";
+        underDiagMarker("bench_before_formatLine");
         if (metrics.formatLine(&sample, lbuf[0..])) |l| {
             line = l;
         } else {
             bsupport.benchDie("undersanded: formatLine failed");
             return;
         }
+        underDiagMarker("bench_after_formatLine");
         io.write(line);
         io.write("\n");
+        underDiagMarker("bench_after_write");
     }
     if (p_attach) |ppx| gfx_px.gfxPxClose(ppx);
 }
