@@ -22,6 +22,7 @@ const geometry = @import("geometry.zig");
 const metrics = @import("../common/present_metrics.zig");
 const cell_layer = @import("cell_layer.zig");
 const layer = @import("hybrid_layer.zig");
+const under_diag = @import("under_diag.zig");
 
 var g_bench_on: bool = false;
 var g_bench_presents: u32 = 0;
@@ -550,6 +551,7 @@ pub fn bootDraw(pp: *perf.Perf, win: *gfx.Gfx, p_in: ?*px.Gfx,
 pub fn sceneDraw(pp: *perf.Perf, win: *gfx.Gfx, g: *def.GameState,
     p_in: ?*px.Gfx, st: *const nav.NavState, notice: []const u8,
     perf_on: bool) ?*px.Gfx {
+    under_diag.marker("scene_entry");
     var p_opt = p_in;
     const freq = time.highResFreq();
     var t0: u64 = 0;
@@ -558,16 +560,21 @@ pub fn sceneDraw(pp: *perf.Perf, win: *gfx.Gfx, g: *def.GameState,
     if (p_opt) |p| {
         if (!px.gfxPxRestore(p)) p_opt = null;
     }
+    under_diag.marker("scene_after_px_restore");
 
     if (p_opt) |p| {
         if (px_ok and artMode(g, p_opt)) {
             g_page_have = false;
             _ = layerBegin(win, layer.LAYER_PIXEL,
                 px.gfxPxNeedsFullRepaint(p), false);
+            under_diag.marker("scene_art_after_layer_begin");
+            under_diag.marker("scene_art_before_draw_art_frame");
             if (drawArtFrame(pp, g, p, st, notice, perf_on)) {
+                under_diag.marker("scene_art_after_draw_art_frame");
                 sampleFrame(pp, perf_on, t0, freq);
                 return p_opt;
             }
+            under_diag.marker("scene_art_draw_art_frame_fail");
             if (!px.gfxPxRestore(p)) p_opt = null;
         }
     }
@@ -575,16 +582,21 @@ pub fn sceneDraw(pp: *perf.Perf, win: *gfx.Gfx, g: *def.GameState,
 
     var sc: render.Screen = undefined;
     nav.drawScreen(g, st, &sc);
+    under_diag.marker("scene_after_nav_draw_screen");
     if (notice.len > 0) setStatusRow(&sc, notice);
 
     if (p_opt) |p| {
         if (px_ok) {
             _ = layerBegin(win, layer.LAYER_PIXEL,
                 px.gfxPxNeedsFullRepaint(p), false);
+            under_diag.marker("scene_page_after_layer_begin");
+            under_diag.marker("scene_page_before_draw_page");
             if (drawPageManaged(pp, win, g, p, st, &sc, perf_on)) {
+                under_diag.marker("scene_page_after_draw_page");
                 sampleFrame(pp, perf_on, t0, freq);
                 return p_opt;
             }
+            under_diag.marker("scene_page_draw_page_fail");
             if (!px.gfxPxRestore(p)) p_opt = null;
         }
         g_page_have = false;
@@ -592,7 +604,10 @@ pub fn sceneDraw(pp: *perf.Perf, win: *gfx.Gfx, g: *def.GameState,
 
     const fallback = p_in != null and p_opt == null;
     const full = layerBegin(win, layer.LAYER_CELL, false, fallback);
+    under_diag.marker("scene_after_layer_begin");
+    under_diag.marker("scene_before_paint_cell");
     paintCell(win, &sc, full);
+    under_diag.marker("scene_after_paint_cell");
     sampleFrame(pp, perf_on, t0, freq);
     return p_opt;
 }

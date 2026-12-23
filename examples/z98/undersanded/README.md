@@ -108,17 +108,32 @@ presenter/fallback from the shared cell/pixel presenter APIs. A non-empty
 bounded storage, 128-byte cap); unset or empty keeps `hardware=unspecified`.
 Setting `Z98_UNDER_DIAG=1` enables diagnostic-only boot/bench markers and an
 in-process Win32 SEH crash logger (pure kernel32 APIs, no CRT/heap/threads; no
-marker/crash file or extra output when unset). Each marker appends one line to
-`under_boot.txt` in the current working directory, flushes it, and closes it,
-preserving stage history across markers. `under.exe` installs the SEH logger at
-the start of `main()` (`installCrashDiag`): it sets `SEM_NOGPFAULTERRORBOX` and
-registers a `stdcall` unhandled-exception filter that writes `under_crash.txt`
-in the current working directory (`exception`, `address`, `eip`, `esp`, `ebp`,
-`eflags`, `eax`..`edi`, `module_base`, `module_offset`, `module`, and up to
-eight stack dwords when `VirtualQuery` confirms a committed readable ESP
-region) and terminates the process to avoid a modal hang. Dr Watson is not
-required for this diagnostic path; package scripts/docs will make Dr Watson
-optional. Target validation remains pending.
+marker/crash file or extra output when unset). The marker helper lives in
+`under_diag.zig`: each marker appends one line to `under_boot.txt` in the
+current working directory through an append-mode open with a bounded static
+arena, flushes it, and closes it, preserving stage history across markers.
+Fine-grained markers cover `sceneDraw` (`scene_entry`,
+`scene_after_px_restore`, `scene_after_nav_draw_screen`,
+`scene_after_layer_begin`, `scene_before_paint_cell`,
+`scene_after_paint_cell`, plus pixel art/page checkpoints) and
+`cell_layer.paint` (`cell_paint_after_prepare`,
+`cell_paint_before_begin_full`, `cell_begin_full_after_gfx_begin_frame`,
+`cell_begin_full_after_gfx_clear`,
+`cell_begin_full_after_invalidate_all`, `cell_paint_after_paint_screen`,
+`cell_paint_before_present_cells`, `cell_present_ok`/`cell_present_fail`,
+`cell_paint_after_present_cells`). `under.exe` installs the SEH logger at the
+start of `main()` (`installCrashDiag`): it sets `SEM_NOGPFAULTERRORBOX` and
+registers a `stdcall` unhandled-exception filter; each app diagnostic marker
+re-arms it via `app.underDiagMarker` so it is active again immediately before
+`sceneDraw` despite DDraw/CRT/driver overwrites. The filter writes
+`under_crash.txt` in the current working directory (`exception`, `address`,
+`eip`, `esp`, `ebp`, `eflags`, `eax`..`edi`, `module_base`, `module_offset`,
+`module`, up to eight stack dwords when `VirtualQuery` confirms a committed
+readable ESP region, and bounded EBP frame-chain lines `bt0`..`bt7` with `base`,
+`off`, and `module` resolved via `VirtualQuery` + `GetModuleFileNameA`) and
+terminates the process to avoid a modal hang. Dr Watson is not required for
+this diagnostic path; package scripts/docs will make Dr Watson optional. Target
+validation remains pending.
 
 ## Skeleton behaviour
 

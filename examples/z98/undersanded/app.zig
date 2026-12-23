@@ -40,15 +40,16 @@ const perf = @import("perf.zig");
 const time_mod = @import("std_time.zig");
 const metrics = @import("../common/present_metrics.zig");
 const bsupport = @import("bench_support.zig");
+const under_diag = @import("under_diag.zig");
 
 const PATH_MAX: usize = 512;
 const ARENA_SIZE: usize = 256 * 1024;
 const BT_CAP: usize = 4096;
 const LINE: []const u8 = "UNDERSANDED M1: skeleton OK";
-const MARKER_ARENA_BYTES: usize = 256;
-const CRASH_BUF_MAX: usize = 2048;
+const CRASH_BUF_MAX: usize = 8192;
 const MODULE_PATH_MAX: usize = 512;
 const STACK_WORDS_MAX: usize = 8;
+const BT_FRAMES_MAX: usize = 8;
 const SEM_NOGPFAULTERRORBOX: u32 = 0x0002;
 const MEM_COMMIT: u32 = 0x1000;
 const PAGE_GUARD: u32 = 0x100;
@@ -121,27 +122,19 @@ extern "stdcall" fn ExitProcess(code: u32) void;
 var g_arena_buf: [ARENA_SIZE]u8 = undefined;
 var g_arena: arena_mod.Arena = undefined;
 var g_bt_buf: buf_mod.Buf = undefined;
-var g_marker_arena_buf: [MARKER_ARENA_BYTES]u8 = undefined;
+
 var g_crash_dmp: [PATH_MAX]u8 = undefined;
 var g_crash_dmp_len: usize = 0;
 var g_crash_log: [PATH_MAX]u8 = undefined;
 var g_crash_log_len: usize = 0;
 
 fn underDiagEnabled() bool {
-    if (os.env("Z98_UNDER_DIAG")) |v| {
-        return v.len == 1 and v[0] == 49;
-    }
-    return false;
+    return under_diag.enabled();
 }
 
 pub fn underDiagMarker(label: []const u8) void {
-    if (!underDiagEnabled()) return;
-    var marker_arena = arena_mod.init(g_marker_arena_buf[0..]);
-    var f = file_mod.open(&marker_arena, "under_boot.txt", file_mod.Mode.Append) catch return;
-    file_mod.write(&f, label) catch {};
-    file_mod.write(&f, "\n") catch {};
-    file_mod.flush(&f) catch {};
-    file_mod.close(&f);
+    under_diag.marker(label);
+    if (underDiagEnabled()) installCrashDiag();
 }
 
 fn appendCrashChar(out: []u8, pos: *usize, c: u8) void {
@@ -184,9 +177,52 @@ fn crashProtectReadable(prot: u32) bool {
     return low == 2 or low == 4 or low == 8 or low == 0x20 or low == 0x40 or low == 0x80;
 }
 
+fn crashReadU32(addr: u32, value: *u32) bool {
+    if (addr > 0xFFFFFFFB) return false;
+    var mbi: MEMORY_BASIC_INFORMATION = undefined;
+    if (VirtualQuery(@intToPtr(*void, @intCast(usize, addr)), &mbi, @sizeOf(MEMORY_BASIC_INFORMATION)) == 0) return false;
+    if (mbi.State != MEM_COMMIT or !crashProtectReadable(mbi.Protect)) return false;
+    const base: usize = @ptrToInt(mbi.BaseAddress);
+    const end: usize = base +% mbi.RegionSize;
+    const a: usize = @intCast(usize, addr);
+    if (end <= base or a < base or a >= end or end - a < 4) return false;
+    const p: [*]const u32 = @intToPtr([*]const u32, a);
+    value.* = p[0];
+    return true;
+}
+
+fn appendCrashBtFrame(out: []u8, pos: *usize, digit: u8, ret_addr: u32) void {
+    var bt_module_buf: [MODULE_PATH_MAX]u8 = undefined;
+    var bt_module_path: []const u8 = "?";
+    var bt_base: u32 = 0;
+    var bt_offset: u32 = 0;
+    var bmbi: MEMORY_BASIC_INFORMATION = undefined;
+    if (VirtualQuery(@intToPtr(*void, @intCast(usize, ret_addr)), &bmbi, @sizeOf(MEMORY_BASIC_INFORMATION)) != 0) {
+        if (@ptrToInt(bmbi.AllocationBase) != 0) {
+            const n = GetModuleFileNameA(bmbi.AllocationBase, &bt_module_buf[0], @intCast(u32, bt_module_buf.len));
+            if (n != 0 and @intCast(usize, n) < bt_module_buf.len) {
+                bt_module_path = bt_module_buf[0..@intCast(usize, n)];
+                bt_base = @intCast(u32, @ptrToInt(bmbi.AllocationBase));
+                bt_offset = ret_addr -% bt_base;
+            }
+        }
+    }
+    appendCrashSlice(out, pos, "bt");
+    appendCrashChar(out, pos, digit);
+    appendCrashChar(out, pos, '=');
+    appendCrashHex32(out, pos, ret_addr);
+    appendCrashSlice(out, pos, " base=");
+    appendCrashHex32(out, pos, bt_base);
+    appendCrashSlice(out, pos, " off=");
+    appendCrashHex32(out, pos, bt_offset);
+    appendCrashSlice(out, pos, " module=");
+    appendCrashSlice(out, pos, bt_module_path);
+    appendCrashChar(out, pos, '\n');
+}
+
 // Crash logger body. Everything is stack/bounded: no heap, CRT, threads, or
-// extra DLLs. A secondary fault is avoided by confirming the ESP region is
-// committed and readable with VirtualQuery before reading stack dwords.
+// extra DLLs. A secondary fault is avoided by confirming ESP and each EBP
+// frame-chain read are committed and readable with VirtualQuery first.
 fn writeCrashDiag(ep: *EXCEPTION_POINTERS) void {
     const rec = ep.record;
     const ctx = ep.context;
@@ -258,6 +294,20 @@ fn writeCrashDiag(ep: *EXCEPTION_POINTERS) void {
         }
     }
     appendCrashChar(out[0..], &pos, '\n');
+    var walk_ebp: u32 = ctx.Ebp;
+    var frame_i: usize = 0;
+    while (frame_i < BT_FRAMES_MAX) : (frame_i += 1) {
+        if (walk_ebp == 0 or walk_ebp > 0xFFFFFFFB) break;
+        var next_ebp: u32 = 0;
+        var ret_addr: u32 = 0;
+        if (!crashReadU32(walk_ebp, &next_ebp)) break;
+        if (!crashReadU32(walk_ebp + 4, &ret_addr)) break;
+        if (ret_addr == 0) break;
+        const digit: u8 = @intCast(u8, @intCast(u32, '0') + @intCast(u32, frame_i));
+        appendCrashBtFrame(out[0..], &pos, digit, ret_addr);
+        if (next_ebp == 0 or next_ebp <= walk_ebp) break;
+        walk_ebp = next_ebp;
+    }
     file_mod.writeAll("under_crash.txt", out[0..pos]) catch {};
 }
 

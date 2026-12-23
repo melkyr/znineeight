@@ -6,6 +6,7 @@ const gfx = @import("std_gfx.zig");
 const std_cell = @import("std_cell.zig");
 const render = @import("render_term.zig");
 const cell_surface = @import("cell_surface.zig");
+const under_diag = @import("under_diag.zig");
 
 const MAX_COLS: usize = 200;
 const MAX_ROWS: usize = 100;
@@ -48,18 +49,39 @@ fn prepare(g: *gfx.Gfx, changed: *bool) bool {
 // the mirror cells, and force every retained cell through the shared presenter.
 fn beginFull(g: *gfx.Gfx) void {
     _ = gfx.gfxBeginFrame(g);
+    under_diag.marker("cell_begin_full_after_gfx_begin_frame");
     gfx.gfxClear(g, 0);
+    under_diag.marker("cell_begin_full_after_gfx_clear");
     std_cell.surfaceInvalidateAll(&g_surf);
     gfx.gfxInvalidateAll(g);
+    under_diag.marker("cell_begin_full_after_invalidate_all");
 }
 
 pub fn paint(g: *gfx.Gfx, sc: *const render.Screen, off_col: u32,
     off_row: u32, full: bool) void {
     var changed: bool = false;
-    if (!prepare(g, &changed)) return;
-    if (full or changed) beginFull(g);
+    if (!prepare(g, &changed)) {
+        under_diag.marker("cell_paint_prepare_fail");
+        return;
+    }
+    under_diag.marker("cell_paint_after_prepare");
+    if (full or changed) {
+        under_diag.marker("cell_paint_before_begin_full");
+        beginFull(g);
+        under_diag.marker("cell_paint_after_begin_full");
+    } else {
+        under_diag.marker("cell_paint_skip_begin_full");
+    }
     cell_surface.paintScreen(&g_surf, sc, off_col, off_row);
-    _ = gfx.gfxPresentCells(g, &g_surf);
+    under_diag.marker("cell_paint_after_paint_screen");
+    under_diag.marker("cell_paint_before_present_cells");
+    const present_ok = gfx.gfxPresentCells(g, &g_surf);
+    if (present_ok) {
+        under_diag.marker("cell_present_ok");
+    } else {
+        under_diag.marker("cell_present_fail");
+    }
+    under_diag.marker("cell_paint_after_present_cells");
 }
 
 pub fn paintLine(g: *gfx.Gfx, line: []const u8) void {
