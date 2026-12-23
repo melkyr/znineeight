@@ -220,18 +220,31 @@ reopen.
 used by `sf/src/std_gfx_d3d7_pal.zig` and the alignment harness:
 
 - **Atlas constants/layout** — `D3D7_ATLAS_W=1024`, `D3D7_ATLAS_H=32`,
-  `D3D7_ATLAS_BYTES=65536` (64 KiB), `D3D7_GLYPH_W=8`, `D3D7_GLYPH_H=16`,
+  `D3D7_ATLAS_BYTES=65536` (64 KiB fallback), `D3D7_ATLAS_MAX_BYTES=131072`
+  (128 KiB A8), `D3D7_GLYPH_W=8`, `D3D7_GLYPH_H=16`,
   `D3D7_ATLAS_COLS=128`, `D3D7_ATLAS_SLOTS=256`, `D3D7_ASCII_COUNT=95`.
   `d3d7AtlasGlyphSlot(ch)` maps ASCII 32..126 to slots 0..94 (out-of-domain
   characters normalize to `'?'`, slot 31); `d3d7AtlasGlyphRect(ch)` returns
   the row-major 8×16 atlas rectangle (`x=(slot%128)*8`, `y=(slot/128)*16`).
-- **`d3d7AtlasAlphaFixup(dst, dst_stride, mask, mask_stride, w, h) bool`** —
+- **Runtime atlas formats** — `D3d7AtlasFormat` orders candidates
+  `a8r8g8b8`, `a4r4g4b4`, `a1r5g5b5`; `d3d7AtlasFormatName` returns
+  `a8r8g8b8`/`a4r4g4b4`/`a1r5g5b5`, `d3d7AtlasFormatBpp` returns `4/2/2`,
+  `d3d7AtlasFormatBytes` returns `131072/65536/65536`, and
+  `d3d7AtlasFormatDesc`/`d3d7AtlasFormatMatches` describe/match
+  `DDPF_RGB|DDPF_ALPHAPIXELS=0x41` with A8 32bpp
+  R`0x00FF0000`/G`0x0000FF00`/B`0x000000FF`/A`0xFF000000`, A4 16bpp
+  R`0x0F00`/G`0x00F0`/B`0x000F`/A`0xF000`, and A1 16bpp
+  R`0x7C00`/G`0x03E0`/B`0x001F`/A`0x8000`.
+- **`d3d7AtlasFixup(dst, dst_stride, mask, mask_stride, w, h, format) bool`** —
   converts a top-down 1bpp mask (MSB-first per byte, bit 1 = opaque glyph
-  pixel) into packed little-endian 16-bit A4R4G4B4 white-alpha pixels:
-  0xFFFF (opaque white) for bit 1, 0x0FFF (transparent white) for bit 0.
-  Honors arbitrary row strides, ignores mask bits past `w`, leaves dst padding
-  bytes untouched, and returns `false` for zero dimensions, short strides, or
-  short slices (overflow-safe bounds checks).
+  pixel) into packed little-endian white-alpha pixels for the selected format:
+  A8 on `0xFFFFFFFF` / off `0x00FFFFFF`, A4 on `0xFFFF` / off `0x0FFF`, A1 on
+  `0xFFFF` / off `0x7FFF` (white RGB `0x7FFF` + alpha `0x8000`). Honors
+  arbitrary row strides, ignores mask bits past `w`, leaves dst padding bytes
+  untouched, and returns `false` for zero dimensions, short strides, or short
+  slices (overflow-safe bounds checks). The legacy
+  `d3d7AtlasAlphaFixup(dst, dst_stride, mask, mask_stride, w, h) bool` remains
+  as the A4R4G4B4 compatibility wrapper with identical behavior/signature.
 - **`d3d7MaskRectHasContrast(mask, mask_stride, rect) bool`** — validates that
   the mask rectangle (for example a glyph cell) contains both set and clear
   bits, rejecting all-transparent/all-opaque degenerate masks used by the
@@ -309,7 +322,8 @@ used by `sf/src/std_gfx_d3d7_pal.zig` and the alignment harness:
   `d3d7TextureAllocDims(w, h, max_w, max_h, requires_pow2, out_w, out_h)`
   compute/validate allocated texture dimensions (160×144→256×256,
   1600×1200→2048×2048 with 2048 max; rejects overflow/zero/over-max).
-  `d3d7AtlasCapsOk(max_w, max_h)` checks the fixed 1024×32 atlas fits.
+  `d3d7AtlasCapsOk(max_w, max_h)` checks the runtime-selected 1024×32 atlas
+  fits.
 - **Render depth / acquisition** — `D3D7_RENDER_DEPTH_16=0x400`,
   `D3D7_RENDER_DEPTH_32=0x100`; `d3d7RenderDepthOk(mask, bits)` gates 16bpp
   565/cell and 32bpp BGRX/RGB32 targets from `GetCaps` RenderBitDepth.

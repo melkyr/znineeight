@@ -291,7 +291,8 @@ pub fn gfxCellSink(g: *Gfx, out: *std_present.CellSink) void;
   full-redraw fallback when unavailable) and `hardware_scale=false`;
   memory/glyph/GDI report both false. `glyph_cache` reports whether the active
   glyph presenter has the precomposed cache; the D3D7 cell presenter uses its
-  own 64 KiB alpha atlas instead.
+  own runtime-selected alpha atlas instead (A8R8G8B8 preferred 128 KiB;
+  verified A4R4G4B4/A1R5G5B5 64 KiB fallbacks).
 - **`gfxPresentCells`** compares `surface.generation` with the cell `Gfx`
   presenter generation; a mismatch force-invalidates the whole surface. It
   diffs the `std_cell` front/back, paints changed/forced runs through the
@@ -447,16 +448,31 @@ sections.
   dynamically loaded and no new Win9x import is required.
 - **Atlas** — one-time GDI 1bpp mask bake (SYSTEM_FIXED_FONT, ASCII 32..126)
   snapshotted with dynamically resolved `GetDIBits`, flipped top-down in the
-  4 KiB mask, then locked into a 1024×32 16bpp A4R4G4B4 texture (64 KiB, 256
-  8×16 slots, 95 ASCII used) through `std_present.d3d7AtlasAlphaFixup`.
-  `d3d7Lost` checks target/atlas/primary `IsLost`; `d3d7Restore` restores the
-  surfaces, re-uploads the atlas from the retained mask, and re-binds the
-  render target. The bake rejects a degenerate all-transparent/all-opaque `'A'`
-  glyph mask. Restore first unbinds the atlas texture, restores the surfaces,
-  re-uploads the atlas, then re-binds the render target, viewport and render
-  states and marks the target for clear/full repaint. Cleanup releases owned
-  device/atlas/target/ddraw resources and never releases borrowed
-  `ddraw7`/`primary`.
+  retained 4 KiB CPU mask, then runtime-selected into a 1024×32 texture (256
+  8×16 slots, 95 ASCII used) through `std_present.d3d7AtlasFixup`. Candidate
+  priority is A8R8G8B8 (128 KiB), A4R4G4B4 (64 KiB), A1R5G5B5 (64 KiB); each
+  candidate tries caps variants default `TEXTURE|3DDEVICE`, video
+  `TEXTURE|3DDEVICE|VIDEOMEMORY`, system `TEXTURE|3DDEVICE|SYSTEMMEMORY`,
+  creating a fresh surface and validating the returned `GetSurfaceDesc`
+  flags/bitcount/masks/dimensions before upload. Every trial then runs an
+  actual alpha-render self-test independent of `Z98_D3D7_ALPHA_BLEND_DIAG`:
+  forced normal alpha test (`ALPHATESTENABLE=1`, `ALPHAREF=0`,
+  `ALPHAFUNC=GREATER`, `ALPHABLENDENABLE=0`, MODULATE/TEXTURE/DIFFUSE stage,
+  point/clamp/no mips), bind trial surface, clear the 565 target black, draw
+  glyph `'A'` at 0,0 with actual `cw×ch` and white fg, then read back every
+  `cw×ch` target pixel against the baked mask (on=white 565 fg, off=black).
+  Any create/desc/upload/bind/draw/readback failure releases the trial and
+  tries the next caps/format; the first pass becomes the selected atlas format
+  and marks state dirty. `d3d7Lost` checks target/atlas/primary `IsLost`;
+  `d3d7Restore` unbinds and releases the old atlas, validates/restores
+  target/primary (and lost pixel texture), then reruns candidate
+  selection/upload/self-test from the retained mask before restoring
+  viewport/state and re-binding the chosen atlas, or returns false so the
+  caller falls back. The bake rejects a degenerate all-transparent/all-opaque
+  `'A'` glyph mask. If no candidate passes, open fails cleanly and the
+  existing `d3d7 -> glyph/CPU -> GDI -> memory` fallback applies with no fake
+  D3D7 presenter. Cleanup releases owned device/atlas/target/ddraw resources
+  and never releases borrowed `ddraw7`/`primary`.
 - **Host/cross guard** — every Win32/D3D7 body is `@isWindows()`-guarded; off
   Windows `d3d7Open` returns `Unavailable` and accessors are inert. The pure
   helper contract is covered by `repro/mi_matrix/stdlib_present_d3d7_xmod`;
@@ -693,8 +709,11 @@ sections.
   falls back without disturbing 565/cell). Pixel textures allocate POT
   dimensions when caps require POW2 and map UVs through the actual texture
   dimensions; max-texture/allocation failure returns false for fallback.
-  Glyph atlas is 1024×32 16bpp A4R4G4B4 = 64 KiB on CPU/GPU (256 8×16 slots,
-  95 ASCII used) plus the retained 4 KiB GDI mask used for restore/alignment.
+  Glyph atlas is runtime-selected 1024×32 with A8R8G8B8 preferred (128 KiB)
+  and verified A4R4G4B4/A1R5G5B5 fallbacks (64 KiB each) on CPU/GPU (256 8×16
+  slots, 95 ASCII used), selected per open by returned-desc validation and the
+  actual alpha-render self-test, plus the retained 4 KiB GDI mask used for
+  restore/alignment.
   D3D7 cell rendering uses actual GDI `cw/ch` metrics within `1..8 x 1..16`
   (active atlas subrect, cell quads, viewport/client, scroll plan); out-of-range
   metrics use glyph/CPU fallback. Vertex batches are bounded to 1024 quads /
@@ -722,7 +741,11 @@ sections.
   `ddraw7_query`, `QueryInterface IDirect3D7`, `CreateDevice HAL`,
   `SetRenderTarget`, `device_caps`, `SetViewport`, `CreateSurface`, and
   failure stages for config/cell_metrics/primary/target/atlas_caps/
-  render_depth16/atlas create/bake/upload) to the normal gfx output.
+  render_depth16/atlas bake and atlas selection failure) to the normal gfx
+  output. Atlas selection logs deterministic diag-only lines
+  `d3d7AtlasSelect fmt=<a8r8g8b8|a4r4g4b4|a1r5g5b5>
+  caps=<default|video|system> result=ok` or `result=fail reason=<create|desc|
+  upload|bind|selftest>`; with diag unset normal output is unchanged.
   `present_bench --d3d7-align`, `--d3d7-cell-check`, and
   `--d3d7-scroll-check` print `metrics cw=<n> ch=<n> buffer=<bw>x<bh>
   cell_range=1..8x1..16 atlas_metrics_ok=<0|1>` before gating; harness

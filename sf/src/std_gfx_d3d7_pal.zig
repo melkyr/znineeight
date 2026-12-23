@@ -9,10 +9,12 @@
 // (IID_IDirect3DHALDevice, 16bpp 565 offscreen render target), GetCaps
 // (MaxTexture/RenderBitDepth/texture caps), and SetRenderTarget; present is a
 // DD7 Blt offscreen->primary (no Flip, no back buffer, no CoInitialize). The
-// glyph atlas is a 1024x32 A4R4G4B4 texture (64 KiB, 256 8x16 slots, 95 ASCII
-// used) baked once through a GDI 1bpp mask then alpha-fixed up by the pure
-// std_present helper; actual cw/ch metrics (1..8 x 1..16) select the active
-// atlas subrect/cell quads/scroll geometry. Pixel textures allocate POT
+// glyph atlas is a runtime-selected 1024x32 texture (A8R8G8B8 preferred 128 KiB;
+// verified A4R4G4B4/A1R5G5B5 64 KiB fallbacks, 256 8x16 slots, 95 ASCII used)
+// baked once through a GDI 1bpp mask, then per-open candidate CreateSurface +
+// desc validation + format fixup upload + actual alpha-render self-test;
+// actual cw/ch metrics (1..8 x 1..16) select the active atlas subrect/cell
+// quads/scroll geometry. Pixel textures allocate POT
 // dimensions when caps require POW2 and map UVs by actual texture dims.
 // Caller-owned ddraw7/primary may be borrowed from the cell Gfx; null config
 // fields create and own them dynamically.
@@ -63,6 +65,7 @@ pub const D3d7State = struct {
     cell_w: u32,
     cell_h: u32,
     atlas: *void,
+    atlas_format: std_present.D3d7AtlasFormat,
     pix_tex: *void,
     pix_w: u32,
     pix_h: u32,
@@ -1078,6 +1081,7 @@ fn resetState() void {
     s.cell_w = 0;
     s.cell_h = 0;
     s.atlas = nullVoid();
+    s.atlas_format = .a8r8g8b8;
     s.pix_tex = nullVoid();
     s.pix_w = 0;
     s.pix_h = 0;
@@ -1279,28 +1283,85 @@ fn makeTarget(s: *D3d7State, w: u32, h: u32, rgb32: bool) *void {
     return nullVoid();
 }
 
-fn makeAtlasSurface(s: *D3d7State) *void {
+fn atlasFormatAt(idx: u32) std_present.D3d7AtlasFormat {
+    if (idx == 0) return .a8r8g8b8;
+    if (idx == 1) return .a4r4g4b4;
+    return .a1r5g5b5;
+}
+
+fn atlasCapsAt(idx: u32) u32 {
+    if (idx == 0) return DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE;
+    if (idx == 1) {
+        return DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE | DDSCAPS_VIDEOMEMORY;
+    }
+    return DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE | DDSCAPS_SYSTEMMEMORY;
+}
+
+fn atlasCapsName(idx: u32) []const u8 {
+    if (idx == 0) {
+        var s: []const u8 = "default";
+        return s;
+    }
+    if (idx == 1) {
+        var s: []const u8 = "video";
+        return s;
+    }
+    var s: []const u8 = "system";
+    return s;
+}
+
+fn logAtlasSelect(format: std_present.D3d7AtlasFormat, caps_name: []const u8,
+    ok: bool, reason: []const u8) void {
+    if (!@isWindows()) return;
+    if (!d3d7LogEnabled()) return;
+    var buf: [160]u8 = undefined;
+    var pos: usize = 0;
+    appendDiagAscii(buf[0..], &pos, "d3d7AtlasSelect fmt=");
+    appendDiagAscii(buf[0..], &pos, std_present.d3d7AtlasFormatName(format));
+    appendDiagAscii(buf[0..], &pos, " caps=");
+    appendDiagAscii(buf[0..], &pos, caps_name);
+    appendDiagAscii(buf[0..], &pos, " result=");
+    if (ok) {
+        appendDiagAscii(buf[0..], &pos, "ok");
+    } else {
+        appendDiagAscii(buf[0..], &pos, "fail reason=");
+        appendDiagAscii(buf[0..], &pos, reason);
+    }
+    logD3d7Line(buf[0..pos]);
+}
+
+fn makeAtlasTrial(s: *D3d7State, format: std_present.D3d7AtlasFormat,
+    caps: u32) *void {
     if (@isWindows()) {
         var ddsd = zeroDesc();
         ddsd.dwFlags = DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH | DDSD_PIXELFORMAT;
         ddsd.dwHeight = ATLAS_H;
         ddsd.dwWidth = ATLAS_W;
         ddsd.pfSize = 32;
-        ddsd.pfFlags = DDPF_RGB | DDPF_ALPHAPIXELS;
-        ddsd.pfBitCount = 16;
-        ddsd.pfRMask = 0x0F00;
-        ddsd.pfGMask = 0x00F0;
-        ddsd.pfBMask = 0x000F;
-        ddsd.pfAMask = 0xF000;
-        ddsd.ddsCaps.dwCaps = DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE;
-        var surf = createSurface(s, &ddsd);
-        if (isNull(surf)) {
-            ddsd.ddsCaps.dwCaps = DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE | DDSCAPS_SYSTEMMEMORY;
-            surf = createSurface(s, &ddsd);
-        }
-        return surf;
+        const pf = std_present.d3d7AtlasFormatDesc(format);
+        ddsd.pfFlags = pf.flags;
+        ddsd.pfBitCount = pf.bit_count;
+        ddsd.pfRMask = pf.r_mask;
+        ddsd.pfGMask = pf.g_mask;
+        ddsd.pfBMask = pf.b_mask;
+        ddsd.pfAMask = pf.a_mask;
+        ddsd.ddsCaps.dwCaps = caps;
+        return createSurface(s, &ddsd);
     }
     return nullVoid();
+}
+
+fn atlasTrialDescOk(format: std_present.D3d7AtlasFormat, surf: *void) bool {
+    if (@isWindows()) {
+        var desc = zeroDesc();
+        if (surfaceVtbl(surf).GetSurfaceDesc(surf,
+            @ptrCast(*void, &desc)) != S_OK) return false;
+        if (desc.dwWidth != ATLAS_W or desc.dwHeight != ATLAS_H) return false;
+        return std_present.d3d7AtlasFormatMatches(format, desc.pfFlags,
+            desc.pfBitCount, desc.pfRMask, desc.pfGMask, desc.pfBMask,
+            desc.pfAMask);
+    }
+    return false;
 }
 
 // --- GDI 1bpp mask bake + atlas upload -------------------------------------
@@ -1399,35 +1460,197 @@ fn bakeMask(s: *D3d7State) bool {
     return false;
 }
 
-fn uploadAtlas(s: *D3d7State) bool {
+fn uploadAtlasSurface(s: *D3d7State, surf: *void,
+    format: std_present.D3d7AtlasFormat) bool {
     if (@isWindows()) {
-        if (!s.mask_ok) return false;
+        if (!s.mask_ok or isNull(surf)) return false;
         var desc = zeroDesc();
-        var hr = surfaceVtbl(s.atlas).Lock(s.atlas, nullVoid(),
+        var hr = surfaceVtbl(surf).Lock(surf, nullVoid(),
             @ptrCast(*void, &desc), DDLOCK_WAIT | DDLOCK_WRITEONLY, nullVoid());
         if (hr != S_OK) return false;
         if (isNull(desc.lpSurface)) {
-            _ = surfaceVtbl(s.atlas).Unlock(s.atlas, nullVoid());
+            _ = surfaceVtbl(surf).Unlock(surf, nullVoid());
             return false;
         }
         var ok = false;
-        if (desc.lPitch >= 2048 and desc.lPitch <= 65536) {
-            const len: usize = @intCast(usize, desc.lPitch) * ATLAS_H;
+        const min_pitch: u32 = ATLAS_W *
+            std_present.d3d7AtlasFormatBpp(format);
+        if (desc.lPitch >= min_pitch and desc.lPitch <= 65536) {
+            const len: usize = @intCast(usize, desc.lPitch) *
+                @intCast(usize, ATLAS_H);
             const dstp: [*]u8 = @ptrCast([*]u8, desc.lpSurface);
-            ok = std_present.d3d7AtlasAlphaFixup(dstp[0..len], desc.lPitch,
-                s.mask[0..ATLAS_MASK_BYTES], ATLAS_MASK_STRIDE, ATLAS_W, ATLAS_H);
+            ok = std_present.d3d7AtlasFixup(dstp[0..len], desc.lPitch,
+                s.mask[0..ATLAS_MASK_BYTES], ATLAS_MASK_STRIDE, ATLAS_W,
+                ATLAS_H, format);
         }
-        hr = surfaceVtbl(s.atlas).Unlock(s.atlas, nullVoid());
+        hr = surfaceVtbl(surf).Unlock(surf, nullVoid());
         return ok and hr == S_OK;
+    }
+    return false;
+}
+
+fn uploadAtlas(s: *D3d7State) bool {
+    if (@isWindows()) {
+        if (isNull(s.atlas)) return false;
+        return uploadAtlasSurface(s, s.atlas, s.atlas_format);
+    }
+    return false;
+}
+
+fn atlasSelfTest(s: *D3d7State, test_target: *void) bool {
+    if (@isWindows()) {
+        if (isNull(s.device) or isNull(test_target)) return false;
+        if (!applyStateWithDiag(s, false)) return false;
+        const cw: u32 = s.cell_w;
+        const ch: u32 = s.cell_h;
+        if (cw == 0 or ch == 0 or cw > 8 or ch > 16) return false;
+        var q: std_present.D3d7Quad = undefined;
+        const q_ok = std_present.d3d7GlyphQuadMetrics(&q, 'A',
+            0, 0, @intCast(i32, cw), @intCast(i32, ch), cw, ch,
+            std_present.d3d7Diffuse(0x00FFFFFF, 255));
+        if (!q_ok) return false;
+        var tris: [6]std_present.D3d7Vertex = undefined;
+        std_present.d3d7QuadTriangles(&q, &tris);
+        const dev = device7Vtbl(s.device);
+        if (dev.BeginScene(s.device) != S_OK) return false;
+        var ok = true;
+        const black = std_present.d3d7Diffuse(0, 255);
+        if (dev.Clear(s.device, 0, nullVoid(), D3DCLEAR_TARGET, black,
+            1.0, 0) != S_OK) ok = false;
+        if (ok) {
+            if (dev.DrawPrimitive(s.device, D3DPT_TRIANGLELIST,
+                std_present.D3D7_FVF, @ptrCast(*void, &tris[0]), 6, 0) != S_OK) {
+                ok = false;
+            }
+        }
+        if (dev.EndScene(s.device) != S_OK) ok = false;
+        if (!ok) return false;
+        const stride: u32 = cw * 2;
+        const need: usize = @intCast(usize, stride) * @intCast(usize, ch);
+        if (need > 256) return false;
+        var out: [256]u8 = undefined;
+        if (!readSurfaceRectBpp(s, test_target, 0, 0, cw, ch, 2,
+            out[0..need], stride)) return false;
+        const rect = std_present.d3d7AtlasGlyphActiveRect('A', cw, ch);
+        if (rect.w != cw or rect.h != ch) return false;
+        const fg: u16 = std_present.d3d7Rgb565(0x00FFFFFF);
+        var y: u32 = 0;
+        while (y < ch) : (y += 1) {
+            const my: u32 = rect.y + y;
+            const mrow: usize = @intCast(usize, my) *
+                @intCast(usize, ATLAS_MASK_STRIDE);
+            var x: u32 = 0;
+            while (x < cw) : (x += 1) {
+                const mx: u32 = rect.x + x;
+                const mbyte: u8 = s.mask[mrow +
+                    @intCast(usize, mx >> 3)];
+                const on: bool = (@intCast(u32, mbyte) &
+                    (0x80 >> (mx & 7))) != 0;
+                const expect: u16 = if (on) fg else 0;
+                const off: usize = @intCast(usize, y * stride + x * 2);
+                const got: u16 = @intCast(u16, out[off]) |
+                    (@intCast(u16, out[off + 1]) << 8);
+                if (got != expect) return false;
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+fn selectAtlas(s: *D3d7State) bool {
+    if (@isWindows()) {
+        if (isNull(s.device) or isNull(s.dd7) or isNull(s.target)) return false;
+        if (!s.mask_ok) return false;
+        var temp_target: *void = nullVoid();
+        var test_target: *void = s.target;
+        if (s.target_rgb32) {
+            temp_target = makeTarget(s, s.client_w, s.client_h, false);
+            if (isNull(temp_target)) return false;
+            test_target = temp_target;
+        }
+        const dev = device7Vtbl(s.device);
+        if (dev.SetRenderTarget(s.device, test_target, 0) != S_OK) {
+            if (!isNull(temp_target)) releaseSurface(temp_target);
+            return false;
+        }
+        if (!applyViewport(s)) {
+            _ = dev.SetRenderTarget(s.device, s.target, 0);
+            if (!isNull(temp_target)) releaseSurface(temp_target);
+            return false;
+        }
+        var chosen: *void = nullVoid();
+        var chosen_format: std_present.D3d7AtlasFormat = .a8r8g8b8;
+        var fi: u32 = 0;
+        while (fi < 3 and isNull(chosen)) : (fi += 1) {
+            const format = atlasFormatAt(fi);
+            var ci: u32 = 0;
+            while (ci < 3 and isNull(chosen)) : (ci += 1) {
+                const caps = atlasCapsAt(ci);
+                const caps_name = atlasCapsName(ci);
+                const surf = makeAtlasTrial(s, format, caps);
+                if (isNull(surf)) {
+                    logAtlasSelect(format, caps_name, false, "create");
+                } else {
+                    var ok = true;
+                    var reason: []const u8 = "";
+                    if (!atlasTrialDescOk(format, surf)) {
+                        ok = false;
+                        reason = "desc";
+                    }
+                    if (ok and !uploadAtlasSurface(s, surf, format)) {
+                        ok = false;
+                        reason = "upload";
+                    }
+                    if (ok) {
+                        if (dev.SetTexture(s.device, 0, surf) != S_OK) {
+                            ok = false;
+                            reason = "bind";
+                        }
+                    }
+                    if (ok and !atlasSelfTest(s, test_target)) {
+                        ok = false;
+                        reason = "selftest";
+                    }
+                    _ = dev.SetTexture(s.device, 0, nullVoid());
+                    if (ok) {
+                        chosen = surf;
+                        chosen_format = format;
+                        logAtlasSelect(format, caps_name, true, "");
+                    } else {
+                        releaseSurface(surf);
+                        logAtlasSelect(format, caps_name, false, reason);
+                    }
+                }
+            }
+        }
+        const target_restored =
+            dev.SetRenderTarget(s.device, s.target, 0) == S_OK;
+        if (!isNull(temp_target)) releaseSurface(temp_target);
+        s.state_dirty = true;
+        if (!target_restored) {
+            if (!isNull(chosen)) releaseSurface(chosen);
+            return false;
+        }
+        if (!isNull(chosen)) {
+            s.atlas = chosen;
+            s.atlas_format = chosen_format;
+            return true;
+        }
+        s.atlas_format = .a8r8g8b8;
+        return false;
     }
     return false;
 }
 
 // --- state / present --------------------------------------------------------
 fn applyState(s: *D3d7State) bool {
+    return applyStateWithDiag(s, d3d7AlphaBlendDiagEnabled());
+}
+
+fn applyStateWithDiag(s: *D3d7State, alpha_blend_diag: bool) bool {
     if (@isWindows()) {
         const dev = device7Vtbl(s.device);
-        const alpha_blend_diag = d3d7AlphaBlendDiagEnabled();
         var ok = true;
 
         if (dev.SetRenderState(s.device, D3DRS_TEXTUREPERSPECTIVE, 0) != S_OK) ok = false;
@@ -1807,19 +2030,13 @@ fn openWindows(cfg: *const D3d7Config) D3d7Error!D3d7 {
         return error.DeviceFailed;
     }
 
-    s.atlas = makeAtlasSurface(s);
-    if (isNull(s.atlas)) {
-        logD3d7Line("d3d7Open failed stage=atlas_create");
-        cleanupState();
-        return error.SurfaceFailed;
-    }
     if (!bakeMask(s)) {
         logD3d7Line("d3d7Open failed stage=atlas_bake_mask");
         cleanupState();
         return error.SurfaceFailed;
     }
-    if (!uploadAtlas(s)) {
-        logD3d7Line("d3d7Open failed stage=atlas_upload");
+    if (!selectAtlas(s)) {
+        logD3d7Line("d3d7Open failed stage=atlas_create");
         cleanupState();
         return error.SurfaceFailed;
     }
@@ -1892,22 +2109,26 @@ pub fn d3d7Restore(d: D3d7) bool {
         if (!isNull(s.device)) {
             _ = device7Vtbl(s.device).SetTexture(s.device, 0, nullVoid());
         }
+        releaseSurface(s.atlas);
+        s.atlas = nullVoid();
+        s.atlas_format = .a8r8g8b8;
         var ok = true;
         if (surfaceVtbl(s.target).Restore(s.target) != S_OK) ok = false;
-        if (surfaceVtbl(s.atlas).Restore(s.atlas) != S_OK) ok = false;
         if (surfaceVtbl(s.primary).Restore(s.primary) != S_OK) ok = false;
         if (!isNull(s.pix_tex) and surfaceLost(s.pix_tex)) {
             if (surfaceVtbl(s.pix_tex).Restore(s.pix_tex) != S_OK and
                 surfaceLost(s.pix_tex)) ok = false;
         }
         if (!ok) return false;
-        if (!uploadAtlas(s)) return false;
-        if (!isNull(s.device)) {
-            if (device7Vtbl(s.device).SetRenderTarget(s.device, s.target, 0) != S_OK) return false;
-            if (!applyViewport(s)) return false;
-            if (!applyState(s)) return false;
-            if (device7Vtbl(s.device).SetTexture(s.device, 0, s.atlas) != S_OK) return false;
-        }
+        if (surfaceLost(s.target) or surfaceLost(s.primary)) return false;
+        if (isNull(s.device)) return false;
+        if (device7Vtbl(s.device).SetRenderTarget(s.device, s.target, 0) != S_OK) return false;
+        if (!applyViewport(s)) return false;
+        if (!selectAtlas(s)) return false;
+        if (device7Vtbl(s.device).SetRenderTarget(s.device, s.target, 0) != S_OK) return false;
+        if (!applyViewport(s)) return false;
+        if (!applyState(s)) return false;
+        if (device7Vtbl(s.device).SetTexture(s.device, 0, s.atlas) != S_OK) return false;
         s.state_dirty = false;
         s.need_clear = true;
         s.pix_need_clear = true;
@@ -2836,10 +3057,10 @@ pub fn d3d7AtlasMask(d: D3d7) []const u8 {
     return g_state.mask[0..0];
 }
 
-fn readTargetRectBpp(s: *D3d7State, px: u32, py: u32, w: u32, h: u32,
-    bpp: u32, out: []u8, out_stride: u32) bool {
+fn readSurfaceRectBpp(s: *D3d7State, surf: *void, px: u32, py: u32,
+    w: u32, h: u32, bpp: u32, out: []u8, out_stride: u32) bool {
     if (!@isWindows()) return false;
-    if (isNull(s.target)) return false;
+    if (isNull(surf)) return false;
     if (w == 0 or h == 0 or bpp == 0) return false;
     const row_bytes: u64 = @intCast(u64, w) * @intCast(u64, bpp);
     if (@intCast(u64, out_stride) < row_bytes) return false;
@@ -2848,11 +3069,11 @@ fn readTargetRectBpp(s: *D3d7State, px: u32, py: u32, w: u32, h: u32,
     if (@intCast(u64, px) + @intCast(u64, w) > @intCast(u64, s.client_w)) return false;
     if (@intCast(u64, py) + @intCast(u64, h) > @intCast(u64, s.client_h)) return false;
     var desc = zeroDesc();
-    var hr = surfaceVtbl(s.target).Lock(s.target, nullVoid(),
+    var hr = surfaceVtbl(surf).Lock(surf, nullVoid(),
         @ptrCast(*void, &desc), DDLOCK_WAIT | DDLOCK_READONLY, nullVoid());
     if (hr != S_OK) return false;
     if (isNull(desc.lpSurface)) {
-        _ = surfaceVtbl(s.target).Unlock(s.target, nullVoid());
+        _ = surfaceVtbl(surf).Unlock(surf, nullVoid());
         return false;
     }
     var copy_ok = true;
@@ -2874,8 +3095,14 @@ fn readTargetRectBpp(s: *D3d7State, px: u32, py: u32, w: u32, h: u32,
             }
         }
     }
-    hr = surfaceVtbl(s.target).Unlock(s.target, nullVoid());
+    hr = surfaceVtbl(surf).Unlock(surf, nullVoid());
     return copy_ok and hr == S_OK;
+}
+
+fn readTargetRectBpp(s: *D3d7State, px: u32, py: u32, w: u32, h: u32,
+    bpp: u32, out: []u8, out_stride: u32) bool {
+    return readSurfaceRectBpp(s, s.target, px, py, w, h, bpp, out,
+        out_stride);
 }
 
 fn readTargetRect(s: *D3d7State, px: u32, py: u32, w: u32, h: u32,

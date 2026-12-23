@@ -1,16 +1,17 @@
 // stdlib_present_d3d7_xmod — pure std_present D3D7 helper contract.
 //
-// Covers D3D7 atlas constants/layout, 1bpp mask -> A4R4G4B4 white-alpha
-// fixup (exact pixels, strides, edge clipping, bounds), quad/vertex geometry
-// including the D3D7 half-pixel convention and single-glyph atlas UVs,
-// selection/fallback/status helpers, and resource-cleanup/error mapping.
+// Covers D3D7 atlas constants/layout, runtime A8/A4/A1 format descriptors and
+// 1bpp mask -> white-alpha fixup (exact pixels, strides, edge clipping,
+// bounds), quad/vertex geometry including the D3D7 half-pixel convention and
+// single-glyph atlas UVs, selection/fallback/status helpers, and
+// resource-cleanup/error mapping.
 //
 // GREEN: deterministic stdout `present d3d7 ok\n` (RUNRC=0).
 const std = @import("std");
 const std_present = @import("std_present.zig");
 const std_cell = @import("std_cell.zig");
 
-var g_atlas_dst: [65536]u8 = undefined;
+var g_atlas_dst: [131072]u8 = undefined;
 var g_atlas_mask: [4096]u8 = undefined;
 
 fn ck(cond: bool, what: []const u8) void {
@@ -40,6 +41,13 @@ fn pixelEq(dst: []const u8, stride: u32, x: u32, y: u32, lo: u8, hi: u8) bool {
     return off + 1 < dst.len and dst[off] == lo and dst[off + 1] == hi;
 }
 
+fn pixelEq4(dst: []const u8, stride: u32, x: u32, y: u32,
+    b0: u8, b1: u8, b2: u8, b3: u8) bool {
+    const off: usize = @intCast(usize, y * stride + x * 4);
+    return off + 3 < dst.len and dst[off] == b0 and dst[off + 1] == b1 and
+        dst[off + 2] == b2 and dst[off + 3] == b3;
+}
+
 fn vertexEq(a: *const std_present.D3d7Vertex, b: *const std_present.D3d7Vertex) bool {
     return a.x == b.x and a.y == b.y and a.z == b.z and a.rhw == b.rhw and
         a.diffuse == b.diffuse and a.u == b.u and a.v == b.v;
@@ -49,6 +57,8 @@ fn testConstants() void {
     ck(std_present.D3D7_ATLAS_W == 1024, "atlas width");
     ck(std_present.D3D7_ATLAS_H == 32, "atlas height");
     ck(std_present.D3D7_ATLAS_BYTES == 65536, "atlas bytes");
+    ck(std_present.D3D7_ATLAS_MAX_BYTES == 131072, "atlas max bytes");
+    ck(std_present.D3D7_PIXELFORMAT_ALPHAPIXELS == 0x41, "pixelformat flags");
     ck(std_present.D3D7_GLYPH_W == 8, "glyph width");
     ck(std_present.D3D7_GLYPH_H == 16, "glyph height");
     ck(std_present.D3D7_ATLAS_COLS == 128, "atlas cols");
@@ -62,6 +72,9 @@ fn testConstants() void {
     ck(std_present.D3D7_ATLAS_BYTES ==
         @intCast(usize, std_present.D3D7_ATLAS_W) *
         @intCast(usize, std_present.D3D7_ATLAS_H) * 2, "atlas byte product");
+    ck(std_present.D3D7_ATLAS_MAX_BYTES ==
+        @intCast(usize, std_present.D3D7_ATLAS_W) *
+        @intCast(usize, std_present.D3D7_ATLAS_H) * 4, "atlas max byte product");
     ck(std_present.D3D7_ATLAS_SLOTS ==
         @intCast(usize, std_present.D3D7_ATLAS_COLS) *
         @intCast(usize, std_present.D3D7_ATLAS_H / std_present.D3D7_GLYPH_H), "slot product");
@@ -88,6 +101,177 @@ fn testGlyphLayout() void {
     ck(rn.x == 248 and rn.y == 0, "rect invalid normalizes");
     ck(ra.x + ra.w <= std_present.D3D7_ATLAS_W, "rect in atlas width");
     ck(ra.y + ra.h <= std_present.D3D7_ATLAS_H, "rect in atlas height");
+}
+
+fn testAtlasFormats() void {
+    ck(@enumToInt(std_present.D3d7AtlasFormat.a8r8g8b8) == 0, "format order a8");
+    ck(@enumToInt(std_present.D3d7AtlasFormat.a4r4g4b4) == 1, "format order a4");
+    ck(@enumToInt(std_present.D3d7AtlasFormat.a1r5g5b5) == 2, "format order a1");
+    ck(strEq(std_present.d3d7AtlasFormatName(.a8r8g8b8), "a8r8g8b8"),
+        "format name a8");
+    ck(strEq(std_present.d3d7AtlasFormatName(.a4r4g4b4), "a4r4g4b4"),
+        "format name a4");
+    ck(strEq(std_present.d3d7AtlasFormatName(.a1r5g5b5), "a1r5g5b5"),
+        "format name a1");
+    ck(std_present.d3d7AtlasFormatBpp(.a8r8g8b8) == 4, "format bpp a8");
+    ck(std_present.d3d7AtlasFormatBpp(.a4r4g4b4) == 2, "format bpp a4");
+    ck(std_present.d3d7AtlasFormatBpp(.a1r5g5b5) == 2, "format bpp a1");
+    ck(std_present.d3d7AtlasFormatBytes(.a8r8g8b8) == 131072,
+        "format bytes a8");
+    ck(std_present.d3d7AtlasFormatBytes(.a4r4g4b4) == 65536,
+        "format bytes a4");
+    ck(std_present.d3d7AtlasFormatBytes(.a1r5g5b5) == 65536,
+        "format bytes a1");
+    var fi: u32 = 0;
+    while (fi < 3) : (fi += 1) {
+        const fmt: std_present.D3d7AtlasFormat = if (fi == 0)
+            .a8r8g8b8 else if (fi == 1) .a4r4g4b4 else .a1r5g5b5;
+        ck(std_present.d3d7AtlasFormatBytes(fmt) ==
+            @intCast(usize, std_present.D3D7_ATLAS_W) *
+            @intCast(usize, std_present.D3D7_ATLAS_H) *
+            @intCast(usize, std_present.d3d7AtlasFormatBpp(fmt)),
+            "format byte product");
+    }
+
+    const da8 = std_present.d3d7AtlasFormatDesc(.a8r8g8b8);
+    ck(da8.flags == 0x41 and da8.bit_count == 32, "desc a8 flags/bits");
+    ck(da8.r_mask == 0x00FF0000 and da8.g_mask == 0x0000FF00 and
+        da8.b_mask == 0x000000FF and da8.a_mask == 0xFF000000, "desc a8 masks");
+    const da4 = std_present.d3d7AtlasFormatDesc(.a4r4g4b4);
+    ck(da4.flags == 0x41 and da4.bit_count == 16, "desc a4 flags/bits");
+    ck(da4.r_mask == 0x0F00 and da4.g_mask == 0x00F0 and
+        da4.b_mask == 0x000F and da4.a_mask == 0xF000, "desc a4 masks");
+    const da1 = std_present.d3d7AtlasFormatDesc(.a1r5g5b5);
+    ck(da1.flags == 0x41 and da1.bit_count == 16, "desc a1 flags/bits");
+    ck(da1.r_mask == 0x7C00 and da1.g_mask == 0x03E0 and
+        da1.b_mask == 0x001F and da1.a_mask == 0x8000, "desc a1 masks");
+
+    ck(std_present.d3d7AtlasFormatMatches(.a8r8g8b8, 0x41, 32,
+        0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000), "match a8");
+    ck(std_present.d3d7AtlasFormatMatches(.a4r4g4b4, 0x41, 16,
+        0x0F00, 0x00F0, 0x000F, 0xF000), "match a4");
+    ck(std_present.d3d7AtlasFormatMatches(.a1r5g5b5, 0x41, 16,
+        0x7C00, 0x03E0, 0x001F, 0x8000), "match a1");
+    ck(!std_present.d3d7AtlasFormatMatches(.a8r8g8b8, 0x40, 32,
+        0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000), "match reject flags");
+    ck(!std_present.d3d7AtlasFormatMatches(.a4r4g4b4, 0x41, 16,
+        0x0F00, 0x00F0, 0x000F, 0x0000), "match reject mask");
+    ck(!std_present.d3d7AtlasFormatMatches(.a1r5g5b5, 0x41, 32,
+        0x7C00, 0x03E0, 0x001F, 0x8000), "match reject bitcount");
+    ck(!std_present.d3d7AtlasFormatMatches(.a8r8g8b8, 0x41, 16,
+        0x0F00, 0x00F0, 0x000F, 0xF000), "match reject cross format");
+}
+
+fn testAtlasFixupFormats() void {
+    var dst: [128]u8 = undefined;
+    var mask: [16]u8 = undefined;
+
+    fillBytes(dst[0..], 0xAA);
+    fillBytes(mask[0..], 0x00);
+    mask[0] = 0x80;
+    mask[1] = 0xFF;
+    ck(std_present.d3d7AtlasFixup(dst[0..64], 32, mask[0..2], 1, 8, 2,
+        .a8r8g8b8), "fixup a8 basic ok");
+    ck(pixelEq4(dst[0..64], 32, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF),
+        "fixup a8 opaque");
+    ck(pixelEq4(dst[0..64], 32, 1, 0, 0xFF, 0xFF, 0xFF, 0x00),
+        "fixup a8 transparent");
+    ck(pixelEq4(dst[0..64], 32, 0, 1, 0xFF, 0xFF, 0xFF, 0xFF),
+        "fixup a8 row1 opaque");
+    ck(pixelEq4(dst[0..64], 32, 7, 1, 0xFF, 0xFF, 0xFF, 0xFF),
+        "fixup a8 row1 last");
+
+    fillBytes(dst[0..], 0xAA);
+    fillBytes(mask[0..], 0x00);
+    mask[0] = 0x80;
+    mask[1] = 0x40;
+    ck(std_present.d3d7AtlasFixup(dst[0..48], 12, mask[0..2], 1, 2, 2,
+        .a8r8g8b8), "fixup a8 stride ok");
+    ck(pixelEq4(dst[0..48], 12, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF),
+        "fixup a8 stride x0");
+    ck(pixelEq4(dst[0..48], 12, 1, 0, 0xFF, 0xFF, 0xFF, 0x00),
+        "fixup a8 stride x1");
+    ck(pixelEq4(dst[0..48], 12, 0, 1, 0xFF, 0xFF, 0xFF, 0x00),
+        "fixup a8 stride row1 x0");
+    ck(pixelEq4(dst[0..48], 12, 1, 1, 0xFF, 0xFF, 0xFF, 0xFF),
+        "fixup a8 stride row1 x1");
+    ck(dst[8] == 0xAA and dst[11] == 0xAA and dst[20] == 0xAA and
+        dst[23] == 0xAA, "fixup a8 stride padding untouched");
+
+    fillBytes(dst[0..], 0xAA);
+    fillBytes(mask[0..], 0x00);
+    mask[0] = 0x80;
+    mask[1] = 0xFF;
+    ck(std_present.d3d7AtlasFixup(dst[0..32], 16, mask[0..2], 1, 8, 2,
+        .a1r5g5b5), "fixup a1 basic ok");
+    ck(pixelEq(dst[0..32], 16, 0, 0, 0xFF, 0xFF), "fixup a1 opaque");
+    ck(pixelEq(dst[0..32], 16, 1, 0, 0xFF, 0x7F), "fixup a1 transparent");
+    ck(pixelEq(dst[0..32], 16, 0, 1, 0xFF, 0xFF), "fixup a1 row1");
+
+    fillBytes(dst[0..], 0xAA);
+    fillBytes(mask[0..], 0x00);
+    mask[0] = 0x80;
+    mask[1] = 0x40;
+    ck(std_present.d3d7AtlasFixup(dst[0..32], 6, mask[0..2], 1, 2, 2,
+        .a1r5g5b5), "fixup a1 stride ok");
+    ck(pixelEq(dst[0..32], 6, 0, 0, 0xFF, 0xFF), "fixup a1 stride x0");
+    ck(pixelEq(dst[0..32], 6, 1, 0, 0xFF, 0x7F), "fixup a1 stride x1");
+    ck(pixelEq(dst[0..32], 6, 0, 1, 0xFF, 0x7F), "fixup a1 stride row1 x0");
+    ck(pixelEq(dst[0..32], 6, 1, 1, 0xFF, 0xFF), "fixup a1 stride row1 x1");
+    ck(dst[4] == 0xAA and dst[5] == 0xAA and dst[10] == 0xAA and
+        dst[11] == 0xAA, "fixup a1 stride padding untouched");
+
+    fillBytes(dst[0..], 0xAA);
+    fillBytes(mask[0..], 0x00);
+    mask[0] = 0x80;
+    mask[1] = 0x40;
+    ck(std_present.d3d7AtlasFixup(dst[0..32], 6, mask[0..2], 1, 2, 2,
+        .a4r4g4b4), "fixup a4 stride ok");
+    ck(pixelEq(dst[0..32], 6, 0, 0, 0xFF, 0xFF), "fixup a4 stride x0");
+    ck(pixelEq(dst[0..32], 6, 1, 0, 0xFF, 0x0F), "fixup a4 stride x1");
+    ck(pixelEq(dst[0..32], 6, 0, 1, 0xFF, 0x0F), "fixup a4 stride row1 x0");
+    ck(pixelEq(dst[0..32], 6, 1, 1, 0xFF, 0xFF), "fixup a4 stride row1 x1");
+
+    fillBytes(g_atlas_dst[0..], 0xAA);
+    fillBytes(g_atlas_mask[0..], 0x00);
+    g_atlas_mask[0] = 0x80;
+    g_atlas_mask[128] = 0x80;
+    ck(std_present.d3d7AtlasFixup(g_atlas_dst[0..], 4096,
+        g_atlas_mask[0..], 128, 1024, 32, .a8r8g8b8),
+        "fixup full atlas a8 ok");
+    ck(pixelEq4(g_atlas_dst[0..], 4096, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF),
+        "fixup full atlas a8 top-left");
+    ck(pixelEq4(g_atlas_dst[0..], 4096, 1, 0, 0xFF, 0xFF, 0xFF, 0x00),
+        "fixup full atlas a8 x1");
+    ck(pixelEq4(g_atlas_dst[0..], 4096, 0, 1, 0xFF, 0xFF, 0xFF, 0xFF),
+        "fixup full atlas a8 row1");
+    ck(pixelEq4(g_atlas_dst[0..], 4096, 0, 2, 0xFF, 0xFF, 0xFF, 0x00),
+        "fixup full atlas a8 row2");
+    ck(pixelEq4(g_atlas_dst[0..], 4096, 1023, 31, 0xFF, 0xFF, 0xFF, 0x00),
+        "fixup full atlas a8 bottom-right");
+
+    fillBytes(dst[0..], 0xAA);
+    fillBytes(mask[0..], 0x00);
+    ck(!std_present.d3d7AtlasFixup(dst[0..32], 32, mask[0..2], 1, 0, 2,
+        .a8r8g8b8), "fixup a8 reject zero width");
+    ck(!std_present.d3d7AtlasFixup(dst[0..32], 32, mask[0..2], 1, 8, 0,
+        .a8r8g8b8), "fixup a8 reject zero height");
+    ck(!std_present.d3d7AtlasFixup(dst[0..32], 28, mask[0..2], 1, 8, 2,
+        .a8r8g8b8), "fixup a8 reject narrow dst stride");
+    ck(!std_present.d3d7AtlasFixup(dst[0..63], 32, mask[0..2], 1, 8, 2,
+        .a8r8g8b8), "fixup a8 reject short dst slice");
+    ck(!std_present.d3d7AtlasFixup(dst[0..64], 32, mask[0..1], 1, 8, 2,
+        .a8r8g8b8), "fixup a8 reject short mask slice");
+    ck(!std_present.d3d7AtlasFixup(dst[0..64], 32, mask[0..2], 0, 8, 2,
+        .a8r8g8b8), "fixup a8 reject narrow mask stride");
+    ck(!std_present.d3d7AtlasFixup(dst[0..32], 9, mask[0..2], 1, 5, 1,
+        .a1r5g5b5), "fixup a1 reject narrow dst stride");
+    ck(!std_present.d3d7AtlasFixup(dst[0..31], 16, mask[0..2], 1, 8, 2,
+        .a1r5g5b5), "fixup a1 reject short dst slice");
+    ck(!std_present.d3d7AtlasFixup(dst[0..32], 16, mask[0..2], 1, 9, 2,
+        .a1r5g5b5), "fixup a1 reject mask stride for 9px");
+    ck(!std_present.d3d7AtlasFixup(dst[0..32], 16, mask[0..1], 1, 8, 2,
+        .a1r5g5b5), "fixup a1 reject short mask slice");
 }
 
 fn testAlphaFixup() void {
@@ -673,6 +857,8 @@ fn testScrollPlan() void {
 pub fn main() void {
     testConstants();
     testGlyphLayout();
+    testAtlasFormats();
+    testAtlasFixupFormats();
     testAlphaFixup();
     testMaskContrast();
     testColorsAndQuads();

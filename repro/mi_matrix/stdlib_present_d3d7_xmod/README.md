@@ -3,9 +3,12 @@
 # stdlib_present_d3d7_xmod
 
 Provenance: locally authored (no external suite copied). GREEN fixture for
-`sf/src/std_present.zig` pure D3D7 helpers: atlas constants/layout and
-glyph-slot/rect math, 1bpp mask to 16-bit A4R4G4B4 white-alpha fixup with
-exact pixels/strides/edge clipping and bounds rejection, non-degenerate mask
+`sf/src/std_present.zig` pure D3D7 helpers: atlas constants/layout
+(`D3D7_ATLAS_BYTES=65536`, `D3D7_ATLAS_MAX_BYTES=131072`) and
+glyph-slot/rect math, runtime atlas format enum/order/names/bpp/byte sizing
+and pixel-format descriptor/matching for A8R8G8B8, A4R4G4B4 and A1R5G5B5,
+1bpp mask to format-specific white-alpha fixup (exact A8/A4/A1 pixels,
+strides/edge clipping and bounds rejection), non-degenerate mask
 rectangle contrast validation, D3D7 vertex/quad
 geometry (28-byte XYZRHW|DIFFUSE|TEX1 vertex, -0.5 half-pixel offset,
 single-glyph atlas UVs, triangle-list expansion), D3D7 color/diffuse/565

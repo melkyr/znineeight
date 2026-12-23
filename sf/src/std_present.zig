@@ -134,16 +134,97 @@ pub fn PresenterStatsReset(stats: *PresenterStats) void {
 }
 
 // --- D3D7 device/atlas/quad pure helpers -----------------------------------
-// The D3D7 atlas is a fixed 1024x32 16-bit surface (64 KiB): 128x2 slots of
-// 8x16 pixels, row-major, with ASCII 32..126 occupying the first 95 slots.
+// The D3D7 atlas is a 1024x32 surface: 128x2 slots of 8x16 pixels, row-major,
+// with ASCII 32..126 occupying the first 95 slots. Runtime format selection
+// prefers A8R8G8B8 (128 KiB) with verified A4R4G4B4/A1R5G5B5 fallbacks (64 KiB).
 // Mask rows are top-down, MSB-first per byte; bit 1 is an opaque glyph pixel
-// written as white A4R4G4B4 (0xFFFF), bit 0 as transparent white (0x0FFF).
+// written as opaque white, bit 0 as transparent white in the selected format.
 // Vertices are pre-transformed XYZRHW|DIFFUSE|TEX1 (28 bytes) and use the
 // D3D7 half-pixel convention (-0.5) relative to D3D8+ coordinates.
 
 pub const D3D7_ATLAS_W: u32 = 1024;
 pub const D3D7_ATLAS_H: u32 = 32;
 pub const D3D7_ATLAS_BYTES: usize = 65536;
+pub const D3D7_ATLAS_MAX_BYTES: usize = 131072;
+pub const D3D7_PIXELFORMAT_ALPHAPIXELS: u32 = 0x41;
+pub const D3d7AtlasFormat = enum(u8) {
+    a8r8g8b8,
+    a4r4g4b4,
+    a1r5g5b5,
+};
+
+pub const D3d7AtlasFormatDesc = struct {
+    flags: u32,
+    bit_count: u32,
+    r_mask: u32,
+    g_mask: u32,
+    b_mask: u32,
+    a_mask: u32,
+};
+
+pub fn d3d7AtlasFormatName(format: D3d7AtlasFormat) []const u8 {
+    if (format == .a8r8g8b8) {
+        var s: []const u8 = "a8r8g8b8";
+        return s;
+    }
+    if (format == .a4r4g4b4) {
+        var s: []const u8 = "a4r4g4b4";
+        return s;
+    }
+    var s: []const u8 = "a1r5g5b5";
+    return s;
+}
+
+pub fn d3d7AtlasFormatBpp(format: D3d7AtlasFormat) u32 {
+    if (format == .a8r8g8b8) return 4;
+    return 2;
+}
+
+pub fn d3d7AtlasFormatBytes(format: D3d7AtlasFormat) usize {
+    if (format == .a8r8g8b8) return D3D7_ATLAS_MAX_BYTES;
+    return D3D7_ATLAS_BYTES;
+}
+
+pub fn d3d7AtlasFormatDesc(format: D3d7AtlasFormat) D3d7AtlasFormatDesc {
+    if (format == .a8r8g8b8) {
+        return D3d7AtlasFormatDesc{
+            .flags = D3D7_PIXELFORMAT_ALPHAPIXELS,
+            .bit_count = 32,
+            .r_mask = 0x00FF0000,
+            .g_mask = 0x0000FF00,
+            .b_mask = 0x000000FF,
+            .a_mask = 0xFF000000,
+        };
+    }
+    if (format == .a4r4g4b4) {
+        return D3d7AtlasFormatDesc{
+            .flags = D3D7_PIXELFORMAT_ALPHAPIXELS,
+            .bit_count = 16,
+            .r_mask = 0x0F00,
+            .g_mask = 0x00F0,
+            .b_mask = 0x000F,
+            .a_mask = 0xF000,
+        };
+    }
+    return D3d7AtlasFormatDesc{
+        .flags = D3D7_PIXELFORMAT_ALPHAPIXELS,
+        .bit_count = 16,
+        .r_mask = 0x7C00,
+        .g_mask = 0x03E0,
+        .b_mask = 0x001F,
+        .a_mask = 0x8000,
+    };
+}
+
+pub fn d3d7AtlasFormatMatches(format: D3d7AtlasFormat, flags: u32,
+    bit_count: u32, r_mask: u32, g_mask: u32, b_mask: u32,
+    a_mask: u32) bool {
+    const d = d3d7AtlasFormatDesc(format);
+    return flags == d.flags and bit_count == d.bit_count and
+        r_mask == d.r_mask and g_mask == d.g_mask and b_mask == d.b_mask and
+        a_mask == d.a_mask;
+}
+
 pub const D3D7_GLYPH_W: u32 = 8;
 pub const D3D7_GLYPH_H: u32 = 16;
 pub const D3D7_ATLAS_COLS: u32 = 128;
@@ -301,17 +382,28 @@ pub fn d3d7MaskRectHasContrast(mask: []const u8, mask_stride: u32,
     return false;
 }
 
-pub fn d3d7AtlasAlphaFixup(dst: []u8, dst_stride: u32, mask: []const u8,
-    mask_stride: u32, w: u32, h: u32) bool {
+pub fn d3d7AtlasFixup(dst: []u8, dst_stride: u32, mask: []const u8,
+    mask_stride: u32, w: u32, h: u32, format: D3d7AtlasFormat) bool {
     if (w == 0 or h == 0) return false;
+    const bpp: u32 = d3d7AtlasFormatBpp(format);
     const mask_row_bytes: u32 = (w + 7) / 8;
     if (mask_stride < mask_row_bytes) return false;
-    const dst_row_min: u64 = @intCast(u64, w) * 2;
+    const dst_row_min: u64 = @intCast(u64, w) * @intCast(u64, bpp);
     if (dst_row_min > @intCast(u64, dst_stride)) return false;
     const dst_need: u64 = @intCast(u64, dst_stride) * @intCast(u64, h);
     const mask_need: u64 = @intCast(u64, mask_stride) * @intCast(u64, h);
     if (@intCast(u64, dst.len) < dst_need) return false;
     if (@intCast(u64, mask.len) < mask_need) return false;
+    var on_pix: u32 = 0xFFFF;
+    var off_pix: u32 = 0x7FFF;
+    if (format == .a8r8g8b8) {
+        on_pix = 0xFFFFFFFF;
+        off_pix = 0x00FFFFFF;
+    } else if (format == .a4r4g4b4) {
+        on_pix = 0xFFFF;
+        off_pix = 0x0FFF;
+    }
+    const pix_bytes: usize = @intCast(usize, bpp);
     var y: u32 = 0;
     while (y < h) : (y += 1) {
         const drow: usize = @intCast(usize, @intCast(u64, y) * @intCast(u64, dst_stride));
@@ -320,13 +412,21 @@ pub fn d3d7AtlasAlphaFixup(dst: []u8, dst_stride: u32, mask: []const u8,
         while (x < w) : (x += 1) {
             const mbyte: u8 = mask[mrow + @intCast(usize, x >> 3)];
             const on: bool = (@intCast(u32, mbyte) & (0x80 >> (x & 7))) != 0;
-            const pix: u32 = if (on) 0xFFFF else 0x0FFF;
-            const off: usize = drow + @intCast(usize, x * 2);
-            dst[off] = @intCast(u8, pix & 255);
-            dst[off + 1] = @intCast(u8, (pix >> 8) & 255);
+            const pix: u32 = if (on) on_pix else off_pix;
+            const off: usize = drow + @intCast(usize, x) * pix_bytes;
+            var b: usize = 0;
+            while (b < pix_bytes) : (b += 1) {
+                dst[off + b] = @intCast(u8, (pix >> @intCast(u5, b * 8)) & 255);
+            }
         }
     }
     return true;
+}
+
+pub fn d3d7AtlasAlphaFixup(dst: []u8, dst_stride: u32, mask: []const u8,
+    mask_stride: u32, w: u32, h: u32) bool {
+    return d3d7AtlasFixup(dst, dst_stride, mask, mask_stride, w, h,
+        .a4r4g4b4);
 }
 
 pub fn d3d7Diffuse(colorref: u32, alpha: u8) u32 {

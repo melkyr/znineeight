@@ -127,10 +127,25 @@ no `--verify`, `--presenter auto`.
   pfBitCount=0x... pfRMask=0x... pfGMask=0x... pfBMask=0x... pfAMask=0x...
   width=0x... height=0x... pitch=0x... alphaBits=0x...` (GetSurfaceDesc
   failures log `d3d7Fmt fmt=... caps=... GetSurfaceDesc hr=...`; temporary
-  surfaces are always released and `s.atlas` is never touched). After atlas
-  `SetTexture(0, s.atlas)` succeeds in align/cell paths, the binding probe
-  logs `d3d7Bind stage=0 hr=0x... ptr=0x... match=<0|1>`; a non-null returned
-  texture is released after logging and probe errors never fail rendering.
+  surfaces are always released and `s.atlas` is never touched).
+  Runtime atlas selection is A8R8G8B8 preferred (128 KiB) with verified
+  A4R4G4B4/A1R5G5B5 fallbacks (64 KiB each); per open, each candidate tries
+  `default`/`video`/`system` caps, creates a fresh 1024x32 surface, validates
+  the returned descriptor, uploads the baked 1bpp mask with the format-specific
+  fixup, then runs an actual alpha-render self-test (forced normal alpha test
+  independent of `Z98_D3D7_ALPHA_BLEND_DIAG`, bind, clear black, draw glyph
+  `'A'` at 0,0 using actual `cw/ch` and white fg, read back the 565 target
+  against the baked mask). The first passing candidate is selected; restore
+  re-probes/reselects from the retained 4 KiB mask, and if none pass the
+  existing `d3d7 -> glyph/CPU -> GDI -> memory` fallback applies with no fake
+  D3D7 presenter. With diagnostics enabled, selection logs deterministic
+  `d3d7AtlasSelect fmt=<a8r8g8b8|a4r4g4b4|a1r5g5b5>
+  caps=<default|video|system> result=ok` or `result=fail
+  reason=<create|desc|upload|bind|selftest>` lines (normal output unchanged
+  when unset). After atlas `SetTexture(0, s.atlas)` succeeds in align/cell
+  paths, the binding probe logs `d3d7Bind stage=0 hr=0x... ptr=0x...
+  match=<0|1>`; a non-null returned texture is released after logging and
+  probe errors never fail rendering.
 - `--d3d7-cell-check` runs the Task D2 batched cell pixel-equivalence
   diagnostic instead of metrics. It opens the cell window (also forcing
   `Z98_GFX_PRESENTER=glyph` before `open`), borrows the window DirectDraw7/
