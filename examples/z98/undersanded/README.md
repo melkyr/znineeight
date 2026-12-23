@@ -135,6 +135,43 @@ terminates the process to avoid a modal hang. Dr Watson is not required for
 this diagnostic path; package scripts/docs will make Dr Watson optional. Target
 validation remains pending.
 
+### Self-debugger launcher (`w_sfdbg.exe`)
+
+`w_sfdbg.zig` is a standalone no-CRT Windows console self-debugger launcher
+built with `scripts/win32_cross/cross_nocrt.sh` (`-osw`; KERNEL32 only, no CRT,
+extra DLL, heap, or threads). It is a non-D3D7 diagnostic tool only; the target
+path has not yet been validated.
+
+Usage:
+
+```sh
+w_sfdbg.exe [<target.exe>] [target args...]
+# no explicit target: launches under.exe beside w_sfdbg.exe; args pass through
+w_sfdbg.exe --present-bench --windowed --mode shared --scenario all --frames 30 --verify
+```
+
+Build:
+
+```sh
+ROOT="$PWD" DUMP_TARGET="-osw" \
+  bash scripts/win32_cross/cross_nocrt.sh \
+    <zig1> examples/z98/undersanded/w_sfdbg.zig <workdir> <out>/w_sfdbg.exe
+```
+
+The debugger opens `sfdbg.log` (truncate/write, bounded local arena, flushed
+and closed cleanly) in the current working directory. Log fields:
+`target=...`, `command=...`, `process pid=<u32> base=0x%08x`, `dll base=0x%08x`
+/ `unload base=0x...`, `exception first=<0|1> code=0x%08x addr=0x%08x`,
+registers (`eip=... esp=... ebp=... eflags=... eax=... ebx=... ecx=... edx=...
+esi=... edi=...`), up to eight stack dwords (`stack=0x... ...`), up to eight
+EBP frame return addresses (`bt0=0x...`..`bt7=0x...` with nearest exe/DLL
+`base=`/`off=`), faulting address resolution (`fault addr=... base=... off=...`),
+`loader_breakpoint` for the initial first-chance breakpoint (continued once),
+`debug_string len=...`, thread/event lines, `terminated_after_exception=1`
+after a subsequent non-benign exception terminates the target, and
+`exit code=<u32>`. The final stdout line is
+`w_sfdbg: log=sfdbg.log exit=<code>`.
+
 ## Skeleton behaviour
 
 1. `std_os.initArgs(argc, argv)`.
