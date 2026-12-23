@@ -119,6 +119,7 @@ const DDSCAPS_SYSTEMMEMORY: u32 = 0x00000800;
 const DDSCAPS_TEXTURE: u32 = 0x00001000;
 const DDSCAPS_3DDEVICE: u32 = 0x00002000;
 const DDSCAPS_VIDEOMEMORY: u32 = 0x00004000;
+const DDSCAPS2_TEXTUREMANAGE: u32 = 0x00000010;
 const DDPF_ALPHAPIXELS: u32 = 0x00000001;
 const DDPF_RGB: u32 = 0x00000040;
 const DDBLT_WAIT: u32 = 0x01000000;
@@ -2682,11 +2683,25 @@ fn makePixelTexture(s: *D3d7State, format: u8, w: u32, h: u32) *void {
             ddsd.pfBMask = 0x000000FF;
             ddsd.pfAMask = 0;
         }
-        ddsd.ddsCaps.dwCaps = DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE |
-            DDSCAPS_SYSTEMMEMORY;
+        ddsd.ddsCaps.dwCaps2 = DDSCAPS2_TEXTUREMANAGE;
+        ddsd.ddsCaps.dwCaps = DDSCAPS_TEXTURE;
         var surf = createSurface(s, &ddsd);
         if (isNull(surf)) {
             ddsd.ddsCaps.dwCaps = DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE;
+            surf = createSurface(s, &ddsd);
+        }
+        if (isNull(surf)) {
+            ddsd.ddsCaps.dwCaps = DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY;
+            surf = createSurface(s, &ddsd);
+        }
+        if (isNull(surf)) {
+            ddsd.ddsCaps.dwCaps = DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE |
+                DDSCAPS_SYSTEMMEMORY;
+            surf = createSurface(s, &ddsd);
+        }
+        if (isNull(surf)) {
+            ddsd.ddsCaps.dwCaps = DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE;
+            ddsd.ddsCaps.dwCaps2 = 0;
             surf = createSurface(s, &ddsd);
         }
         return surf;

@@ -174,8 +174,10 @@ no `--verify`, `--presenter auto`.
   for RGB32). RGB32 inputs are non-565-representable arbitrary 24-bit values
   and read back exactly through `d3d7ReadTarget32` (RGB lanes masked
   `0x00FFFFFF`); 565 readback uses `d3d7ReadTarget`. Dynamic pixel textures
-  prefer lock-friendly system memory (`TEXTURE|3DDEVICE|SYSTEMMEMORY`, default
-  retry). It creates textures with a
+  try managed creation in order: `TEXTURE`, `TEXTURE|3DDEVICE`,
+  `TEXTURE|SYSTEMMEMORY`, `TEXTURE|3DDEVICE|SYSTEMMEMORY` (each with
+  `DDSCAPS2_TEXTUREMANAGE`), then non-managed `TEXTURE|3DDEVICE` fallback.
+  It creates textures with a
   padded source pitch, updates a deterministic non-POT 10x5 pattern (forcing
   POT texture allocation and actual-texture-dimension UV mapping when caps
   require POW2), presents 1:1 and reads back pixel-exactly, republishes a
@@ -228,9 +230,11 @@ no `--verify`, `--presenter auto`.
   wrapper to verify `gfxScrollCells`/scroll counters, `gfxCellRestore` full
   repaint, and forced-leaf-loss fallback through the CPU chain with full
   repaint equivalence. Scroll/clip geometry follows the actual `cw/ch` metrics
-  (target 8x15, host 8x16). Leaf scroll uses a POT 565 dynamic system-memory
-  texture (`TEXTURE|3DDEVICE|SYSTEMMEMORY` preferred with default retry)
-  updated from a system-memory 565 offscreen-plain staging surface
+  (target 8x15, host 8x16). Leaf scroll uses a POT 565 dynamic texture
+  created managed—`TEXTURE`, `TEXTURE|3DDEVICE`, `TEXTURE|SYSTEMMEMORY`,
+  `TEXTURE|3DDEVICE|SYSTEMMEMORY` each with `DDSCAPS2_TEXTUREMANAGE`—with
+  non-managed `TEXTURE|3DDEVICE` fallback, updated from a system-memory 565
+  offscreen-plain staging surface
   (`OFFSCREENPLAIN|SYSTEMMEMORY`) Blt via Lock/Unlock with aligned word row
   copies and byte fallback (not Blt to texture), with POT dimensions used for
   UVs and budget. Output:

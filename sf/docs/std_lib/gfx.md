@@ -554,7 +554,9 @@ sections.
   (`cell_frame_valid`, not cleared/restored/formatted away) and rejects
   invalid/out-of-client rects, `target_rgb32`, cleared/lost state, or an
   in-progress cell scene. A POT-sized 565 dynamic texture (`scroll_tex`,
-  system-memory `TEXTURE|3DDEVICE|SYSTEMMEMORY` preferred with default retry)
+  managed `TEXTURE` then `TEXTURE|3DDEVICE` then `TEXTURE|SYSTEMMEMORY` then
+  `TEXTURE|3DDEVICE|SYSTEMMEMORY` with `DDSCAPS2_TEXTUREMANAGE`, then
+  non-managed `TEXTURE|3DDEVICE` fallback)
   plus a client-sized system-memory 565 offscreen-plain staging surface
   (`scroll_stage`, `OFFSCREENPLAIN|SYSTEMMEMORY`) are allocated lazily only
   when the POT texture footprint (`pot_w * pot_h * 2`)
@@ -607,9 +609,12 @@ sections.
   sw:i32, sh:i32, filter:u8) bool`, `d3d7PixelDestroy(d:D3d7) void`.
   `format` uses the shared `PixelFormat` values (`rgb565=0`, `rgb32=1`);
   textures are created as 16bpp 565 or 32bpp BGRX (`0x00RRGGBB` lane, little
-  endian B,G,R,0), preferring lock-friendly dynamic
-  `DDSCAPS_TEXTURE|DDSCAPS_3DDEVICE|DDSCAPS_SYSTEMMEMORY` first with a
-  `DDSCAPS_TEXTURE|DDSCAPS_3DDEVICE` retry (atlas allocation is unchanged).
+  endian B,G,R,0), trying managed creation in order:
+  `DDSCAPS_TEXTURE`, `DDSCAPS_TEXTURE|DDSCAPS_3DDEVICE`,
+  `DDSCAPS_TEXTURE|DDSCAPS_SYSTEMMEMORY`,
+  `DDSCAPS_TEXTURE|DDSCAPS_3DDEVICE|DDSCAPS_SYSTEMMEMORY` (each with
+  `DDSCAPS2_TEXTUREMANAGE`), then non-managed
+  `DDSCAPS_TEXTURE|DDSCAPS_3DDEVICE` fallback (atlas allocation is unchanged).
   Device `GetCaps` supplies MaxTextureWidth/
   Height and texture caps: when `D3DPTEXTURECAPS_POW2` is set without
   `NONPOW2CONDITIONAL`, pixel textures allocate next-power-of-two dimensions
@@ -732,7 +737,9 @@ sections.
   metrics use glyph/CPU fallback. Vertex batches are bounded to 1024 quads /
   6144 vertices / 172032 bytes (within the 256 KiB budget).
 - **Scroll limits** — GPU scroll uses a POT-sized 565 `scroll_tex` (dynamic
-  system-memory texture preferred) plus a client-sized system-memory 565
+  texture created managed—`TEXTURE`, `TEXTURE|3DDEVICE`,
+  `TEXTURE|SYSTEMMEMORY`, `TEXTURE|3DDEVICE|SYSTEMMEMORY` each with
+  `DDSCAPS2_TEXTUREMANAGE`—with non-managed `TEXTURE|3DDEVICE` fallback) plus a client-sized system-memory 565
   offscreen-plain `scroll_stage` (`OFFSCREENPLAIN|SYSTEMMEMORY`), allocated
   lazily only when the POT-rounded `pot_w * pot_h * 2` footprint fits the
   2 MiB `D3D7_SCROLL_COPY_MAX_BYTES` budget; it `Blt`s the target to staging,
