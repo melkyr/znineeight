@@ -667,14 +667,8 @@ pub fn gfxPresentCells(g: *Gfx, surface: *std_cell.Surface) bool {
 pub fn gfxScrollCells(g: *Gfx, surface: *std_cell.Surface,
     x: i32, y: i32, w: i32, h: i32, dy: i32) bool {
     const s = g.opaque;
-    if (surface.cols == 0 or surface.rows == 0) {
-        releaseD3d7FrameDc(s);
-        return false;
-    }
-    if (w <= 0 or h <= 0) {
-        releaseD3d7FrameDc(s);
-        return false;
-    }
+    if (surface.cols == 0 or surface.rows == 0) return false;
+    if (w <= 0 or h <= 0) return false;
     const cols_i: i32 = @intCast(i32, surface.cols);
     const rows_i: i32 = @intCast(i32, surface.rows);
     var x0: i32 = x;
@@ -687,10 +681,7 @@ pub fn gfxScrollCells(g: *Gfx, surface: *std_cell.Surface,
     if (y0 > rows_i) y0 = rows_i;
     if (x1 > cols_i) x1 = cols_i;
     if (y1 > rows_i) y1 = rows_i;
-    if (x1 <= x0 or y1 <= y0) {
-        releaseD3d7FrameDc(s);
-        return false;
-    }
+    if (x1 <= x0 or y1 <= y0) return false;
     const cw: i32 = x1 - x0;
     const ch: i32 = y1 - y0;
     var ok = false;

@@ -312,8 +312,8 @@ pub fn gfxCellSink(g: *Gfx, out: *std_present.CellSink) void;
   On failure it force-invalidates the whole requested rectangle without
   shifting, so the next present repaints that rect over the unshifted target.
   The D3D7 presenter path releases any already-open legacy frame DC via
-  `pal.abortFrame` before the backend scroll/`d3d7CellScroll` and on early
-  returns; that release does not present or change frame flags/stats.
+  `pal.abortFrame` before the backend scroll/`d3d7CellScroll`; that release
+  does not present or change frame flags/stats.
   Legacy `gfxScroll` is unchanged: DirectDraw still returns `false`
   (`win_m4d_gfx_scroll_xmod` `ddraw scroll false ok`).
 - **`gfxInvalidateAll`** bumps the presenter generation. Theme changes, grid
