@@ -301,13 +301,19 @@ pub fn gfxCellSink(g: *Gfx, out: *std_present.CellSink) void;
   `gfxDumpGrid` bounds) so legacy dumps stay truthful for migrated apps. A
   clean surface increments `PresenterStats.clean_skips` and performs zero
   presents; first/repaired/invalidated presents are counted in
-  `presents`/`forced_presents`.
+  `presents`/`forced_presents`. The D3D7 presenter branch releases any
+  already-open legacy frame DC via `pal.abortFrame` before D3D7 device present
+  and on early invalid/empty-surface returns; that release does not present or
+  change frame flags/stats.
 - **`gfxScrollCells`** asks the backend to shift output once (memory, the GDI
   back bitmap, and the D3D7 cell target via `d3d7CellScroll` when available
   support it; DirectDraw glyph/legacy returns false). On success it calls
   `std_cell.surfaceScroll` once (single owner shift; exposed cells are forced).
   On failure it force-invalidates the whole requested rectangle without
   shifting, so the next present repaints that rect over the unshifted target.
+  The D3D7 presenter path releases any already-open legacy frame DC via
+  `pal.abortFrame` before the backend scroll/`d3d7CellScroll` and on early
+  returns; that release does not present or change frame flags/stats.
   Legacy `gfxScroll` is unchanged: DirectDraw still returns `false`
   (`win_m4d_gfx_scroll_xmod` `ddraw scroll false ok`).
 - **`gfxInvalidateAll`** bumps the presenter generation. Theme changes, grid

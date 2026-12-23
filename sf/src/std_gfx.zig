@@ -610,11 +610,21 @@ fn presentCellsD3d7(s: *GfxState, surface: *std_cell.Surface) bool {
     return true;
 }
 
+fn releaseD3d7FrameDc(s: *GfxState) void {
+    if (pal.presenterInfo(&s.st).kind == .d3d7) pal.abortFrame(&s.st);
+}
+
 pub fn gfxPresentCells(g: *Gfx, surface: *std_cell.Surface) bool {
     const s = g.opaque;
-    if (surface.cols == 0 or surface.rows == 0) return false;
+    if (surface.cols == 0 or surface.rows == 0) {
+        releaseD3d7FrameDc(s);
+        return false;
+    }
     const need: usize = @intCast(usize, surface.cols) * @intCast(usize, surface.rows);
-    if (surface.front.len < need or surface.back.len < need) return false;
+    if (surface.front.len < need or surface.back.len < need) {
+        releaseD3d7FrameDc(s);
+        return false;
+    }
     if (surface.generation != s.present_gen) {
         std_cell.surfaceInvalidateAll(surface);
         s.present_gen = surface.generation;
@@ -624,6 +634,7 @@ pub fn gfxPresentCells(g: *Gfx, surface: *std_cell.Surface) bool {
         if (surface.force_all or surface.force_count != 0) {
             pal.requestPresent(&s.st);
         }
+        pal.abortFrame(&s.st);
         if (presentCellsD3d7(s, surface)) {
             std_cell.surfaceCommit(surface);
             mirrorCells(s, surface);
@@ -656,8 +667,14 @@ pub fn gfxPresentCells(g: *Gfx, surface: *std_cell.Surface) bool {
 pub fn gfxScrollCells(g: *Gfx, surface: *std_cell.Surface,
     x: i32, y: i32, w: i32, h: i32, dy: i32) bool {
     const s = g.opaque;
-    if (surface.cols == 0 or surface.rows == 0) return false;
-    if (w <= 0 or h <= 0) return false;
+    if (surface.cols == 0 or surface.rows == 0) {
+        releaseD3d7FrameDc(s);
+        return false;
+    }
+    if (w <= 0 or h <= 0) {
+        releaseD3d7FrameDc(s);
+        return false;
+    }
     const cols_i: i32 = @intCast(i32, surface.cols);
     const rows_i: i32 = @intCast(i32, surface.rows);
     var x0: i32 = x;
@@ -670,13 +687,17 @@ pub fn gfxScrollCells(g: *Gfx, surface: *std_cell.Surface,
     if (y0 > rows_i) y0 = rows_i;
     if (x1 > cols_i) x1 = cols_i;
     if (y1 > rows_i) y1 = rows_i;
-    if (x1 <= x0 or y1 <= y0) return false;
+    if (x1 <= x0 or y1 <= y0) {
+        releaseD3d7FrameDc(s);
+        return false;
+    }
     const cw: i32 = x1 - x0;
     const ch: i32 = y1 - y0;
     var ok = false;
     if (s.mem_only) {
         ok = true;
     } else {
+        releaseD3d7FrameDc(s);
         ok = pal.scrollBackend(&s.st, @intCast(u32, x0), @intCast(u32, y0),
             @intCast(u32, cw), @intCast(u32, ch), dy);
     }

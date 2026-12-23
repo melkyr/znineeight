@@ -438,6 +438,20 @@ fn tD3d7PixelOwnershipSource() bool {
     return true;
 }
 
+fn tD3d7FrameDcOwnershipSource() bool {
+    const gfx_src = readSrc("sf/src/std_gfx.zig") orelse return false;
+    if (!srcContains(gfx_src, "fn releaseD3d7FrameDc(s: *GfxState) void {\n    if (pal.presenterInfo(&s.st).kind == .d3d7) pal.abortFrame(&s.st);\n}")) return false;
+    if (!srcContains(gfx_src, "pub fn gfxPresentCells(g: *Gfx, surface: *std_cell.Surface) bool {\n    const s = g.opaque;\n    if (surface.cols == 0 or surface.rows == 0) {\n        releaseD3d7FrameDc(s);\n        return false;\n    }")) return false;
+    if (!srcContains(gfx_src, "    const need: usize = @intCast(usize, surface.cols) * @intCast(usize, surface.rows);\n    if (surface.front.len < need or surface.back.len < need) {\n        releaseD3d7FrameDc(s);\n        return false;\n    }")) return false;
+    if (!srcContains(gfx_src, "        pal.abortFrame(&s.st);\n        if (presentCellsD3d7(s, surface)) {")) return false;
+    if (!srcContains(gfx_src, "pub fn gfxScrollCells(g: *Gfx, surface: *std_cell.Surface,\n    x: i32, y: i32, w: i32, h: i32, dy: i32) bool {\n    const s = g.opaque;\n    if (surface.cols == 0 or surface.rows == 0) {\n        releaseD3d7FrameDc(s);\n        return false;\n    }\n    if (w <= 0 or h <= 0) {\n        releaseD3d7FrameDc(s);\n        return false;\n    }")) return false;
+    if (!srcContains(gfx_src, "    if (x1 <= x0 or y1 <= y0) {\n        releaseD3d7FrameDc(s);\n        return false;\n    }")) return false;
+    if (!srcContains(gfx_src, "    } else {\n        releaseD3d7FrameDc(s);\n        ok = pal.scrollBackend(&s.st, @intCast(u32, x0), @intCast(u32, y0),\n            @intCast(u32, cw), @intCast(u32, ch), dy);\n    }")) return false;
+    if (!srcContains(gfx_src, "if (ctx.started) pal.abortFrame(&s.st);")) return false;
+    if (!srcContains(gfx_src, "if (!pal.endFrame(&s.st)) return false;")) return false;
+    return true;
+}
+
 pub fn main() void {
     _ = assets.load(ASSETS_DIR);
     const dump = goldenDump();
@@ -458,6 +472,7 @@ pub fn main() void {
     report("presenter_damage_restore_transitions", tPresenterDamageRestore());
     report("hybrid_source_wiring", tHybridSourceWiring());
     report("d3d7_pixel_ownership_source", tD3d7PixelOwnershipSource());
+    report("d3d7_frame_dc_ownership_source", tD3d7FrameDcOwnershipSource());
 
     if (fails != 0) {
         io.write("px_test FAIL\n");
