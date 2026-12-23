@@ -170,10 +170,18 @@ no `--verify`, `--presenter auto`.
   diagnostic instead of metrics. It opens the cell window (forcing
   `Z98_GFX_PRESENTER=glyph`), borrows DirectDraw7/primary into
   `std_gfx_d3d7_pal`, and runs `rgb565` -> `rgb32` -> `rgb565` target-format
-  switching (16bpp 565 target for 565/cell, format-matched 32bpp BGRX target
-  for RGB32). RGB32 inputs are non-565-representable arbitrary 24-bit values
-  and read back exactly through `d3d7ReadTarget32` (RGB lanes masked
-  `0x00FFFFFF`); 565 readback uses `d3d7ReadTarget`. Dynamic pixel textures
+  switching: cell/RGB565 use the 16bpp 565 target, while RGB32 selects a
+  presented target matching the primary format (16bpp 565 on a 565 primary or
+  32bpp BGRX on a 32bpp primary). RGB32 inputs are non-565-representable
+  arbitrary 24-bit values. On a 16bpp 565 primary, presented 32bpp
+  texture->565 target/primary output is checked against
+  `rgb565FromRgb32(pixCheck32/Alt32)` exactly, and the unpresented 32bpp BGRX
+  exactness helper (`d3d7PixelReadUnpresented32`, temporary unpresented 32bpp
+  target with production target/state/viewport restored) separately verifies
+  exact non-565 values for 1:1, damage and nearest scales 1..4; on a 32bpp
+  primary the presented target is 32bpp BGRX and is checked exactly via
+  `d3d7ReadTarget32` (RGB lanes masked `0x00FFFFFF`). 565 readback uses
+  `d3d7ReadTarget`. Dynamic pixel textures
   try managed creation in order: `TEXTURE`, `TEXTURE|3DDEVICE`,
   `TEXTURE|SYSTEMMEMORY`, `TEXTURE|3DDEVICE|SYSTEMMEMORY` (each with
   `DDSCAPS2_TEXTUREMANAGE`), then non-managed `TEXTURE|3DDEVICE` fallback.
@@ -193,12 +201,12 @@ no `--verify`, `--presenter auto`.
   `present_bench d3d7-primary: fmt=<565|rgb32> w=<n> h=<n> mismatch=<n>
   first=<x>,<y> got=0x<565> want=0x<565> p00got=0x<565> p00want=0x<565>
   p10got=0x<565> p10want=0x<565>` where w/h are the clipped readback region
-  dimensions (or `readback=failed`); RGB32 primary presentation stages the
-  clipped target rect through a cached system-memory 32bpp BGRX offscreen
-  (matching-format target→stage Blt, then stage→565 primary conversion Blt) so
-  the diagnostic is expected to show `fmt=rgb32 ... mismatch=0` on target.
-  Primary readback is diagnostic/display-only (mismatches do not fail the
-  check; target readback remains the gate). Output is
+  dimensions (or `readback=failed`); RGB32 primary presentation uses the
+  primary-matched target and one direct same-format target->primary Blt (no
+  intermediate staging surface or VRAM readback) so the diagnostic is expected to show
+  `fmt=rgb32 ... mismatch=0` on a 565 target. Primary readback is
+  diagnostic/display-only (mismatches do not fail the check; target and
+  unpresented 32bpp exactness readbacks remain the gates). Output is
   `present_bench d3d7-pixel-check: ok formats=565,rgb32 scales=1..4 pixel-exact`
   (exit 0) or `unavailable (...)`/`FAIL ...` (exit 1); it emits no
   `PRESENT_METRIC` lines and requires a real DirectDraw7 device (D5 target).
@@ -206,9 +214,12 @@ no `--verify`, `--presenter auto`.
   instead of metrics. With `Z98_GFX_PRESENTER=d3d7`, it opens a standalone
   RGB32 pixel window through `gfxPxOpenRgb32` (which opens D3D7 once at the
   fixed px client size without a pre-resize cell D3D7 instance), verifies
-  `d3d7` presenter info/caps/fallback/stats, drives `gfxPxPresent` (1:1), `gfxPxPresentRects`
-  (coalesced damage rect) and `gfxPxPresentScaled` (nearest 2x) with exact
-  non-565 RGB32 target readback, exercises `gfxPxTestRestore`/`gfxPxRestore`
+  `d3d7` presenter info/caps/fallback/stats, drives `gfxPxPresent` (1:1),
+  `gfxPxPresentRects` (coalesced damage rect) and `gfxPxPresentScaled`
+  (nearest 2x) with primary-matched presented-target verification (565
+  conversion on a 565 primary or exact 32bpp on a 32bpp primary) plus
+  unpresented 32bpp BGRX exactness verification for non-565 RGB32 values,
+  exercises `gfxPxTestRestore`/`gfxPxRestore`
   forced full repaint, forces present failure (undersized leaf texture) and
   update failure (`d3d7PixelDestroy`) to verify transparent GDI fallback +
   full repaint, and opens a cell D3D7 window with `gfxPxAttach` to verify

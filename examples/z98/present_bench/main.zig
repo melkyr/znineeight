@@ -2621,15 +2621,20 @@ fn runD3d7PixelCheck() void {
             return;
         }
         diagD3d7Primary(d, format);
-        const bpp: u32 = if (format == 0) 2 else 4;
-        const stride_full: u32 = D3D7_PIX_W * bpp;
+        var is32_target = false;
+        var stride_full: u32 = D3D7_PIX_W * 2;
         var full_ok = false;
         if (format == 0) {
             full_ok = gfx_d3d7.d3d7ReadTarget(d, 0, 0, D3D7_PIX_W, D3D7_PIX_H,
                 g_px_check_out[0..], stride_full);
+        } else if (gfx_d3d7.d3d7ReadTarget32(d, 0, 0, D3D7_PIX_W,
+            D3D7_PIX_H, g_px_check_out[0..], D3D7_PIX_W * 4)) {
+            is32_target = true;
+            stride_full = D3D7_PIX_W * 4;
+            full_ok = true;
         } else {
-            full_ok = gfx_d3d7.d3d7ReadTarget32(d, 0, 0, D3D7_PIX_W,
-                D3D7_PIX_H, g_px_check_out[0..], stride_full);
+            full_ok = gfx_d3d7.d3d7ReadTarget(d, 0, 0, D3D7_PIX_W, D3D7_PIX_H,
+                g_px_check_out[0..], stride_full);
         }
         if (!full_ok) {
             pixelCheckFail("failed (readback 1:1)");
@@ -2649,11 +2654,19 @@ fn runD3d7PixelCheck() void {
                 } else {
                     const want = pixCheck32(x, y);
                     if (pixCheckRgb32Non565(want)) saw_non565 = true;
-                    const got = read32At(g_px_check_out[0..], x, y, stride_full) &
-                        0x00FFFFFF;
-                    if (got != want) {
-                        pixelCheckFail("FAIL 1:1 rgb32 mismatch");
-                        return;
+                    if (is32_target) {
+                        const got = read32At(g_px_check_out[0..], x, y, stride_full) &
+                            0x00FFFFFF;
+                        if (got != want) {
+                            pixelCheckFail("FAIL 1:1 rgb32 mismatch");
+                            return;
+                        }
+                    } else {
+                        const got = read565At(g_px_check_out[0..], x, y, stride_full);
+                        if (got != rgb565FromRgb32(want)) {
+                            pixelCheckFail("FAIL 1:1 rgb32 mismatch");
+                            return;
+                        }
                     }
                 }
             }
@@ -2661,6 +2674,34 @@ fn runD3d7PixelCheck() void {
         if (format == 1 and !saw_non565) {
             pixelCheckFail("FAIL rgb32 pattern was 565-representable");
             return;
+        }
+        if (format == 1) {
+            if (!gfx_d3d7.d3d7PixelReadUnpresented32(d,
+                0, 0, D3D7_PIX_W, D3D7_PIX_H,
+                0, 0, D3D7_PIX_W, D3D7_PIX_H,
+                g_px_check_out[0..], D3D7_PIX_W * 4)) {
+                pixelCheckFail("failed (unpresented 1:1 readback)");
+                return;
+            }
+            var exact_non565 = false;
+            y = 0;
+            while (y < D3D7_PIX_H) : (y += 1) {
+                var x: u32 = 0;
+                while (x < D3D7_PIX_W) : (x += 1) {
+                    const want = pixCheck32(x, y);
+                    if (pixCheckRgb32Non565(want)) exact_non565 = true;
+                    const got = read32At(g_px_check_out[0..], x, y,
+                        D3D7_PIX_W * 4) & 0x00FFFFFF;
+                    if (got != want) {
+                        pixelCheckFail("FAIL unpresented 1:1 rgb32 mismatch");
+                        return;
+                    }
+                }
+            }
+            if (!exact_non565) {
+                pixelCheckFail("FAIL unpresented rgb32 pattern was 565-representable");
+                return;
+            }
         }
 
         pixCheckPatchAlt(format, pitch);
@@ -2672,13 +2713,18 @@ fn runD3d7PixelCheck() void {
             pixelCheckFail("failed (damage present)");
             return;
         }
+        const stride_damage: u32 = if (format == 0) D3D7_PIX_W * 2
+            else if (is32_target) D3D7_PIX_W * 4 else D3D7_PIX_W * 2;
         var damage_ok = false;
         if (format == 0) {
             damage_ok = gfx_d3d7.d3d7ReadTarget(d, 0, 0, D3D7_PIX_W,
-                D3D7_PIX_H, g_px_check_out[0..], stride_full);
-        } else {
+                D3D7_PIX_H, g_px_check_out[0..], stride_damage);
+        } else if (is32_target) {
             damage_ok = gfx_d3d7.d3d7ReadTarget32(d, 0, 0, D3D7_PIX_W,
-                D3D7_PIX_H, g_px_check_out[0..], stride_full);
+                D3D7_PIX_H, g_px_check_out[0..], stride_damage);
+        } else {
+            damage_ok = gfx_d3d7.d3d7ReadTarget(d, 0, 0, D3D7_PIX_W,
+                D3D7_PIX_H, g_px_check_out[0..], stride_damage);
         }
         if (!damage_ok) {
             pixelCheckFail("failed (damage readback)");
@@ -2691,16 +2737,47 @@ fn runD3d7PixelCheck() void {
                 const in_rect = x >= 2 and x < 5 and y >= 1 and y < 3;
                 if (format == 0) {
                     const want = if (in_rect) pixCheckAlt565(x, y) else pixCheck565(x, y);
-                    if (read565At(g_px_check_out[0..], x, y, stride_full) != want) {
+                    if (read565At(g_px_check_out[0..], x, y, stride_damage) != want) {
                         pixelCheckFail("FAIL damage rect 565 mismatch");
                         return;
                     }
                 } else {
                     const want = if (in_rect) pixCheckAlt32(x, y) else pixCheck32(x, y);
-                    const got = read32At(g_px_check_out[0..], x, y, stride_full) &
-                        0x00FFFFFF;
+                    if (is32_target) {
+                        const got = read32At(g_px_check_out[0..], x, y, stride_damage) &
+                            0x00FFFFFF;
+                        if (got != want) {
+                            pixelCheckFail("FAIL damage rect rgb32 mismatch");
+                            return;
+                        }
+                    } else {
+                        const got = read565At(g_px_check_out[0..], x, y, stride_damage);
+                        if (got != rgb565FromRgb32(want)) {
+                            pixelCheckFail("FAIL damage rect rgb32 mismatch");
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        if (format == 1) {
+            if (!gfx_d3d7.d3d7PixelReadUnpresented32(d,
+                0, 0, D3D7_PIX_W, D3D7_PIX_H,
+                0, 0, D3D7_PIX_W, D3D7_PIX_H,
+                g_px_check_out[0..], D3D7_PIX_W * 4)) {
+                pixelCheckFail("failed (unpresented damage readback)");
+                return;
+            }
+            y = 0;
+            while (y < D3D7_PIX_H) : (y += 1) {
+                var x: u32 = 0;
+                while (x < D3D7_PIX_W) : (x += 1) {
+                    const in_rect = x >= 2 and x < 5 and y >= 1 and y < 3;
+                    const want = if (in_rect) pixCheckAlt32(x, y) else pixCheck32(x, y);
+                    const got = read32At(g_px_check_out[0..], x, y,
+                        D3D7_PIX_W * 4) & 0x00FFFFFF;
                     if (got != want) {
-                        pixelCheckFail("FAIL damage rect rgb32 mismatch");
+                        pixelCheckFail("FAIL unpresented damage rgb32 mismatch");
                         return;
                     }
                 }
@@ -2722,13 +2799,17 @@ fn runD3d7PixelCheck() void {
                 pixelCheckFail("failed (scaled present)");
                 return;
             }
-            const stride: u32 = dw * bpp;
+            const stride: u32 = if (format == 0) dw * 2
+                else if (is32_target) dw * 4 else dw * 2;
             var read_ok = false;
             if (format == 0) {
                 read_ok = gfx_d3d7.d3d7ReadTarget(d, 0, 0, dw, dh,
                     g_px_check_out[0..], stride);
-            } else {
+            } else if (is32_target) {
                 read_ok = gfx_d3d7.d3d7ReadTarget32(d, 0, 0, dw, dh,
+                    g_px_check_out[0..], stride);
+            } else {
+                read_ok = gfx_d3d7.d3d7ReadTarget(d, 0, 0, dw, dh,
                     g_px_check_out[0..], stride);
             }
             if (!read_ok) {
@@ -2747,11 +2828,40 @@ fn runD3d7PixelCheck() void {
                             pixelCheckFail("FAIL scaled nearest 565 mismatch");
                             return;
                         }
-                    } else {
+                    } else if (is32_target) {
                         const got = read32At(g_px_check_out[0..], x, y, stride) &
                             0x00FFFFFF;
                         if (got != pixCheck32(sx, sy)) {
                             pixelCheckFail("FAIL scaled nearest rgb32 mismatch");
+                            return;
+                        }
+                    } else {
+                        const got = read565At(g_px_check_out[0..], x, y, stride);
+                        if (got != rgb565FromRgb32(pixCheck32(sx, sy))) {
+                            pixelCheckFail("FAIL scaled nearest rgb32 mismatch");
+                            return;
+                        }
+                    }
+                }
+            }
+            if (format == 1) {
+                if (!gfx_d3d7.d3d7PixelReadUnpresented32(d,
+                    0, 0, dw, dh,
+                    0, 0, D3D7_PIX_W, D3D7_PIX_H,
+                    g_px_check_out[0..], dw * 4)) {
+                    pixelCheckFail("failed (unpresented scaled readback)");
+                    return;
+                }
+                y = 0;
+                while (y < dh) : (y += 1) {
+                    var x: u32 = 0;
+                    while (x < dw) : (x += 1) {
+                        const sx = x / @intCast(u32, scale);
+                        const sy = y / @intCast(u32, scale);
+                        const got = read32At(g_px_check_out[0..], x, y,
+                            dw * 4) & 0x00FFFFFF;
+                        if (got != pixCheck32(sx, sy)) {
+                            pixelCheckFail("FAIL unpresented scaled rgb32 mismatch");
                             return;
                         }
                     }
@@ -2775,10 +2885,12 @@ fn runD3d7PixelCheck() void {
 }
 
 // --- D3D7 pixel wrapper integration diagnostic (Task D3) -------------------
-// Drives the public gfxPx* wrapper against the real D3D7 presenter: exact RGB32
-// readback (format-matched 32bpp target), 1:1/damage/scaled present, restore
-// full repaint, forced present/update failure fallback, and shared attached
-// cell+pixel reuse with external shared-state resize invalidation.
+// Drives the public gfxPx* wrapper against the real D3D7 presenter: presented
+// primary-matched RGB32 target (565 conversion on 565 primary or exact 32bpp on
+// 32bpp primary), unpresented 32bpp BGRX exactness helper for non-565 values,
+// 1:1/damage/scaled present, restore full repaint, forced present/update failure
+// fallback, and shared attached cell+pixel reuse with external shared-state
+// resize invalidation.
 
 const D3D7_WRAP_W: u32 = 32;
 const D3D7_WRAP_H: u32 = 16;
@@ -2835,13 +2947,19 @@ fn wrapPatchAlt32(g: *px.Gfx) bool {
     return false;
 }
 
-fn wrapReadTarget32(d: gfx_d3d7.D3d7) bool {
-    return gfx_d3d7.d3d7ReadTarget32(d, 0, 0, D3D7_WRAP_W, D3D7_WRAP_H,
-        g_wrap_out[0..], D3D7_WRAP_W * 4);
-}
-
 fn wrapVerify32(d: gfx_d3d7.D3d7, patched: bool, scaled: bool) bool {
-    if (!wrapReadTarget32(d)) return false;
+    var presented32 = false;
+    var presented_ok = false;
+    if (gfx_d3d7.d3d7ReadTarget32(d, 0, 0, D3D7_WRAP_W, D3D7_WRAP_H,
+        g_wrap_out[0..], D3D7_WRAP_W * 4)) {
+        presented32 = true;
+        presented_ok = true;
+    } else if (gfx_d3d7.d3d7ReadTarget(d, 0, 0, D3D7_WRAP_W, D3D7_WRAP_H,
+        g_wrap_out[0..], D3D7_WRAP_W * 2)) {
+        presented32 = false;
+        presented_ok = true;
+    }
+    if (!presented_ok) return false;
     var saw_non565 = false;
     var y: u32 = 0;
     while (y < D3D7_WRAP_H) : (y += 1) {
@@ -2858,12 +2976,39 @@ fn wrapVerify32(d: gfx_d3d7.D3d7, patched: bool, scaled: bool) bool {
                 want = pixCheck32(x, y);
             }
             if (pixCheckRgb32Non565(want)) saw_non565 = true;
+            if (presented32) {
+                const got = read32At(g_wrap_out[0..], x, y, D3D7_WRAP_W * 4) &
+                    0x00FFFFFF;
+                if (got != want) return false;
+            } else {
+                const got = read565At(g_wrap_out[0..], x, y, D3D7_WRAP_W * 2);
+                if (got != rgb565FromRgb32(want)) return false;
+            }
+        }
+    }
+    if (!saw_non565) return false;
+    if (!gfx_d3d7.d3d7PixelReadUnpresented32(d, 0, 0, D3D7_WRAP_W, D3D7_WRAP_H,
+        0, 0, D3D7_WRAP_W, D3D7_WRAP_H, g_wrap_out[0..], D3D7_WRAP_W * 4)) {
+        return false;
+    }
+    var exact_non565 = false;
+    y = 0;
+    while (y < D3D7_WRAP_H) : (y += 1) {
+        var x: u32 = 0;
+        while (x < D3D7_WRAP_W) : (x += 1) {
+            var want: u32 = undefined;
+            if (patched and x >= 4 and x < 12 and y >= 2 and y < 6) {
+                want = pixCheckAlt32(x, y);
+            } else {
+                want = pixCheck32(x, y);
+            }
+            if (pixCheckRgb32Non565(want)) exact_non565 = true;
             const got = read32At(g_wrap_out[0..], x, y, D3D7_WRAP_W * 4) &
                 0x00FFFFFF;
             if (got != want) return false;
         }
     }
-    return saw_non565;
+    return exact_non565;
 }
 
 fn wrapCell565Present(p: *px.Gfx, d: gfx_d3d7.D3d7) bool {

@@ -398,9 +398,10 @@ pub fn gfxPxPresentScaled(g: *Gfx, scale: u8, filter: u8) bool;
 - **`gfxPxPresentScaled(g, scale, filter)`** supports RGB32 scale 1..4 with
   `filter = 0` (nearest). Other scales or a non-zero filter (bilinear is not
   approved) return `false`. Memory mode records the present in stats; windowed
-  D3D7 renders a nearest-filtered textured quad into the format-matched render
-  target (32bpp BGRX for RGB32, scaled destination clipped to the client);
-  without D3D7, windowed mode
+  D3D7 renders a nearest-filtered textured quad into the primary-matched render
+  target (16bpp 565 on a 565 primary or 32bpp BGRX on a 32bpp primary for
+  RGB32; scaled destination clipped to the client) and presents by direct
+  same-format Blt; without D3D7, windowed mode
   expands through the pure core nearest scaler into a cached same-format DD7
   software staging offscreen then 1:1 `Blt`s to the primary, and falls back
   transparently to the banded CPU/GDI nearest path (clipped to the client) on
@@ -621,23 +622,31 @@ sections.
   (nearest only; bilinear/unapproved values return false), draws one
   pre-transformed `XYZRHW|DIFFUSE|TEX1` quad with texture
   `SELECTARG1(TEXTURE)`, point filtering, no mips and alpha test/blend off,
-  and blits the clipped destination rect to the primary. Cell/RGB565 keep the
-  16bpp 565 offscreen target and direct target-to-primary Blt; RGB32
-  presentation selects a format-matched 32bpp BGRX offscreen target in the
-  same static D3D7 state, recreating the target when pixel format or client
-  size changes (cell begin/align force the 565 target; pixel present chooses
-  by texture format). RGB32 primary presentation stages the clipped target
-  rect through a cached client-sized system-memory 32bpp BGRX plain offscreen
-  (`present_stage`): one `Blt` copies target→stage in matching format and a
-  second `Blt` copies stage→565 primary with format conversion; both HRESULTs
-  are checked and stage creation failure or copy failure returns false for
-  fallback, with the stage released on target resize/format change, restore,
-  cleanup, and close. `d3d7ReadTarget`
-  provides 565 readback and `d3d7ReadTarget32` provides exact RGB32/BGRX
-  readback for diagnostics. Destination may extend past the client for
-  nearest-scaled clipping; damage rects pass matching destination/source rects
-  and preserve target pixels outside the rect. `d3d7PixelDestroy`/recreate and
-  cleanup unbind texture stage 0 before releasing the pixel texture.
+  and blits the clipped destination rect directly to the primary. Cell/RGB565
+  always keep the 16bpp 565 offscreen target and direct target-to-primary
+  Blt. RGB32 keeps its 32bpp BGRX source texture and selects a presented
+  render target matching the primary format, detected from the primary
+  `GetSurfaceDesc` (16bpp 565 masks `F800/07E0/001F` vs 32bpp BGRX masks
+  `00FF0000/0000FF00/000000FF`; unsupported primary formats return false for
+  transparent fallback): 16bpp 565 on a 565 primary or 32bpp BGRX on a 32bpp
+  BGRX primary, recreating the target when pixel format, primary format, or
+  client size changes (cell begin/align force the 565 target; pixel present
+  chooses by texture format and primary format). `presentTargetRect` always
+  performs one direct same-format DD7 `Blt` primary←target for the clipped
+  rect with no intermediate staging surface and no VRAM readback;
+  Blt failure returns false for fallback. `d3d7ReadTarget` provides 565
+  readback and `d3d7ReadTarget32` provides exact RGB32/BGRX readback, both
+  conditional on the actual current target format. The additive diagnostic
+  leaf `d3d7PixelReadUnpresented32` renders the current pixel texture/quad
+  into a temporary unpresented 32bpp BGRX offscreen target
+  (`makeTarget(..., true)`) and reads exact 32-bit BGRX pixels without
+  presenting or changing the production target; it restores/rebinds the
+  production render target/viewport/state and releases the temporary target
+  on every path, with no effect on normal app present. Destination may extend
+  past the client for nearest-scaled clipping; damage rects pass matching
+  destination/source rects and preserve target pixels outside the rect.
+  `d3d7PixelDestroy`/recreate and cleanup unbind texture stage 0 before
+  releasing the pixel texture.
 - **Integration/fallback** — `std_gfx_px` owns one pixel D3D7 handle/texture and
   prefers D3D7 for auto/`Z98_GFX_PRESENTER=d3d7` when the window DirectDraw7/
   primary is available; explicit `gdi|glyph|memory` and auto with
@@ -669,12 +678,18 @@ sections.
   DD7-software paths, attach/standalone, damage/restore, and API behavior are
   preserved. No app-specific presenter branch is required.
 - **D5 validation requirements** — `present_bench --d3d7-pixel-check` verifies
-  both 565/RGB32 texture update, format-matched target switching, exact
-  non-565 RGB32 32-bit readback, damage-rect readback, nearest scales 1..4,
-  and rejection of unapproved filters; `present_bench --d3d7-px-wrapper-check`
-  verifies wrapper `gfxPxOpenRgb32`/present/rects/scaled exactness, presenter/
-  caps/stats, restore full repaint, forced present/update failure fallback,
-  and shared attached cell+pixel reuse/resize invalidation.
+  both 565/RGB32 texture update, primary-matched target switching, presented
+  32bpp-texture->565-target/primary exactness on a 16bpp 565 primary (including
+  primary diagnostic `fmt=rgb32 mismatch=0` with direct Blt), exact 32bpp
+  target readback on a 32bpp primary, unpresented 32bpp BGRX exactness via
+  `d3d7PixelReadUnpresented32` for non-565-representable RGB32 values (1:1,
+  damage and nearest scales 1..4), and rejection of unapproved filters;
+  `present_bench --d3d7-px-wrapper-check` verifies wrapper
+  `gfxPxOpenRgb32`/present/rects/scaled output against the primary-matched
+  target (565 conversion on a 565 primary or exact 32bpp on a 32bpp primary),
+  non-565 exactness through the unpresented 32bpp helper, presenter/caps/stats,
+  restore full repaint, forced present/update failure fallback, and shared
+  attached cell+pixel reuse/resize invalidation.
   `docs/development/ddraw-d3d7-validation.md` records both (plus z9gb/z98view/
   undersanded target scaling/metrics) for the mandatory D5 Win98/Pentium 4/
   DirectDraw7 matrix. No hardware pass is claimed by D3; host Wine cannot
@@ -714,10 +729,15 @@ sections.
   (not EnumDevices alone; absence fails open and falls back) and queries
   `IDirect3DDevice7::GetCaps` for MaxTextureWidth/Height, texture caps and
   render bit depths. Cell/RGB565 keep the 16bpp 565 offscreen render target
-  (requires 16bpp render depth); RGB32 pixel presentation switches to a
-  format-matched 32bpp BGRX offscreen target within that same state (requires
-  32bpp render depth or create/SetRenderTarget success; failure transparently
-  falls back without disturbing 565/cell). Pixel textures allocate POT
+  (requires 16bpp render depth). RGB32 pixel presentation matches the
+  presented target to the primary format detected by `GetSurfaceDesc` (16bpp
+  565 on a 565 primary, 32bpp BGRX offscreen on a 32bpp primary, requiring
+  32bpp render depth or create/SetRenderTarget success; unsupported primary
+  formats return false for transparent fallback) and presents via direct
+  same-format DD7 Blt with no staging/readback; 32bpp target failure
+  transparently falls back without disturbing 565/cell. The unpresented 32bpp
+  BGRX offscreen exactness helper requires temporary 32bpp target creation and
+  readback for its diagnostic exactness check only. Pixel textures allocate POT
   dimensions when caps require POW2 and map UVs through the actual texture
   dimensions; max-texture/allocation failure returns false for fallback.
   Glyph atlas is runtime-selected 1024×32 with A8R8G8B8 preferred (128 KiB)
