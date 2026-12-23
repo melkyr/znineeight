@@ -395,15 +395,20 @@ fn isNull(p: *void) bool {
     return @ptrToInt(p) == 0;
 }
 
+fn d3d7LogEnabled() bool {
+    return d3d7DiagEnabled() or d3d7AlphaBlendDiagEnabled();
+}
+
+
 fn logD3d7Hr(label: []const u8, hr: u32) void {
     if (@isWindows()) {
-        if (d3d7DiagEnabled()) win.logHr(label, hr);
+        if (d3d7LogEnabled()) win.logHr(label, hr);
     }
 }
 
 fn logD3d7Line(msg: []const u8) void {
     if (@isWindows()) {
-        if (d3d7DiagEnabled()) win.logLine(msg);
+        if (d3d7LogEnabled()) win.logLine(msg);
     }
 }
 
@@ -519,7 +524,7 @@ fn logAtlasDescReadback(s: *D3d7State) void {
 
 fn logD3d7StateReadbacks(s: *D3d7State) void {
     if (!@isWindows()) return;
-    if (!d3d7DiagEnabled() and !d3d7AlphaBlendDiagEnabled()) return;
+    if (!d3d7LogEnabled()) return;
     if (isNull(s.device) or isNull(s.atlas)) return;
     const dev = device7Vtbl(s.device);
     logRenderStateReadback(dev, s.device, D3DRS_ALPHATESTENABLE, "ALPHATESTENABLE");
@@ -1224,7 +1229,8 @@ fn applyState(s: *D3d7State) bool {
 // Background quads use the same 28-byte XYZRHW|DIFFUSE|TEX1 vertex layout,
 // but SELECTARG2 takes the vertex diffuse directly so atlas texel (0,0) is
 // never sampled and alpha test is off. Glyph quads switch back to MODULATE
-// texture*diffuse with alpha test enabled.
+// texture*diffuse with alpha test enabled, or the diagnostic alpha blend probe
+// when Z98_D3D7_ALPHA_BLEND_DIAG=1.
 fn applyFillStage(s: *D3d7State) bool {
     if (@isWindows()) {
         const dev = device7Vtbl(s.device);
@@ -1672,7 +1678,8 @@ pub fn d3d7Restore(d: D3d7) bool {
 // Runs arrive from std_cell with uniform fg/bg/attr per run. Fills are merged
 // across same-row/same-bg runs and drawn with SELECTARG2 (no atlas sampling);
 // glyphs are drawn as per-cell pre-transformed textured quads with point
-// filtering, alpha test (no blend), and bounded vertex batches.
+// filtering, alpha test (no blend, or diagnostic alpha blend probe), and
+// bounded vertex batches.
 
 fn themeColor(theme: u8, idx: u8) u32 {
     if (@isWindows()) return win.paletteRgb(theme, idx);
