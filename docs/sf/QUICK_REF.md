@@ -28,15 +28,15 @@ it is not an active build/test input.
 
 ## Seed build
 
-Current seed: **v184** (rotated shared CPU stdlib, 2026-12-22). Full seed
+Current seed: **v185** (rotated D3D7 presentation stdlib + D6 compatibility, 2026-12-23). Full seed
 facts and rotation recipes are in `release/seed/CHANGELOG.md` and the archive's
 `zig1-seed/SEED_README.txt`.
 
 - fixed point: `f6f7fc8adecc6c38802e2acfa04000aa`
-- archive md5: `7cd8286ad0ac62b75265d59586614aaf`
-- Win9x zip md5: `0ef86df606c179ef8e19ebde302e2045`
-- `lib/`: 132 std `.zig` (manifest md5 `b5f08cf7c902d0f0d1ebcfd0b24a838a`)
-- fixture pin: 538 dirs (`scripts/stdlib/expected_dirs.txt`)
+- archive md5: `f01e27206e5f9a653d29d15bd545b48a`
+- Win9x zip md5: `a3c3d8ef40a8c82332f2ffb79c37556d`
+- `lib/`: 133 std `.zig` (manifest md5 `ff7e182af594ea94b1f6223a56ea0f97`)
+- fixture pin: 539 dirs (`scripts/stdlib/expected_dirs.txt`)
 
 ```bash
 # Build compiler under test into a fresh directory
@@ -129,7 +129,7 @@ ZIG=<out_dir>/zig1_5_clean
 
 # Stdlib runtime fixtures + crosscheck + binding ownership
 bash scripts/stdlib/verify_stdlib.sh "$ZIG"
-bash scripts/stdlib/run_fixtures.sh "$ZIG"                 # all 538 pinned dirs
+bash scripts/stdlib/run_fixtures.sh "$ZIG"                 # all 539 pinned dirs
 bash scripts/stdlib/run_fixtures.sh "$ZIG" <fixture-dir>   # targeted
 bash scripts/stdlib/run_crosscheck.sh "$ZIG" <module>
 
@@ -158,7 +158,7 @@ bash scripts/closeout/verify_upgraded.sh "$ZIG"   # upgraded examples closeout b
 Stdlib fixture contract: fixtures live at
 `repro/mi_matrix/stdlib_<module>_<name>_xmod/` or `stdlib_test/<name>/`;
 `expected.txt` (stdout) + `expected.rc` (exit code) are required and the dir set
-is pinned in `scripts/stdlib/expected_dirs.txt` (538 dirs, updated only on
+is pinned in `scripts/stdlib/expected_dirs.txt` (539 dirs, updated only on
 intentional add/remove). `run_fixtures.sh --capture "$ZIG" <dir>` writes
 observed output/rc, but refuses undeclared nonzero rc; inspect the fixture's
 expected contract before committing a capture. Fixtures binding TCP ports ship

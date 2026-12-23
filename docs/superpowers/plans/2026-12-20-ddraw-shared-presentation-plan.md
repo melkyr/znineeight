@@ -395,6 +395,96 @@
 - [ ] **Step 3:** Re-rotate v185 in place from v184 changelog baseline after stdlib changes (no v186; fixed point unchanged; update CHANGELOG/QUICK_REF/provenance uncommitted for D5); run focused verification above; update pending D5 validation expected outputs; `git diff --check`.
 - [ ] **Step 4:** Commit source/tests/docs: `feat(gfx): support DirectDrawCreateEx and metric-driven D3D7 cells` (do not commit seed v185 until D5 target PASS; leave D5 seed/package/final-validation artifacts for D5 commit).
 
+### Task D6R-DIAG: Under crash diagnostic fixes and handoff (completed 2026-12-23; prerequisite to I1)
+
+**Status:** complete (diagnostic-only; no target PASS). Commits: `3cf2692f6` (SEH crash logger + append markers), `47f20abdc` (late SEH rearm, EBP stack walk/module resolution, fine scene/cell markers), `4b2fdb84e`+`100521f07` (`w_sfdbg` self-debugger + handle-close fix); uncommitted handoff `w_diag` artifacts (D6R30/D6R31) include `w_mrks.exe`, `w_sfdbg.exe`, CRLF `run_w_mrks.bat`/`run_w_sfdbg.bat`/`README_DIAG.txt`.
+**Files:** `examples/z98/undersanded/{app.zig,under_diag.zig,frame_gfx.zig,cell_layer.zig,w_sfdbg.zig,README.md}`, `scripts/win32_cross/check_win9x_imports.sh` (`SetErrorMode`), diagnostic `lin_bin/**/w_diag/` artifacts.
+**Evidence:** `w_mrks` `under_crash.txt`: `exception=0xe06d7363`, fault `C:\WINDOWS\SYSTEM\D3DIM700.DLL+0x25a1b`, stack `bt2=0x004c929a` = `W_MRKS.EXE+0xc929a` in `d3d7CellBegin` immediately after `SetRenderTarget` (`sf/src/std_gfx_d3d7_pal.zig:2296`); last marker `cell_paint_before_present_cells`, no `cell_present_ok`; glyph presenter passes; fresh `w_sfdbg` run reproduces same marker stop with D3D7 `CreateDevice HAL` S_OK but debug event exception not logged. No target PASS claimed.
+
+### Task I1: Frame-DC ownership and D3D7 cell-present crash investigation (inserted before D5)
+
+**Files:**
+- Read-only audit of `sf/src/std_gfx_core_pal.zig`, `sf/src/std_gfx.zig`, `sf/src/std_gfx_pal.zig`, `sf/src/std_gfx_d3d7_pal.zig`, `examples/z98/undersanded/cell_layer.zig`, `examples/z98/undersanded/frame_gfx.zig`, `examples/z98/common/ui_gfx.zig`, `examples/z98/present_bench/main.zig`, `examples/z98/gfx_demo/main.zig`, `examples/z98/z9edit/ui.zig`, `examples/z98/qrtool/main.zig`, and every `gfxBeginFrame`/`gfxClear`/`gfxEndFrame`/`gfxPresentCells`/`abortFrame`/`beginSharedFrame`/`releaseFrameDc` caller in `sf/src` and `examples/z98`.
+- Output report `.superpowers/sdd/2026-12-20-ddraw-shared-presentation-plan/task-I1-report.md`; docs updates only if required by findings. No source/renderer fix in I1.
+
+**Interfaces:**
+- Consumes: D6R-DIAG evidence above; existing ownership primitives `gfxBeginFrame` acquires `st.hdc`, `gfxEndFrame` releases+presents, `abortFrame` releases without presenting, `beginSharedFrame` accepts already-open `st.hdc`, `releaseFrameDc` close cleanup; known unmatched acquires in `undersanded/cell_layer.beginFull` and `common/ui_gfx.fullSurfaceClear`; candidate central D3D7 release `pal.abortFrame(&s.st)` before `presentCellsD3d7` in `gfxPresentCells`.
+- Produces: exhaustive matrix of every frame-DC acquire/release path and ownership state; confirmation whether identified unmatched patterns are the only patterns requiring remediation, or whether other patterns (stdlib APIs, GUI libraries, callers, docs/tests/gates) can/should be remediated; explicit recommendation for F1 with file/line evidence; HARD STOP and present to operator if another defect, contradiction, or scope expansion is found. No source commits; no target/under run.
+
+- [ ] **Step 1:** Enumerate/classify all frame-DC acquisitions/releases and shared-presenter call paths; include mixed legacy/shared, GDI/DDraw, theme/full-clear, error/fallback, and `ui_gfx`/other GUI library callers.
+- [ ] **Step 2:** Verify the captured under crash path and whether `abortFrame` in the D3D7 branch restores the documented ownership contract without behavior/stat regressions; identify any other unmatched/hidden patterns that require F1 remediation.
+- [ ] **Step 3:** Write I1 report with only-pattern determination and exact F1 scope/recommendation; stop for operator approval before F1.
+
+### Task F1: Frame-DC ownership and D3D7 cell-present crash remediation (after I1; inserted before D5)
+
+**Files:**
+- Modify only files authorized by I1 findings/operator ruling (candidate `sf/src/std_gfx.zig`, `sf/src/std_gfx_core_pal.zig`/`std_gfx_pal.zig` and confirmed caller sites such as `examples/z98/common/ui_gfx.zig` or `examples/z98/undersanded/cell_layer.zig` if I1 finds they need caller-side remediation), focused tests/tiers/docs, seed v185/package artifacts if stdlib changes, validation/STOP docs.
+- Test: focused ownership regression tests/source checks/fixtures; `run_present_metrics.sh shared --headless`; Win9x cross/import gates; fresh compiler/seed closure; package verify/hooks; fresh-boot target under-only test and D5 matrix as authorized.
+
+**Interfaces:**
+- Consumes: I1 report + operator ruling; D6R-DIAG evidence; existing `abortFrame`/`beginSharedFrame`/`gfxEndFrame` ownership contract.
+- Produces: minimal approved fix for confirmed frame-DC ownership violation(s) (candidate: release legacy frame DC via existing `pal.abortFrame(&s.st)` before D3D7 `presentCellsD3d7`; apply only other I1-authorized pattern remediations), no unrelated behavior/stat changes; focused regression coverage and docs; seed v185 re-rotation/package refresh if stdlib changed; fresh-boot target under test with warning/no modal/fake PASS. Keep under last and preserve evidence; no target run until fix confidence and explicit warning.
+
+- [ ] **Step 1:** Add RED contract checks/tests for the I1-authorized ownership patterns (D3D7 cell present releases legacy frame DC; any additional approved caller/API patterns); preserve existing glyph/CPU/GDI/memory behavior.
+- [ ] **Step 2:** Implement only I1-authorized fix(es); verify no legacy present/stats/API behavior changes; update docs minimally.
+- [ ] **Step 3:** Run host/headless/import/seed/package checks sequentially; re-rotate seed v185/rebuild package only if stdlib changed; preserve main evidence.
+- [ ] **Step 4:** Fresh-boot P4 under-only verification (and approved D5 matrix) with explicit crash warning; record evidence honestly; no target PASS claim until required evidence; commit source/docs per SDD, leave seed/D5 artifacts uncommitted until D5 PASS.
+Operator ruling 2026-12-23 (F1 extension after I1): approve I1 only-pattern determination and extend F1 scope items 1-3, source limited to `sf/src/std_gfx.zig`: (1) D3D7 `gfxPresentCells` releases any open legacy frame DC via `pal.abortFrame(&s.st)` before `presentCellsD3d7`; (2) release open legacy DC on D3D7 `gfxPresentCells` early invalid/empty-surface returns; (3) release open legacy DC on D3D7 `gfxScrollCells` before `pal.scrollBackend`/`d3d7CellScroll`. No caller edits (`cell_layer.zig`/`ui_gfx.zig`), no `std_gfx_pal.zig`/`std_gfx_core_pal.zig` changes; docs/tests/seed-v185/package refresh/target-under validation per F1 plan; no target PASS until evidence.
+
+### Task I2: D5 target evidence/FPS report update and undersanded verify failure investigation (inserted before D5; operator ruling 2026-12-23)
+
+Operator ruling 2026-12-23 (D5 target math/performance): record target evidence and FPS math in `docs/development/ddraw-d3d7-validation.md`; where results are pixel-accurate and D3D7 is faster than the legacy baseline (real first version), performance is good enough; remaining shared/D3D7 overhead (idle/mouse/z9gb scale1/gfx_demo overhead etc.) is deferred to a future overhead-investigation case. Proceed to investigate the undersanded `VERIFY FAIL presenter stats zero presents` blocker; no source fix until operator approval of I2 recommendation.
+
+**Files:**
+- Update `docs/development/ddraw-d3d7-validation.md` with F1 under target evidence, full D5 target matrix results, FPS/per-frame math, baseline/shared comparison, pixel-accuracy status, operator good-enough/deferred-overhead ruling, and current STOP-present status/no target PASS.
+- Output report `.superpowers/sdd/2026-12-20-ddraw-shared-presentation-plan/task-I2-report.md` containing the undersanded verify failure root-cause analysis and exact minimal F2 fix recommendation.
+- Read-only investigation for undersanded; no source/test/script/seed/package edits, no commit, no target/under run.
+
+**Interfaces:**
+- Consumes: target evidence in `/workspace/znineeight/lin_bin/ddrawstop/final_v185/d5_out` and `d5_out_onlyunder`; baseline `/workspace/znineeight/lin_bin/ddrawstop/baseline/00.txt` and shared `/workspace/znineeight/lin_bin/ddrawstop/shared_v184/00.txt`; STOP targets; D5 validation criteria; F1 commit/evidence.
+- Produces: updated validation report with actual numbers/analysis; undersanded root cause confirmed with exact file/line evidence; minimal F2 scope/tests/docs/seed-package/target-rerun implications; HARD STOP for operator approval before F2.
+
+- [ ] **Step 1:** Record F1 under target evidence and full D5 results/FPS math in validation doc, comparing each scenario to baseline legacy and shared CPU; list pixel-exact checks, passes, and remaining failures (`present_bench_gdi`, cell/z9gb speed exceptions, undersanded verify failure, D5 pending/no PASS).
+- [ ] **Step 2:** Investigate `undersanded: VERIFY FAIL presenter stats zero presents` read-only: confirm exact root cause/file lines, confirm F1 crash markers/no `under_crash.txt`, and propose minimal authorized F2 fix scope, tests/docs, seed/package refresh, and fresh-boot target rerun.
+- [ ] **Step 3:** Write `task-I2-report.md` with findings/recommendation; stop for operator approval before any F2 source change.
+
+### Task F2: Undersanded path-aware presenter reporting fix (operator-approved I2 Option 1; inserted before D5)
+
+Operator ruling 2026-12-23 (I2 Option 1 approval): fix undersanded presenter reporting only in `examples/z98/undersanded/frame_gfx.zig` so `presenterName`, `presenterFallback`, and `presenterStats` follow the path that actually presented (cell when no attached px exists or the cell path presented; attached px only when the pixel path presented). Preserve rendering behavior, `pxFrameOk`, geometry, stdlib/PAL, and existing source-shape strings; no `app.zig`/stdlib/seed rotation changes. Add focused RED/GREEN test coverage and minimal README update; rebuild final_v185 package for updated under.exe preserving evidence; fresh-boot target under-only rerun remains operator-pending with warning/no target PASS claim. D5 remains STOP-present until target evidence and separate present_bench_gdi decision.
+
+**Files:**
+- Source: `examples/z98/undersanded/frame_gfx.zig` only.
+- Tests: `examples/z98/undersanded/tests/px_test.zig` focused source/pure contract check.
+- Docs: minimal `examples/z98/undersanded/README.md`; update `docs/development/ddraw-d3d7-validation.md` F2 status/package evidence pending target (uncommitted).
+- Seed/package: no stdlib change → no seed v185 re-rotation; rebuild `final_v185` package from post-F2 source with final source_head, install worktree/main preserving evidence dirs and `w_diag`; verify/hooks.
+
+**Interfaces:**
+- Consumes: I2 report + operator approval; F1 crash-fixed under markers/no under_crash; target evidence `d5_out`/`d5_out_onlyunder`.
+- Produces: path-aware presenter info/fallback/stats routing; focused regression coverage; package refresh; target under rerun pending operator; no target PASS claim.
+
+- [ ] **Step 1:** Add RED contract/source check for path-aware presenter reporting; run pre-fix to show expected fail.
+- [ ] **Step 2:** Implement Option 1 in `frame_gfx.zig`, preserve existing source-shape strings/rendering; update README minimally.
+- [ ] **Step 3:** Run focused tests, headless metrics/under build+Win9x import gate, fresh seed fixed-point closure check, package rebuild/verify 48/0/hooks 24/0 sequentially; preserve main evidence; commit only source/test/README.
+- [ ] **Step 4:** Stop for operator fresh-boot target under rerun with warning/no target PASS; record pending status honestly.
+
+### Task F2R: Under verify path-aware hash/checks extension and present_bench_gdi waiver (operator-approved; inserted before D5)
+
+Operator ruling 2026-12-23: (1) waive/discard `present_bench_gdi` pixel portion as a validation-harness limitation (forced GDI/software has no DDraw standalone pixel window for `gfxPxOpenRgb32`; six GDI cell scenarios passed; not a D3D7 objective failure; document the gap, no GDI pixel-window implementation required). (2) approve F2 extension for path-aware undersanded verify: actual presented path determines hash source and expected hash (cell path hashes cell grid/`gfxDumpGrid` against correct cell-path expected hash; pixel path keeps attached pixel surface hash/constants), and pixel-only checks (`damage_count`, `gfxPxNeedsFullRepaint`) run only on the pixel path. Derive/pin correct cell-path expected hashes deterministically; do not reuse pixel-path constants for cell path. If correct cell hashes cannot be established deterministically, HARD STOP/report.
+
+**Files:**
+- Source allowed: `examples/z98/undersanded/frame_gfx.zig`, `app.zig`, `bench_support.zig` only as needed; no stdlib/PAL/seed changes.
+- Tests: `examples/z98/undersanded/tests/px_test.zig` (focused source/pure path/hash check); docs: `examples/z98/undersanded/README.md`, `docs/development/ddraw-d3d7-validation.md` (uncommitted; include present_bench_gdi waiver).
+- Package: rebuild final_v185 package with updated under.exe at final source_head preserving evidence/w_diag; verify 48/0 hooks 24/0; no seed rotation.
+
+**Interfaces:**
+- Consumes: F2 commit d4ee2bd62, I2/F2 reports, target evidence, operator rulings above.
+- Produces: path-aware verify hash/checks, correct cell expected hashes or HARD STOP, focused tests/docs, package refresh, target under rerun pending operator; no target PASS claim.
+
+- [ ] **Step 1:** Add RED focused tests/source checks for actual-path hash selection, cell/pixel expected hashes, and pixel-only check gating.
+- [ ] **Step 2:** Implement minimal F2R changes; derive/pin correct cell-path expected hash values deterministically and document basis; keep pixel path behavior/constants unchanged; update README/validation doc including present_bench_gdi waiver.
+- [ ] **Step 3:** Run focused tests, metrics/under cross+import, seed fixed-point check, package rebuild/verify/hooks sequentially; preserve evidence; commit only source/test/README.
+- [ ] **Step 4:** Stop for operator fresh-boot under-only target rerun with warning; no target PASS until evidence; D5 STOP-present.
+
 ### Task D5: D3D7 final validation, docs, and required seed v185
 
 **Files:**
@@ -409,3 +499,4 @@
 - [ ] **Step 2:** Build final v185 minimal bench package (`prepare_ddraw_stop_package.sh final <v185-zig> <out>`) and slim final kit; operator runs mandatory Win98/P4/DD7 validation matrix recorded in `docs/development/ddraw-d3d7-validation.md` (presenters/fallback alignment, scaling, scroll, perf/memory vs STOP targets). Missing/failing hardware evidence = STOP-present; never claim PASS.
 - [ ] **Step 3:** Run full verification/gates/fixture pin/diff-check; record final results/deferred items/READMEs/review report if workflow requires.
 - [ ] **Step 4:** Commit: `chore(seed): rotate seed v185 for D3D7 presentation`. Stop; do not push.
+Operator ruling 2026-12-23 (D5 closeout): accept post-F2R target undersanded stats (`undersanded_cell.txt`: rc OK, no VERIFY FAIL, cell_typing total_us=129618/cells=33/presents=30, cell_full total_us=524888/cells=72000/presents=30, presenter=d3d7 fallback=0); waive the direct-run evidence caveats (`hardware=unspecified`, no under_boot/under_crash markers) as script/set env omission error; use stats and close out D5. Combined with prior performance/deferred-overhead ruling and present_bench_gdi waiver, D5 is ACCEPTED/CLOSED; commit seed v185/D5 docs/scripts now. F1/F2/F2R remain implemented and host-verified; target under direct stats accepted. No fabricated results.

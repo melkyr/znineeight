@@ -68,8 +68,12 @@ case "$LABEL" in
         CMD_MODE="shared"
         [ "$SEED" = "v184" ] || fail "shared manifest seed must be v184 (got '$SEED')"
         ;;
+    final)
+        CMD_MODE="shared"
+        [ "$SEED" = "v185" ] || fail "final manifest seed must be v185 (got '$SEED')"
+        ;;
     *)
-        fail "manifest label must be baseline or shared (got '$LABEL')"
+        fail "manifest label must be baseline, shared, or final (got '$LABEL')"
         ;;
 esac
 
@@ -104,34 +108,73 @@ emit_manifest() {
     echo "target_setup=set PRESENT_HARDWARE=win98-p4-dd7"
     echo "# sha256 over every file except manifest.txt, relative path sorted"
     cat "$HASHES"
-    echo "# exact target operator commands (Win98/Pentium 4/DirectDraw7; run from package root; mode=$CMD_MODE)"
-    for sc in cell_typing cell_mouse_move cell_scroll cell_theme cell_idle; do
-        echo "command=z9edit|$sc|$CMD_MODE|headless|bin\\z9edit_harness.exe --present-bench --headless --mode $CMD_MODE --scenario $sc --frames 30"
-        echo "command=z9edit|$sc|$CMD_MODE|windowed|bin\\z9edit_harness.exe --present-bench --windowed --mode $CMD_MODE --scenario $sc --frames 30"
-    done
-    for sc in cell_full cell_idle; do
-        echo "command=gfx_demo|$sc|$CMD_MODE|headless|bin\\gfx_demo.exe --present-bench --headless --mode $CMD_MODE --scenario $sc --frames 30"
-        echo "command=gfx_demo|$sc|$CMD_MODE|windowed|bin\\gfx_demo.exe --present-bench --windowed --mode $CMD_MODE --scenario $sc --frames 30"
-    done
-    for sc in pixel_pan pixel_scale; do
-        echo "command=z98view|$sc|$CMD_MODE|windowed|bin\\z98view.exe fixtures\\img_big.png --present-bench --windowed --mode $CMD_MODE --scenario $sc --frames 30"
-    done
-    for sc in cell_typing cell_full; do
-        echo "command=undersanded|$sc|$CMD_MODE|windowed|bin\\undersanded\\under.exe --present-bench --windowed --mode $CMD_MODE --scenario $sc --frames 30"
-    done
-    for scale in 1 2 3 4; do
-        echo "command=z9gb|pixel_scale|$CMD_MODE|windowed|bin\\z9gb.exe --windowed --rom data\\minimal.gb --scale $scale --frames 60 --present-bench --mode $CMD_MODE --scenario pixel_scale --verify --fb-out out_s$scale.fb"
-    done
-    echo "command=present_bench|all|$CMD_MODE|headless|bin\\present_bench.exe --mode $CMD_MODE --scenario all --headless --frames 30 --verify"
-    echo "command=present_bench|all|$CMD_MODE|windowed|bin\\present_bench.exe --mode $CMD_MODE --scenario all --windowed --frames 30 --verify"
-    echo "# host Wine evidence ONLY (not target hardware; host hardware ids; never STOP data):"
-    echo "#   PRESENT_HARDWARE=host-linux-wine-headless wine bin/present_bench.exe --present-bench --mode $CMD_MODE --scenario all --headless --frames 30 --verify"
-    echo "#   PRESENT_HARDWARE=host-linux-wine-windowed xvfb-run -a -s \"-screen 0 1024x768x24\" wine bin/present_bench.exe --mode $CMD_MODE --scenario all --windowed --frames 30 --verify"
-    echo "#   PRESENT_HARDWARE=host-linux-wine-windowed xvfb-run -a -s \"-screen 0 1024x768x24\" wine bin/z98view.exe fixtures/img_big.png --present-bench --windowed --mode $CMD_MODE --scenario pixel_pan --frames 30"
-    echo "#   PRESENT_HARDWARE=host-linux-wine-windowed xvfb-run -a -s \"-screen 0 1024x768x24\" wine bin/undersanded/under.exe --present-bench --windowed --mode $CMD_MODE --scenario cell_typing --frames 30"
-    echo "#   PRESENT_HARDWARE=host-linux-wine-windowed xvfb-run -a -s \"-screen 0 1024x768x24\" wine bin/z9gb.exe --windowed --rom data/minimal.gb --scale 1 --frames 60 --present-bench --mode $CMD_MODE --scenario pixel_scale --verify --fb-out out_s1.fb"
-    echo "# visual/kit checklist reference (20 prebuilt apps; operator records pass/fail)"
-    echo "kit_manifest=kit/manifest.txt"
+    if [ "$LABEL" = "final" ]; then
+        echo "# final D5 D3D7 validation package (Win98/Pentium 4/DirectDraw7; no embedded source kit)"
+        echo "# Run validate_d5.bat from the package root for COMMAND.COM-safe capture into d5_out;"
+        echo "# it also runs forced glyph/GDI/memory presenter fallback checks with set VAR= lines,"
+        echo "# with undersanded executed last after the final environment reset."
+        echo "# For quick present_bench-only D6 partial diagnostics run validate_d6_partial.bat (writes d5_out\\d6_align*.txt, d6_cell_blend.txt, d6_wrapper.txt, d6_env.txt and *_rc.txt)."
+        echo "# exact target operator commands (run from package root; mode=$CMD_MODE):"
+        echo "command=present_bench|d3d7_align|$CMD_MODE|windowed|bin\\present_bench.exe --d3d7-align"
+        echo "command=present_bench|d3d7_cell_check|$CMD_MODE|windowed|bin\\present_bench.exe --d3d7-cell-check"
+        echo "command=present_bench|d3d7_pixel_check|$CMD_MODE|windowed|bin\\present_bench.exe --d3d7-pixel-check"
+        echo "command=present_bench|d3d7_px_wrapper_check|$CMD_MODE|windowed|bin\\present_bench.exe --d3d7-px-wrapper-check"
+        echo "command=present_bench|d3d7_scroll_check|$CMD_MODE|windowed|bin\\present_bench.exe --d3d7-scroll-check"
+        for sc in cell_typing cell_mouse_move cell_scroll cell_theme cell_idle; do
+            echo "command=z9edit|$sc|$CMD_MODE|windowed|bin\\z9edit_harness.exe --present-bench --windowed --mode $CMD_MODE --scenario $sc --frames 30 --verify"
+        done
+        for sc in cell_full cell_idle; do
+            echo "command=gfx_demo|$sc|$CMD_MODE|windowed|bin\\gfx_demo.exe --present-bench --windowed --mode $CMD_MODE --scenario $sc --frames 30 --verify"
+        done
+        for sc in pixel_pan pixel_scale; do
+            echo "command=z98view|$sc|$CMD_MODE|windowed|bin\\z98view.exe fixtures\\img_big.png --present-bench --windowed --mode $CMD_MODE --scenario $sc --frames 30 --verify"
+        done
+        for sc in cell_typing cell_full; do
+            echo "command=undersanded|$sc|$CMD_MODE|windowed|bin\\undersanded\\under.exe --present-bench --windowed --mode $CMD_MODE --scenario $sc --frames 30 --verify"
+        done
+        for scale in 1 2 3 4; do
+            echo "command=z9gb|pixel_scale|$CMD_MODE|windowed|bin\\z9gb.exe --windowed --rom data\\minimal.gb --scale $scale --frames 60 --present-bench --mode $CMD_MODE --scenario pixel_scale --verify --fb-out out_s$scale.fb"
+        done
+        echo "command=present_bench|all|$CMD_MODE|headless|bin\\present_bench.exe --mode $CMD_MODE --scenario all --headless --frames 30 --verify"
+        echo "command=present_bench|all|$CMD_MODE|windowed|bin\\present_bench.exe --mode $CMD_MODE --scenario all --windowed --frames 30 --verify"
+        echo "command=present_bench|all|$CMD_MODE|windowed_d3d7|bin\\present_bench.exe --mode $CMD_MODE --scenario all --windowed --frames 30 --verify --presenter d3d7"
+        echo "command=present_bench|all|$CMD_MODE|windowed_glyph|bin\\present_bench.exe --mode $CMD_MODE --scenario all --windowed --frames 30 --verify --presenter glyph"
+        echo "command=present_bench|all|$CMD_MODE|windowed_gdi|bin\\present_bench.exe --mode $CMD_MODE --scenario all --windowed --frames 30 --verify --presenter gdi"
+        echo "command=gfx_demo|shared_test|$CMD_MODE|windowed|bin\\gfx_demo.exe --shared-test"
+        echo "# host Wine evidence ONLY (never D5 target PASS; host cannot create a D3D7 device):"
+        echo "#   PRESENT_HARDWARE=host-linux-wine-headless wine bin/present_bench.exe --mode $CMD_MODE --scenario all --headless --frames 30 --verify"
+        echo "#   PRESENT_HARDWARE=host-linux-wine-windowed xvfb-run -a -s \"-screen 0 1024x768x24\" wine bin/present_bench.exe --mode $CMD_MODE --scenario all --windowed --frames 30 --verify"
+        echo "# No embedded kit: use the separate slim kit at lin_bin/p5_all_kit_v185/ for source/wrappers."
+    else
+        echo "# exact target operator commands (Win98/Pentium 4/DirectDraw7; run from package root; mode=$CMD_MODE)"
+        for sc in cell_typing cell_mouse_move cell_scroll cell_theme cell_idle; do
+            echo "command=z9edit|$sc|$CMD_MODE|headless|bin\\z9edit_harness.exe --present-bench --headless --mode $CMD_MODE --scenario $sc --frames 30"
+            echo "command=z9edit|$sc|$CMD_MODE|windowed|bin\\z9edit_harness.exe --present-bench --windowed --mode $CMD_MODE --scenario $sc --frames 30"
+        done
+        for sc in cell_full cell_idle; do
+            echo "command=gfx_demo|$sc|$CMD_MODE|headless|bin\\gfx_demo.exe --present-bench --headless --mode $CMD_MODE --scenario $sc --frames 30"
+            echo "command=gfx_demo|$sc|$CMD_MODE|windowed|bin\\gfx_demo.exe --present-bench --windowed --mode $CMD_MODE --scenario $sc --frames 30"
+        done
+        for sc in pixel_pan pixel_scale; do
+            echo "command=z98view|$sc|$CMD_MODE|windowed|bin\\z98view.exe fixtures\\img_big.png --present-bench --windowed --mode $CMD_MODE --scenario $sc --frames 30"
+        done
+        for sc in cell_typing cell_full; do
+            echo "command=undersanded|$sc|$CMD_MODE|windowed|bin\\undersanded\\under.exe --present-bench --windowed --mode $CMD_MODE --scenario $sc --frames 30"
+        done
+        for scale in 1 2 3 4; do
+            echo "command=z9gb|pixel_scale|$CMD_MODE|windowed|bin\\z9gb.exe --windowed --rom data\\minimal.gb --scale $scale --frames 60 --present-bench --mode $CMD_MODE --scenario pixel_scale --verify --fb-out out_s$scale.fb"
+        done
+        echo "command=present_bench|all|$CMD_MODE|headless|bin\\present_bench.exe --mode $CMD_MODE --scenario all --headless --frames 30 --verify"
+        echo "command=present_bench|all|$CMD_MODE|windowed|bin\\present_bench.exe --mode $CMD_MODE --scenario all --windowed --frames 30 --verify"
+        echo "# host Wine evidence ONLY (not target hardware; host hardware ids; never STOP data):"
+        echo "#   PRESENT_HARDWARE=host-linux-wine-headless wine bin/present_bench.exe --present-bench --mode $CMD_MODE --scenario all --headless --frames 30 --verify"
+        echo "#   PRESENT_HARDWARE=host-linux-wine-windowed xvfb-run -a -s \"-screen 0 1024x768x24\" wine bin/present_bench.exe --mode $CMD_MODE --scenario all --windowed --frames 30 --verify"
+        echo "#   PRESENT_HARDWARE=host-linux-wine-windowed xvfb-run -a -s \"-screen 0 1024x768x24\" wine bin/z98view.exe fixtures/img_big.png --present-bench --windowed --mode $CMD_MODE --scenario pixel_pan --frames 30"
+        echo "#   PRESENT_HARDWARE=host-linux-wine-windowed xvfb-run -a -s \"-screen 0 1024x768x24\" wine bin/undersanded/under.exe --present-bench --windowed --mode $CMD_MODE --scenario cell_typing --frames 30"
+        echo "#   PRESENT_HARDWARE=host-linux-wine-windowed xvfb-run -a -s \"-screen 0 1024x768x24\" wine bin/z9gb.exe --windowed --rom data/minimal.gb --scale 1 --frames 60 --present-bench --mode $CMD_MODE --scenario pixel_scale --verify --fb-out out_s1.fb"
+        echo "# visual/kit checklist reference (20 prebuilt apps; operator records pass/fail)"
+        echo "kit_manifest=kit/manifest.txt"
+    fi
 }
 
 emit_manifest | write_crlf > "$TMP" || fail "write manifest failed"
