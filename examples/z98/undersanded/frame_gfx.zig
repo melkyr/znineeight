@@ -28,6 +28,9 @@ var g_bench_on: bool = false;
 var g_bench_presents: u32 = 0;
 var g_bench_present_us: u64 = 0;
 var g_bench_freq: u64 = 0;
+// Last presentation path that actually presented: cell (including no attached
+// pixel handle) or the attached pixel path. Reporting follows this path.
+var g_last_present_cell: bool = true;
 
 pub fn benchBegin() void {
     g_bench_on = true;
@@ -43,6 +46,7 @@ pub fn benchEnd(presents: *u32, present_us: *u64) void {
 }
 
 fn benchPresent(p: *px.Gfx, x: i32, y: i32, w: i32, h: i32) void {
+    g_last_present_cell = false;
     if (!g_bench_on) {
         px.gfxPxPresent(p, x, y, w, h);
         return;
@@ -55,6 +59,7 @@ fn benchPresent(p: *px.Gfx, x: i32, y: i32, w: i32, h: i32) void {
 }
 
 fn benchPresentRects(p: *px.Gfx, rects: []const px.PxRect) void {
+    g_last_present_cell = false;
     if (!g_bench_on) {
         px.gfxPxPresentRects(p, rects);
         return;
@@ -66,27 +71,33 @@ fn benchPresentRects(p: *px.Gfx, rects: []const px.PxRect) void {
     g_bench_presents += 1;
 }
 
-// Shared presenter reporting for the production bench path: attached pixel
-// layer when live, cell presenter otherwise.
+// Shared presenter reporting for the production bench path: follow the path
+// that actually presented last (attached pixel path or cell presenter).
 pub fn presenterName(g: *gfx.Gfx, p: ?*px.Gfx) []const u8 {
     if (p) |pp| {
-        const info = px.gfxPxPresenterInfo(pp);
-        return info.name;
+        if (!g_last_present_cell) {
+            const info = px.gfxPxPresenterInfo(pp);
+            return info.name;
+        }
     }
     const info = gfx.gfxPresenterInfo(g);
     return info.name;
 }
 
 pub fn presenterFallback(g: *gfx.Gfx, p: ?*px.Gfx) bool {
-    if (p) |pp| return pp.opaque.fallback;
+    if (p) |pp| {
+        if (!g_last_present_cell) return pp.opaque.fallback;
+    }
     return gfx.gfxPresenterFallback(g);
 }
 
 pub fn presenterStats(g: *gfx.Gfx, p: ?*px.Gfx,
     out: *px.PresenterStats) void {
     if (p) |pp| {
-        px.gfxPxPresenterStats(pp, out);
-        return;
+        if (!g_last_present_cell) {
+            px.gfxPxPresenterStats(pp, out);
+            return;
+        }
     }
     gfx.gfxPresenterStats(g, out);
 }
@@ -200,15 +211,18 @@ fn pollPendingEvent(g: *gfx.Gfx) bool {
 // full-surface clear; incremental cell frames diff/present through the shared
 // presenter with per-layer forced invalidation owned by hybrid_layer.
 pub fn blitScreen(g: *gfx.Gfx, sc: *render.Screen) void {
+    g_last_present_cell = true;
     const p = placementOf(g);
     cell_layer.paint(g, sc, p.off_col, p.off_row, true);
 }
 
 pub fn drawSkeletonLine(g: *gfx.Gfx, line: []const u8) void {
+    g_last_present_cell = true;
     cell_layer.paintLine(g, line);
 }
 
 fn paintCell(g: *gfx.Gfx, sc: *render.Screen, full: bool) void {
+    g_last_present_cell = true;
     const p = placementOf(g);
     if (!g_bench_on) {
         cell_layer.paint(g, sc, p.off_col, p.off_row, full);

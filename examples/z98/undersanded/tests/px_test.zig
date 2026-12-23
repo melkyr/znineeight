@@ -452,6 +452,20 @@ fn tD3d7FrameDcOwnershipSource() bool {
     return true;
 }
 
+fn tPresenterPathReportingSource() bool {
+    const frame_src = readSrc("examples/z98/undersanded/frame_gfx.zig") orelse return false;
+    if (!srcContains(frame_src, "var g_last_present_cell: bool = true;")) return false;
+    if (!srcContains(frame_src, "fn benchPresent(p: *px.Gfx, x: i32, y: i32, w: i32, h: i32) void {\n    g_last_present_cell = false;\n    if (!g_bench_on) {\n        px.gfxPxPresent(p, x, y, w, h);\n        return;\n    }")) return false;
+    if (!srcContains(frame_src, "fn benchPresentRects(p: *px.Gfx, rects: []const px.PxRect) void {\n    g_last_present_cell = false;\n    if (!g_bench_on) {\n        px.gfxPxPresentRects(p, rects);\n        return;\n    }")) return false;
+    if (!srcContains(frame_src, "pub fn blitScreen(g: *gfx.Gfx, sc: *render.Screen) void {\n    g_last_present_cell = true;\n    const p = placementOf(g);\n    cell_layer.paint(g, sc, p.off_col, p.off_row, true);\n}")) return false;
+    if (!srcContains(frame_src, "pub fn drawSkeletonLine(g: *gfx.Gfx, line: []const u8) void {\n    g_last_present_cell = true;\n    cell_layer.paintLine(g, line);\n}")) return false;
+    if (!srcContains(frame_src, "fn paintCell(g: *gfx.Gfx, sc: *render.Screen, full: bool) void {\n    g_last_present_cell = true;\n    const p = placementOf(g);")) return false;
+    if (!srcContains(frame_src, "pub fn presenterName(g: *gfx.Gfx, p: ?*px.Gfx) []const u8 {\n    if (p) |pp| {\n        if (!g_last_present_cell) {\n            const info = px.gfxPxPresenterInfo(pp);\n            return info.name;\n        }\n    }\n    const info = gfx.gfxPresenterInfo(g);\n    return info.name;\n}")) return false;
+    if (!srcContains(frame_src, "pub fn presenterFallback(g: *gfx.Gfx, p: ?*px.Gfx) bool {\n    if (p) |pp| {\n        if (!g_last_present_cell) return pp.opaque.fallback;\n    }\n    return gfx.gfxPresenterFallback(g);\n}")) return false;
+    if (!srcContains(frame_src, "pub fn presenterStats(g: *gfx.Gfx, p: ?*px.Gfx,\n    out: *px.PresenterStats) void {\n    if (p) |pp| {\n        if (!g_last_present_cell) {\n            px.gfxPxPresenterStats(pp, out);\n            return;\n        }\n    }\n    gfx.gfxPresenterStats(g, out);\n}")) return false;
+    return true;
+}
+
 pub fn main() void {
     _ = assets.load(ASSETS_DIR);
     const dump = goldenDump();
@@ -473,6 +487,7 @@ pub fn main() void {
     report("hybrid_source_wiring", tHybridSourceWiring());
     report("d3d7_pixel_ownership_source", tD3d7PixelOwnershipSource());
     report("d3d7_frame_dc_ownership_source", tD3d7FrameDcOwnershipSource());
+    report("undersanded_presenter_reporting_source", tPresenterPathReportingSource());
 
     if (fails != 0) {
         io.write("px_test FAIL\n");

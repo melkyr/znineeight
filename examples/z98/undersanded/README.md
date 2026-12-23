@@ -84,7 +84,11 @@ the attached pixel surface renders art/pages through the shared `std_gfx_px`
 presenter with explicit per-region damage (`gfxPxDamage`) and full restore
 repaint. Switching between the cell and attached pixel layers forces full
 invalidation of the target layer before painting; the two layers are never
-alpha-composed simultaneously.
+alpha-composed simultaneously. Presenter reporting (name/fallback/stats)
+follows the layer that actually presented: the cell presenter APIs when the
+cell path presented (including the non-8x16 target cell fallback with an
+attached pixel handle) or no attached pixel path presented, and the attached
+pixel APIs only when the pixel path presented.
 Mouse clicks are translated
 only in the live fight: the four exported button rects synthesize the same
 `S`/`R`/`E`/`F` key. Rendering never initialises RNG or advances game phases.
