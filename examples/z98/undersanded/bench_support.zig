@@ -7,6 +7,9 @@ const os = @import("std_os.zig");
 
 pub const UNDER_BENCH_HASH_FULL: u32 = 2002445704;
 pub const UNDER_BENCH_HASH_TYPING: u32 = 2458497378;
+pub const BENCH_HW_MAX: usize = 128;
+
+var bench_hw_buf: [BENCH_HW_MAX]u8 = undefined;
 
 pub const BenchOpts = struct {
     mode: []const u8,
@@ -171,7 +174,13 @@ pub fn benchParse(argc: i32, argv: [*][*]u8) BenchOpts {
     if (headless) benchDie("undersanded: --present-bench is windowed-only");
     opt.windowed = true;
     if (os.env("PRESENT_HARDWARE")) |v| {
-        if (v.len != 0) opt.hardware = v;
+        if (v.len != 0) {
+            var hn: usize = v.len;
+            if (hn > bench_hw_buf.len) hn = bench_hw_buf.len;
+            var hi: usize = 0;
+            while (hi < hn) : (hi += 1) bench_hw_buf[hi] = v[hi];
+            opt.hardware = bench_hw_buf[0..hn];
+        }
     }
     return opt;
 }

@@ -103,7 +103,9 @@ flag; console tool flags are routed by `undtool.exe` before this loop.
 `under.exe --present-bench --windowed --mode legacy|shared --scenario
 cell_typing|cell_full|all --frames N [--verify]` drives the production
 `frame_gfx.sceneDraw` path and emits schema-v2 `PRESENT_METRIC` rows with
-presenter/fallback from the shared cell/pixel presenter APIs.
+presenter/fallback from the shared cell/pixel presenter APIs. A non-empty
+`PRESENT_HARDWARE` sets the reported `hardware=` id (copied into stable
+bounded storage, 128-byte cap); unset or empty keeps `hardware=unspecified`.
 
 ## Skeleton behaviour
 
