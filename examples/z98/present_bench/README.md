@@ -173,12 +173,14 @@ no `--verify`, `--presenter auto`.
   switching (16bpp 565 target for 565/cell, format-matched 32bpp BGRX target
   for RGB32). RGB32 inputs are non-565-representable arbitrary 24-bit values
   and read back exactly through `d3d7ReadTarget32` (RGB lanes masked
-  `0x00FFFFFF`); 565 readback uses `d3d7ReadTarget`. It creates textures with a
+  `0x00FFFFFF`); 565 readback uses `d3d7ReadTarget`. Dynamic pixel textures
+  prefer lock-friendly system memory (`TEXTURE|3DDEVICE|SYSTEMMEMORY`, default
+  retry). It creates textures with a
   padded source pitch, updates a deterministic non-POT 10x5 pattern (forcing
   POT texture allocation and actual-texture-dimension UV mapping when caps
-  require POW2), presents 1:1 and
-  reads back pixel-exactly, republishes a patched sub-rect through a
-  damage-rect present and verifies outside pixels are retained, presents
+  require POW2), presents 1:1 and reads back pixel-exactly, republishes a
+  patched sub-rect through a damage-rect present and verifies outside pixels
+  are retained, presents
   nearest-scaled quads for scales 1..4 and compares every scaled pixel to
   `src[x/scale,y/scale]`, rejects unapproved filters 1/2 and invalid texture
   format 2, and destroys/recreates textures per format. After each 1:1
@@ -189,9 +191,12 @@ no `--verify`, `--presenter auto`.
   `present_bench d3d7-primary: fmt=<565|rgb32> w=<n> h=<n> mismatch=<n>
   first=<x>,<y> got=0x<565> want=0x<565> p00got=0x<565> p00want=0x<565>
   p10got=0x<565> p10want=0x<565>` where w/h are the clipped readback region
-  dimensions (or `readback=failed`); primary readback is
-  diagnostic/display-only (mismatches do not fail the check; target readback
-  remains the gate). Output is
+  dimensions (or `readback=failed`); RGB32 primary presentation stages the
+  clipped target rect through a cached system-memory 32bpp BGRX offscreen
+  (matching-format target→stage Blt, then stage→565 primary conversion Blt) so
+  the diagnostic is expected to show `fmt=rgb32 ... mismatch=0` on target.
+  Primary readback is diagnostic/display-only (mismatches do not fail the
+  check; target readback remains the gate). Output is
   `present_bench d3d7-pixel-check: ok formats=565,rgb32 scales=1..4 pixel-exact`
   (exit 0) or `unavailable (...)`/`FAIL ...` (exit 1); it emits no
   `PRESENT_METRIC` lines and requires a real DirectDraw7 device (D5 target).
@@ -223,9 +228,12 @@ no `--verify`, `--presenter auto`.
   wrapper to verify `gfxScrollCells`/scroll counters, `gfxCellRestore` full
   repaint, and forced-leaf-loss fallback through the CPU chain with full
   repaint equivalence. Scroll/clip geometry follows the actual `cw/ch` metrics
-  (target 8x15, host 8x16). Leaf scroll uses a POT 565 copy texture updated from an
-  offscreen-plain staging Blt via Lock/Unlock (not Blt to texture), with POT
-  dimensions used for UVs and budget. Output:
+  (target 8x15, host 8x16). Leaf scroll uses a POT 565 dynamic system-memory
+  texture (`TEXTURE|3DDEVICE|SYSTEMMEMORY` preferred with default retry)
+  updated from a system-memory 565 offscreen-plain staging surface
+  (`OFFSCREENPLAIN|SYSTEMMEMORY`) Blt via Lock/Unlock with aligned word row
+  copies and byte fallback (not Blt to texture), with POT dimensions used for
+  UVs and budget. Output:
   `present_bench d3d7-scroll-check: ok scroll=cell-overlays-gutter-selection pixel-exact fallback=full-repaint`
   (exit 0) or honest `unavailable`/`FAIL` (exit 1); no `PRESENT_METRIC` lines;
   requires a real DirectDraw7 device (D5 target).

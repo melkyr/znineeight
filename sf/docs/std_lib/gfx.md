@@ -553,16 +553,19 @@ sections.
   cell/pixel geometry. It requires a valid committed 565 cell frame
   (`cell_frame_valid`, not cleared/restored/formatted away) and rejects
   invalid/out-of-client rects, `target_rgb32`, cleared/lost state, or an
-  in-progress cell scene. A POT-sized 565 texture (`scroll_tex`) plus a
-  client-sized 565 offscreen-plain staging surface (`scroll_stage`) are
-  allocated lazily only when the POT texture footprint (`pot_w * pot_h * 2`)
+  in-progress cell scene. A POT-sized 565 dynamic texture (`scroll_tex`,
+  system-memory `TEXTURE|3DDEVICE|SYSTEMMEMORY` preferred with default retry)
+  plus a client-sized system-memory 565 offscreen-plain staging surface
+  (`scroll_stage`, `OFFSCREENPLAIN|SYSTEMMEMORY`) are allocated lazily only
+  when the POT texture footprint (`pot_w * pot_h * 2`)
   fits `std_present.D3D7_SCROLL_COPY_MAX_BYTES` (2 MiB); allocations are
   bounded and released on resize/format-switch/restore/close.
 - **GPU path / no bound-target sampling** — the retained target is DD7
-  `Blt`-copied into the client-sized offscreen-plain staging surface (render
-  target is unbound first when the driver allows it, Blt/bind results are
-  checked, then target is rebound), staging pixels are `Lock`/uploaded into
-  the POT-sized 565 texture, and the still-bound target draws a shifted
+  `Blt`-copied into the client-sized system-memory offscreen-plain staging
+  surface (render target is unbound first when the driver allows it, Blt/bind
+  results are checked, then target is rebound), staging pixels are
+  `Lock`/uploaded into the POT-sized 565 texture using aligned u32/u16 row
+  copies with byte fallback, and the still-bound target draws a shifted
   textured quad sampling that POT texture using actual POT texture dimensions
   for UVs (never samples the target itself; no Blt to a texture destination).
   The copy texture is unbound before release; restore/format/size changes drop
@@ -604,24 +607,34 @@ sections.
   sw:i32, sh:i32, filter:u8) bool`, `d3d7PixelDestroy(d:D3d7) void`.
   `format` uses the shared `PixelFormat` values (`rgb565=0`, `rgb32=1`);
   textures are created as 16bpp 565 or 32bpp BGRX (`0x00RRGGBB` lane, little
-  endian B,G,R,0) with `DDSCAPS_TEXTURE|DDSCAPS_3DDEVICE` and a
-  `DDSCAPS_SYSTEMMEMORY` retry. Device `GetCaps` supplies MaxTextureWidth/
+  endian B,G,R,0), preferring lock-friendly dynamic
+  `DDSCAPS_TEXTURE|DDSCAPS_3DDEVICE|DDSCAPS_SYSTEMMEMORY` first with a
+  `DDSCAPS_TEXTURE|DDSCAPS_3DDEVICE` retry (atlas allocation is unchanged).
+  Device `GetCaps` supplies MaxTextureWidth/
   Height and texture caps: when `D3DPTEXTURECAPS_POW2` is set without
   `NONPOW2CONDITIONAL`, pixel textures allocate next-power-of-two dimensions
   within the max limits (for example 160×144→256×256, 1600×1200→2048×2048),
   while update copies logical `w` rows and present UVs divide by the actual
   allocated texture dimensions; unsupported max/budget/allocation fails
   cleanly for transparent fallback. `d3d7PixelUpdate` locks the texture,
-  copies `w*bpp` bytes per row honoring source and surface pitch, and rejects
-  short buffers/pitches. `d3d7PixelPresent` validates source bounds and `filter=0`
+  copies `w*bpp` bytes per row honoring source and surface pitch using aligned
+  u32/u16 word copies with byte fallback, and rejects short buffers/pitches.
+  `d3d7PixelPresent` validates source bounds and `filter=0`
   (nearest only; bilinear/unapproved values return false), draws one
   pre-transformed `XYZRHW|DIFFUSE|TEX1` quad with texture
   `SELECTARG1(TEXTURE)`, point filtering, no mips and alpha test/blend off,
   and blits the clipped destination rect to the primary. Cell/RGB565 keep the
-  16bpp 565 offscreen target; RGB32 presentation selects a format-matched
-  32bpp BGRX offscreen target in the same static D3D7 state, recreating the
-  target when pixel format or client size changes (cell begin/align force the
-  565 target; pixel present chooses by texture format). `d3d7ReadTarget`
+  16bpp 565 offscreen target and direct target-to-primary Blt; RGB32
+  presentation selects a format-matched 32bpp BGRX offscreen target in the
+  same static D3D7 state, recreating the target when pixel format or client
+  size changes (cell begin/align force the 565 target; pixel present chooses
+  by texture format). RGB32 primary presentation stages the clipped target
+  rect through a cached client-sized system-memory 32bpp BGRX plain offscreen
+  (`present_stage`): one `Blt` copies target→stage in matching format and a
+  second `Blt` copies stage→565 primary with format conversion; both HRESULTs
+  are checked and stage creation failure or copy failure returns false for
+  fallback, with the stage released on target resize/format change, restore,
+  cleanup, and close. `d3d7ReadTarget`
   provides 565 readback and `d3d7ReadTarget32` provides exact RGB32/BGRX
   readback for diagnostics. Destination may extend past the client for
   nearest-scaled clipping; damage rects pass matching destination/source rects
@@ -718,16 +731,18 @@ sections.
   (active atlas subrect, cell quads, viewport/client, scroll plan); out-of-range
   metrics use glyph/CPU fallback. Vertex batches are bounded to 1024 quads /
   6144 vertices / 172032 bytes (within the 256 KiB budget).
-- **Scroll limits** — GPU scroll uses a POT-sized 565 `scroll_tex` plus a
-  client-sized 565 offscreen-plain `scroll_stage`, allocated lazily only when
-  the POT-rounded `pot_w * pot_h * 2` footprint fits the 2 MiB
-  `D3D7_SCROLL_COPY_MAX_BYTES` budget; it `Blt`s the target to staging,
-  `Lock`/uploads into the POT texture, and draws a shifted textured quad with
-  POT UVs (never samples the bound render target and never Blts to a texture).
-  Invalid geometry, format mismatch (`target_rgb32`), missing committed cell
-  frame, budget/creation failure, or loss return false for transparent
-  full-rect repaint without shifting; scratch surfaces are bounded and released
-  on resize/format/restore/close.
+- **Scroll limits** — GPU scroll uses a POT-sized 565 `scroll_tex` (dynamic
+  system-memory texture preferred) plus a client-sized system-memory 565
+  offscreen-plain `scroll_stage` (`OFFSCREENPLAIN|SYSTEMMEMORY`), allocated
+  lazily only when the POT-rounded `pot_w * pot_h * 2` footprint fits the
+  2 MiB `D3D7_SCROLL_COPY_MAX_BYTES` budget; it `Blt`s the target to staging,
+  `Lock`/uploads into the POT texture using aligned u32/u16 row copies with
+  byte fallback, and draws a shifted textured quad with POT UVs (never samples
+  the bound render target and never Blts to a texture). Invalid geometry,
+  format mismatch (`target_rgb32`), missing committed cell frame,
+  budget/creation failure, or loss return false for transparent full-rect
+  repaint without shifting; scratch surfaces are bounded and released on
+  resize/format/restore/close.
 - **Fallback/restore** — any open/device/surface/texture/present/update/scroll/
   restore failure falls back transitively through the chain with `fallback`
   reported honestly; theme, resize, `gfxCellRestore`/`gfxPxRestore`, loss, and

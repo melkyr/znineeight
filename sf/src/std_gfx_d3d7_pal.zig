@@ -57,6 +57,7 @@ pub const D3d7State = struct {
     owned_primary: bool,
     clipper: *void,
     target: *void,
+    present_stage: *void,
     target_rgb32: bool,
     max_tex_w: u32,
     max_tex_h: u32,
@@ -1073,6 +1074,7 @@ fn resetState() void {
     s.owned_primary = false;
     s.clipper = nullVoid();
     s.target = nullVoid();
+    s.present_stage = nullVoid();
     s.target_rgb32 = false;
     s.max_tex_w = 0;
     s.max_tex_h = 0;
@@ -1165,6 +1167,15 @@ fn releaseScrollCopy(s: *D3d7State) void {
     s.cell_frame_valid = false;
 }
 
+fn releasePresentStage(s: *D3d7State) void {
+    if (@isWindows()) {
+        if (!isNull(s.present_stage)) {
+            _ = surfaceVtbl(s.present_stage).Release(s.present_stage);
+        }
+    }
+    s.present_stage = nullVoid();
+}
+
 fn cleanupState() void {
     if (@isWindows()) {
         const s = &g_state;
@@ -1199,6 +1210,7 @@ fn cleanupState() void {
             _ = surfaceVtbl(s.scroll_stage).Release(s.scroll_stage);
             s.scroll_stage = nullVoid();
         }
+        releasePresentStage(s);
         s.pix_stage_ready = false;
         const plan = std_present.d3d7CleanupPlan(owned);
         if (plan.release_device) {
@@ -1278,6 +1290,34 @@ fn makeTarget(s: *D3d7State, w: u32, h: u32, rgb32: bool) *void {
             ddsd.pfAMask = 0;
         }
         ddsd.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE;
+        return createSurface(s, &ddsd);
+    }
+    return nullVoid();
+}
+
+fn makeSystemOffscreen(s: *D3d7State, w: u32, h: u32, rgb32: bool) *void {
+    if (@isWindows()) {
+        if (w == 0 or h == 0) return nullVoid();
+        var ddsd = zeroDesc();
+        ddsd.dwFlags = DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH | DDSD_PIXELFORMAT;
+        ddsd.dwHeight = h;
+        ddsd.dwWidth = w;
+        ddsd.pfSize = 32;
+        ddsd.pfFlags = DDPF_RGB;
+        if (rgb32) {
+            ddsd.pfBitCount = 32;
+            ddsd.pfRMask = 0x00FF0000;
+            ddsd.pfGMask = 0x0000FF00;
+            ddsd.pfBMask = 0x000000FF;
+            ddsd.pfAMask = 0;
+        } else {
+            ddsd.pfBitCount = 16;
+            ddsd.pfRMask = 0xF800;
+            ddsd.pfGMask = 0x07E0;
+            ddsd.pfBMask = 0x001F;
+            ddsd.pfAMask = 0;
+        }
+        ddsd.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY;
         return createSurface(s, &ddsd);
     }
     return nullVoid();
@@ -2089,6 +2129,7 @@ pub fn d3d7Lost(d: D3d7) bool {
         if (surfaceLost(s.atlas)) lost = true;
         if (surfaceLost(s.primary)) lost = true;
         if (!isNull(s.pix_tex) and surfaceLost(s.pix_tex)) lost = true;
+        if (!isNull(s.present_stage) and surfaceLost(s.present_stage)) lost = true;
         s.lost = lost;
         return lost;
     }
@@ -2105,6 +2146,7 @@ pub fn d3d7Restore(d: D3d7) bool {
         // The scroll copy is scratch; drop and recreate it lazily after a
         // restore, then unbind any bound texture before restoring surfaces.
         releaseScrollCopy(s);
+        releasePresentStage(s);
         s.scroll_disabled = false;
         if (!isNull(s.device)) {
             _ = device7Vtbl(s.device).SetTexture(s.device, 0, nullVoid());
@@ -2475,10 +2517,8 @@ pub fn d3d7CellScroll(d: D3d7, x: i32, y: i32, w: i32, h: i32,
                 const dst_off: usize = @intCast(usize,
                     yy * @intCast(u64, tdesc.lPitch) +
                     @intCast(u64, plan.src_x) * 2);
-                var col: usize = 0;
-                while (col < @intCast(usize, row_bytes)) : (col += 1) {
-                    tp[dst_off + col] = sp[src_off + col];
-                }
+                copyRowBytes(tp, dst_off, sp, src_off,
+                    @intCast(usize, row_bytes));
             }
         }
         const u_tex = surfaceVtbl(s.scroll_tex).Unlock(s.scroll_tex, nullVoid());
@@ -2642,11 +2682,11 @@ fn makePixelTexture(s: *D3d7State, format: u8, w: u32, h: u32) *void {
             ddsd.pfBMask = 0x000000FF;
             ddsd.pfAMask = 0;
         }
-        ddsd.ddsCaps.dwCaps = DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE;
+        ddsd.ddsCaps.dwCaps = DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE |
+            DDSCAPS_SYSTEMMEMORY;
         var surf = createSurface(s, &ddsd);
         if (isNull(surf)) {
-            ddsd.ddsCaps.dwCaps = DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE |
-                DDSCAPS_SYSTEMMEMORY;
+            ddsd.ddsCaps.dwCaps = DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE;
             surf = createSurface(s, &ddsd);
         }
         return surf;
@@ -2680,7 +2720,7 @@ fn ensureScrollCopy(s: *D3d7State) bool {
         s.scroll_disabled = true;
         return false;
     }
-    const stage = makeTarget(s, s.client_w, s.client_h, false);
+    const stage = makeSystemOffscreen(s, s.client_w, s.client_h, false);
     if (isNull(stage)) {
         releaseSurface(tex);
         s.scroll_disabled = true;
@@ -2762,6 +2802,42 @@ pub fn d3d7PixelCreate(d: D3d7, format: u8, w: u32, h: u32) bool {
     return false;
 }
 
+fn copyRowBytes(dst: [*]u8, dst_off: usize, src: [*]const u8,
+    src_off: usize, len: usize) void {
+    if (len == 0) return;
+    const dbase: usize = @ptrToInt(dst) + dst_off;
+    const sbase: usize = @ptrToInt(src) + src_off;
+    var col: usize = 0;
+    if ((dbase & 3) == (sbase & 3)) {
+        while (col < len and ((dbase + col) & 3) != 0) : (col += 1) {
+            dst[dst_off + col] = src[src_off + col];
+        }
+        const words: usize = (len - col) / 4;
+        if (words > 0) {
+            const dp: [*]u32 = @ptrCast([*]u32, dst + dst_off + col);
+            const sp: [*]const u32 = @ptrCast([*]const u32, src + src_off + col);
+            var wi: usize = 0;
+            while (wi < words) : (wi += 1) dp[wi] = sp[wi];
+            col += words * 4;
+        }
+    } else if ((dbase & 1) == (sbase & 1)) {
+        while (col < len and ((dbase + col) & 1) != 0) : (col += 1) {
+            dst[dst_off + col] = src[src_off + col];
+        }
+        const halfs: usize = (len - col) / 2;
+        if (halfs > 0) {
+            const dp: [*]u16 = @ptrCast([*]u16, dst + dst_off + col);
+            const sp: [*]const u16 = @ptrCast([*]const u16, src + src_off + col);
+            var hi: usize = 0;
+            while (hi < halfs) : (hi += 1) dp[hi] = sp[hi];
+            col += halfs * 2;
+        }
+    }
+    while (col < len) : (col += 1) {
+        dst[dst_off + col] = src[src_off + col];
+    }
+}
+
 pub fn d3d7PixelUpdate(d: D3d7, pixels: []const u8, pitch: u32) bool {
     _ = d;
     if (@isWindows()) {
@@ -2800,10 +2876,7 @@ pub fn d3d7PixelUpdate(d: D3d7, pixels: []const u8, pitch: u32) bool {
         while (y < s.pix_h) : (y += 1) {
             const soff: usize = @intCast(usize, y) * src_pitch;
             const doff: usize = @intCast(usize, y) * dst_pitch;
-            var col: usize = 0;
-            while (col < row_bytes) : (col += 1) {
-                dstp[doff + col] = srcp[soff + col];
-            }
+            copyRowBytes(dstp, doff, srcp, soff, row_bytes);
         }
         hr = surfaceVtbl(s.pix_tex).Unlock(s.pix_tex, nullVoid());
         return hr == S_OK;
@@ -2878,6 +2951,7 @@ fn ensureTarget(s: *D3d7State, cw: u32, ch: u32, want_rgb32: bool) bool {
     s.target = nt;
     s.target_rgb32 = want_rgb32;
     releaseScrollCopy(s);
+    releasePresentStage(s);
     s.scroll_disabled = false;
     if (!isNull(old)) {
         _ = surfaceVtbl(old).Release(old);
@@ -2890,6 +2964,14 @@ fn ensureTarget(s: *D3d7State, cw: u32, ch: u32, want_rgb32: bool) bool {
     s.pix_need_clear = true;
     s.cell_frame_valid = false;
     return true;
+}
+
+fn ensurePresentStage(s: *D3d7State) bool {
+    if (!@isWindows()) return false;
+    if (!isNull(s.present_stage)) return true;
+    if (s.client_w == 0 or s.client_h == 0) return false;
+    s.present_stage = makeSystemOffscreen(s, s.client_w, s.client_h, true);
+    return !isNull(s.present_stage);
 }
 
 fn presentTargetRect(s: *D3d7State, x: i32, y: i32, w: i32, h: i32) bool {
@@ -2923,6 +3005,18 @@ fn presentTargetRect(s: *D3d7State, x: i32, y: i32, w: i32, h: i32) bool {
             .bottom = origin.y + y1,
         };
         var src = Rect{ .left = x0, .top = y0, .right = x1, .bottom = y1 };
+        if (s.target_rgb32) {
+            if (!ensurePresentStage(s)) return false;
+            var stage_dest = Rect{ .left = x0, .top = y0, .right = x1, .bottom = y1 };
+            const stage_hr = surfaceVtbl(s.present_stage).Blt(s.present_stage,
+                @ptrCast(*void, &stage_dest), s.target, @ptrCast(*void, &src),
+                DDBLT_WAIT, nullVoid());
+            if (stage_hr != S_OK) return false;
+            const hr = surfaceVtbl(s.primary).Blt(s.primary,
+                @ptrCast(*void, &dest), s.present_stage, @ptrCast(*void, &src),
+                DDBLT_WAIT, nullVoid());
+            return hr == S_OK;
+        }
         const hr = surfaceVtbl(s.primary).Blt(s.primary,
             @ptrCast(*void, &dest), s.target, @ptrCast(*void, &src),
             DDBLT_WAIT, nullVoid());
