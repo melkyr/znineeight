@@ -1302,6 +1302,34 @@ fn printCellMetrics(prefix: []const u8, g: *gfx.Gfx) void {
     }
 }
 
+fn writeHex4(v: u16) void {
+    const digits: []const u8 = "0123456789abcdef";
+    var buf: [4]u8 = undefined;
+    var i: u32 = 0;
+    while (i < 4) : (i += 1) {
+        const shift: u5 = @intCast(u5, (3 - i) * 4);
+        const nib: usize = @intCast(usize,
+            (@intCast(u32, v) >> shift) & 15);
+        buf[@intCast(usize, i)] = digits[nib];
+    }
+    io.write(buf[0..]);
+}
+
+fn writeHex16(v: u16) void {
+    io.write("0x");
+    writeHex4(v);
+}
+
+fn writeHexByte(v: u8) void {
+    const digits: []const u8 = "0123456789abcdef";
+    const v32: u32 = @intCast(u32, v);
+    var buf: [2]u8 = undefined;
+    buf[0] = digits[@intCast(usize, (v32 >> @intCast(u5, 4)) & 15)];
+    buf[1] = digits[@intCast(usize, v32 & 15)];
+    io.write("0x");
+    io.write(buf[0..]);
+}
+
 fn alignFail(msg: []const u8) void {
     io.write("present_bench d3d7-align: ");
     io.write(msg);
@@ -1402,8 +1430,15 @@ fn runD3d7Align() void {
     const fg565 = present.d3d7Rgb565(fg_ref);
     const bg565 = present.d3d7Rgb565(bg_ref);
     var mismatches: u32 = 0;
+    var mask_on: u32 = 0;
+    var mask_off: u32 = 0;
+    var got_fg565: u32 = 0;
+    var got_bg565: u32 = 0;
+    var got_other: u32 = 0;
     var first_x: u32 = 0;
     var first_y: u32 = 0;
+    var first_want: u16 = 0;
+    var first_got: u16 = 0;
     var y: u32 = 0;
     while (y < ch) : (y += 1) {
         const my: usize = @intCast(usize, rect.y + y);
@@ -1414,21 +1449,33 @@ fn runD3d7Align() void {
             const mbyte: u8 = mask[mbase + (mx >> 3)];
             const on: bool = (@intCast(u32, mbyte) &
                 (0x80 >> @intCast(u32, mx & 7))) != 0;
+            if (on) {
+                mask_on += 1;
+            } else {
+                mask_off += 1;
+            }
             const want: u16 = if (on) fg565 else bg565;
             const off: usize = @intCast(usize, y * 16 + x * 2);
             const got: u16 = @intCast(u16,
                 @intCast(u32, out[off]) | (@intCast(u32, out[off + 1]) << 8));
+            if (got == fg565) {
+                got_fg565 += 1;
+            } else if (got == bg565) {
+                got_bg565 += 1;
+            } else {
+                got_other += 1;
+            }
             if (got != want) {
                 if (mismatches == 0) {
                     first_x = x;
                     first_y = y;
+                    first_want = want;
+                    first_got = got;
                 }
                 mismatches += 1;
             }
         }
     }
-    gfx_d3d7.d3d7Close(d);
-    gfx.gfxClose(g);
     if (mismatches != 0) {
         io.write("present_bench d3d7-align: FAIL glyph=A mismatches=");
         io.printInt(@intCast(i32, mismatches));
@@ -1436,10 +1483,60 @@ fn runD3d7Align() void {
         io.printInt(@intCast(i32, first_x));
         io.write(",");
         io.printInt(@intCast(i32, first_y));
+        io.write(" mask_on=");
+        io.printInt(@intCast(i32, mask_on));
+        io.write(" mask_off=");
+        io.printInt(@intCast(i32, mask_off));
+        io.write(" got_fg565=");
+        io.printInt(@intCast(i32, got_fg565));
+        io.write(" got_bg565=");
+        io.printInt(@intCast(i32, got_bg565));
+        io.write(" got_other=");
+        io.printInt(@intCast(i32, got_other));
+        io.write(" first_expected=");
+        writeHex16(first_want);
+        io.write(" first_got=");
+        writeHex16(first_got);
+        io.write(" fg565=");
+        writeHex16(fg565);
+        io.write(" bg565=");
+        writeHex16(bg565);
         io.write("\n");
+        var dy: u32 = 0;
+        while (dy < ch) : (dy += 1) {
+            io.write("present_bench d3d7-align: diag row=");
+            io.printInt(@intCast(i32, dy));
+            io.write(" mask=");
+            var dmask: [8]u8 = undefined;
+            const dmy: usize = @intCast(usize, rect.y + dy);
+            const dmbase: usize = dmy * 128;
+            var dx: u32 = 0;
+            while (dx < cw) : (dx += 1) {
+                const dmx: u32 = rect.x + dx;
+                const dmbyte: u8 = mask[dmbase + (dmx >> 3)];
+                const don = (@intCast(u32, dmbyte) &
+                    (0x80 >> (dmx & 7))) != 0;
+                dmask[@intCast(usize, dx)] = if (don) '1' else '0';
+            }
+            io.write(dmask[0..@intCast(usize, cw)]);
+            io.write(" got=");
+            dx = 0;
+            while (dx < cw) : (dx += 1) {
+                const doff: usize = @intCast(usize, dy * 16 + dx * 2);
+                const dgot: u16 = @intCast(u16,
+                    @intCast(u32, out[doff]) |
+                    (@intCast(u32, out[doff + 1]) << 8));
+                writeHex4(dgot);
+            }
+            io.write("\n");
+        }
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
         os.exit(1);
         return;
     }
+    gfx_d3d7.d3d7Close(d);
+    gfx.gfxClose(g);
     io.write("present_bench d3d7-align: ok glyph=A ");
     io.printInt(@intCast(i32, cw));
     io.write("x");
@@ -1595,10 +1692,19 @@ fn runD3d7CellCheck() void {
     }
 
     var mismatches: u32 = 0;
+    var mismatch_fg: u32 = 0;
+    var mismatch_bg: u32 = 0;
     var first_cell_x: u32 = 0;
     var first_cell_y: u32 = 0;
     var first_px: u32 = 0;
     var first_py: u32 = 0;
+    var first_want: u16 = 0;
+    var first_got: u16 = 0;
+    var first_ch: u8 = 0;
+    var first_bg: u8 = 0;
+    var first_fg: u8 = 0;
+    var first_bg565: u16 = 0;
+    var first_fg565: u16 = 0;
     var cy: u32 = 0;
     while (cy < @intCast(u32, rows)) : (cy += 1) {
         var cx: u32 = 0;
@@ -1639,6 +1745,18 @@ fn runD3d7CellCheck() void {
                             first_cell_y = cy;
                             first_px = cpx;
                             first_py = cpy;
+                            first_want = want;
+                            first_got = got;
+                            first_ch = cell.ch;
+                            first_bg = cell.bg & 15;
+                            first_fg = cell.fg & 15;
+                            first_bg565 = bg565;
+                            first_fg565 = fg565;
+                        }
+                        if (on) {
+                            mismatch_fg += 1;
+                        } else {
+                            mismatch_bg += 1;
                         }
                         mismatches += 1;
                     }
@@ -1646,8 +1764,6 @@ fn runD3d7CellCheck() void {
             }
         }
     }
-    gfx_d3d7.d3d7Close(d);
-    gfx.gfxClose(g);
     if (mismatches != 0) {
         io.write("present_bench d3d7-cell-check: FAIL cells=8x4 mismatches=");
         io.printInt(@intCast(i32, mismatches));
@@ -1659,10 +1775,78 @@ fn runD3d7CellCheck() void {
         io.printInt(@intCast(i32, first_px));
         io.write(",");
         io.printInt(@intCast(i32, first_py));
+        io.write(" mismatch_fg=");
+        io.printInt(@intCast(i32, mismatch_fg));
+        io.write(" mismatch_bg=");
+        io.printInt(@intCast(i32, mismatch_bg));
+        io.write(" first_expected=");
+        writeHex16(first_want);
+        io.write(" first_got=");
+        writeHex16(first_got);
+        io.write(" first_char=");
+        writeHexByte(first_ch);
+        io.write(" first_bg=");
+        io.printInt(@intCast(i32, first_bg));
+        io.write(" first_fg=");
+        io.printInt(@intCast(i32, first_fg));
+        io.write(" first_bg565=");
+        writeHex16(first_bg565);
+        io.write(" first_fg565=");
+        writeHex16(first_fg565);
         io.write("\n");
+        const diag_ci: usize = @intCast(usize,
+            first_cell_y * @intCast(u32, cols) + first_cell_x);
+        const diag_cell = surf.back[diag_ci];
+        const diag_has_glyph = diag_cell.ch != ' ';
+        var diag_rect = present.D3d7AtlasRect{ .x = 0, .y = 0, .w = 0, .h = 0 };
+        if (diag_has_glyph) {
+            diag_rect = present.d3d7AtlasGlyphActiveRect(diag_cell.ch, cw, ch);
+        }
+        var dcpy: u32 = 0;
+        while (dcpy < ch) : (dcpy += 1) {
+            io.write("present_bench d3d7-cell-check: diag cell=");
+            io.printInt(@intCast(i32, first_cell_x));
+            io.write(",");
+            io.printInt(@intCast(i32, first_cell_y));
+            io.write(" row=");
+            io.printInt(@intCast(i32, dcpy));
+            io.write(" mask=");
+            var dmask: [8]u8 = undefined;
+            const dmy: usize = @intCast(usize, diag_rect.y + dcpy);
+            const dmbase: usize = dmy * 128;
+            var dcpx: u32 = 0;
+            while (dcpx < cw) : (dcpx += 1) {
+                var don = false;
+                if (diag_has_glyph) {
+                    const dmx: u32 = diag_rect.x + dcpx;
+                    const dmbyte: u8 = mask[dmbase + (dmx >> 3)];
+                    don = (@intCast(u32, dmbyte) &
+                        (0x80 >> (dmx & 7))) != 0;
+                }
+                dmask[@intCast(usize, dcpx)] = if (don) '1' else '0';
+            }
+            io.write(dmask[0..@intCast(usize, cw)]);
+            io.write(" got=");
+            dcpx = 0;
+            while (dcpx < cw) : (dcpx += 1) {
+                const dpxx: u32 = first_cell_x * cw + dcpx;
+                const dpyy: u32 = first_cell_y * ch + dcpy;
+                const doff: usize = @intCast(usize,
+                    (dpyy * width + dpxx) * 2);
+                const dgot: u16 = @intCast(u16,
+                    @intCast(u32, g_cell_check_out[doff]) |
+                    (@intCast(u32, g_cell_check_out[doff + 1]) << 8));
+                writeHex4(dgot);
+            }
+            io.write("\n");
+        }
+        gfx_d3d7.d3d7Close(d);
+        gfx.gfxClose(g);
         os.exit(1);
         return;
     }
+    gfx_d3d7.d3d7Close(d);
+    gfx.gfxClose(g);
     io.write("present_bench d3d7-cell-check: ok cells=8x4 pixel-exact\n");
 }
 

@@ -84,8 +84,13 @@ no `--verify`, `--presenter auto`.
   `metrics cw=<n> ch=<n> buffer=<bw>x<bh> cell_range=1..8x1..16
   atlas_metrics_ok=<0|1>` before gating. Output
   is `present_bench d3d7-align: ok glyph=A <cw>x<ch> pixel-exact` (exit 0) or
-  `unavailable (...)`/`FAIL ...` (exit 1). It requires a real DirectDraw7
-  window; it does not emit `PRESENT_METRIC` lines and is not a STOP metric.
+  `unavailable (...)`/`FAIL ...` (exit 1). On mismatch the `FAIL` line keeps
+  `mismatches=`/`first=` and appends deterministic fields `mask_on=<n>
+  mask_off=<n> got_fg565=<n> got_bg565=<n> got_other=<n>
+  first_expected=0x<565> first_got=0x<565> fg565=0x<565> bg565=0x<565>`,
+  followed by bounded `present_bench d3d7-align: diag row=<n> mask=<bits>
+  got=<565 hex...>` rows. It requires a real DirectDraw7 window; it does not
+  emit `PRESENT_METRIC` lines and is not a STOP metric.
   Host Wine/xvfb or target Win98/P4/DD7 execution is evidence only; D1 does
   not claim operator hardware validation (the mandatory D5 validation matrix
   records the required target alignment pass). The harness forces
@@ -104,7 +109,13 @@ no `--verify`, `--presenter auto`.
   active subrect and palette (background for spaces, fg on opaque mask bits,
   bg on transparent bits). Output is
   `present_bench d3d7-cell-check: ok cells=8x4 pixel-exact` (exit 0) or
-  `unavailable (...)`/`FAIL ...` (exit 1); it emits no `PRESENT_METRIC` lines.
+  `unavailable (...)`/`FAIL ...` (exit 1). On mismatch the `FAIL` line keeps
+  the `mismatches=`/`cell=`/`pixel=` prefix and appends deterministic fields
+  `mismatch_fg=<n> mismatch_bg=<n> first_expected=0x<565> first_got=0x<565>
+  first_char=0x<byte> first_bg=<idx> first_fg=<idx> first_bg565=0x<565>
+  first_fg565=0x<565>`, followed by bounded `present_bench d3d7-cell-check:
+  diag cell=<cx>,<cy> row=<n> mask=<bits> got=<565 hex...>` rows for the
+  first mismatching cell; it emits no `PRESENT_METRIC` lines.
 - `--d3d7-pixel-check` runs the Task D3 pixel texture/update/scaling/readback
   diagnostic instead of metrics. It opens the cell window (forcing
   `Z98_GFX_PRESENTER=glyph`), borrows DirectDraw7/primary into
