@@ -213,15 +213,16 @@ expect_line() {
     return 1
 }
 
-# check_bench_log <log> <mode> <presenter|auto> <frames> <fallback>
+# check_bench_log <log> <mode> <presenter|auto> <frames> <fallback> [hardware]
 check_bench_log() {
     BLOG=$1
     BMODE=$2
     BPRES=$3
     BFRAMES=$4
     BFALLBACK=$5
+    BHW=${6:-}
     awk -F '\t' -v mode="$BMODE" -v pres="$BPRES" -v fr="$BFRAMES" \
-        -v fb="$BFALLBACK" '
+        -v fb="$BFALLBACK" -v hw="$BHW" '
         $1 != "PRESENT_METRIC" { next }
         {
             if ($2 != "version=2" || $3 != ("mode=" mode)) bad = 1
@@ -229,6 +230,7 @@ check_bench_log() {
             if ($4 != "scenario=pixel_pan" && $4 != "scenario=pixel_scale") bad = 1
             if ($5 != "app=z98view") bad = 1
             if ($6 !~ /^hardware=/) bad = 1
+            if (hw != "" && $6 != ("hardware=" hw)) bad = 1
             if (pres == "auto") {
                 if (!(($7 == "presenter=gdi" && $8 == "fallback=1") ||
                       ($7 == "presenter=d3d7" && $8 == "fallback=0"))) bad = 1
@@ -606,6 +608,8 @@ fi
 
 # --- 10. Shared pixel bench schema/pixel scenarios -------------------------
 echo "== shared pixel bench schema/pixel scenarios =="
+PRESENT_HARDWARE=win98-p4-dd7
+export PRESENT_HARDWARE
 for mode in legacy shared; do
     D="$OUT/cases/bench_headless_$mode"
     mkdir -p "$D"
@@ -613,7 +617,7 @@ for mode in legacy shared; do
     run_app "$D" "input.png" --present-bench --headless --mode "$mode" \
         --scenario all --frames 30 --verify
     RC=$?
-    if [ "$RC" -eq 0 ] && check_bench_log "$D/run.log" "$mode" memory 30 0; then
+    if [ "$RC" -eq 0 ] && check_bench_log "$D/run.log" "$mode" memory 30 0 win98-p4-dd7; then
         pass_case "z98view --present-bench headless --mode $mode: schema + pan/scale verify"
     else
         fail_case "z98view headless bench --mode $mode (rc=$RC)"
@@ -627,12 +631,13 @@ cp "$FIX/img_big.png" "$D/input.png"
 run_app "$D" "input.png" --present-bench --windowed --mode shared \
     --scenario all --frames 5 --verify
 RC=$?
-if [ "$RC" -eq 0 ] && check_bench_log "$D/run.log" shared auto 5 any; then
+if [ "$RC" -eq 0 ] && check_bench_log "$D/run.log" shared auto 5 any win98-p4-dd7; then
     pass_case "z98view --present-bench windowed shared: schema + pan/scale"
 else
     fail_case "z98view windowed shared bench (rc=$RC)"
     sed 's/^/       /' "$D/run.log" | tail -20
 fi
+unset PRESENT_HARDWARE
 
 # --- 11. Shared pixel restore/full-repaint from idle loss ------------------
 echo "== shared pixel restore/full-repaint =="

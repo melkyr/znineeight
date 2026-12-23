@@ -136,6 +136,7 @@ const Options = struct {
 
 const BENCH_W: i32 = 240;
 const BENCH_H: i32 = 120;
+const BENCH_HW_MAX: usize = 128;
 const Z98VIEW_BENCH_HASH_PAN: u32 = 3744991173;
 const Z98VIEW_BENCH_HASH_SCALE: u32 = 438023749;
 
@@ -683,9 +684,16 @@ fn runPresentBench(gpa: *std.gpa.Gpa, img: std_image.Image,
         os.exit(EXIT_ARGS);
     }
     const mem_bytes = benchGpaBytes(gpa);
+    var hw_buf: [BENCH_HW_MAX]u8 = undefined;
     var hw: []const u8 = "unspecified";
     if (os.env("PRESENT_HARDWARE")) |v| {
-        if (v.len != 0) hw = v;
+        if (v.len != 0) {
+            var hn: usize = v.len;
+            if (hn > hw_buf.len) hn = hw_buf.len;
+            var hi: usize = 0;
+            while (hi < hn) : (hi += 1) hw_buf[hi] = v[hi];
+            hw = hw_buf[0..hn];
+        }
     }
     var idx: usize = 0;
     while (idx < n) : (idx += 1) {

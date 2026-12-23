@@ -139,9 +139,10 @@ intermediate would be 9.6 MB) and logs `jpeg-scale=1/4`, a 1000x800 PNG logs
 `png-downscale=WxH` while the window clips it (and `full` once it does not), a
 1601x600 PNG uses `min(target, source)` per axis, a >2,000,000-pixel PNG
 streams through `png-downscale=1600x1200`, and a zero/tiny work area falls back
-to 640x480 with a logged reason. It also validates headless `--present-bench`
-legacy/shared schema-v2 `pixel_pan`/`pixel_scale` rows with pinned `--verify`
-hashes and windowed shared-schema presenter reporting. A windowed
+to 640x480 with a logged reason. With `PRESENT_HARDWARE=win98-p4-dd7`, it also
+validates headless legacy/shared and windowed shared `--present-bench`
+schema-v2 `pixel_pan`/`pixel_scale` rows with pinned `--verify` hashes,
+preserved hardware ids, and presenter reporting. A windowed
 `--restore-test` run arms a surface loss during pump waiting and asserts the
 shared restore probe restores the surface and forces a full repaint. Finally it builds/runs
 the native `tests/budget_test.zig` full and scaled fit-budget cases
