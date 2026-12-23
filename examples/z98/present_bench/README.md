@@ -181,7 +181,15 @@ no `--verify`, `--presenter auto`.
   damage-rect present and verifies outside pixels are retained, presents
   nearest-scaled quads for scales 1..4 and compares every scaled pixel to
   `src[x/scale,y/scale]`, rejects unapproved filters 1/2 and invalid texture
-  format 2, and destroys/recreates textures per format. Output is
+  format 2, and destroys/recreates textures per format. After each 1:1
+  present (565 and RGB32, before the damage patch), diagnostic-only primary
+  client readback (`d3d7ReadPrimaryClient`, 16bpp 565 primary locked readonly
+  at the screen client origin) prints
+  `present_bench d3d7-primary: fmt=<565|rgb32> w=<n> h=<n> mismatch=<n>
+  first=<x>,<y> got=0x<565> want=0x<565> p00got=0x<565> p00want=0x<565>
+  p10got=0x<565> p10want=0x<565>` (or `readback=failed`); primary readback is
+  diagnostic/display-only (mismatches do not fail the check; target readback
+  remains the gate). Output is
   `present_bench d3d7-pixel-check: ok formats=565,rgb32 scales=1..4 pixel-exact`
   (exit 0) or `unavailable (...)`/`FAIL ...` (exit 1); it emits no
   `PRESENT_METRIC` lines and requires a real DirectDraw7 device (D5 target).

@@ -3194,3 +3194,119 @@ pub fn d3d7ReadTarget32(d: D3d7, px: u32, py: u32, w: u32, h: u32,
     }
     return false;
 }
+
+pub fn d3d7ReadPrimaryClient(d: D3d7, out: []u8, out_stride: u32,
+    out_w: *u32, out_h: *u32) bool {
+    _ = d;
+    out_w.* = 0;
+    out_h.* = 0;
+    if (@isWindows()) {
+        if (!g_opened or !g_state.open) return false;
+        const s = &g_state;
+        if (isNull(s.primary) or isNull(s.hwnd)) {
+            logD3d7Line("d3d7PrimaryReadback failed stage=guard");
+            return false;
+        }
+        var crc = Rect{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
+        if (win.GetClientRect(s.hwnd, @ptrCast(*void, &crc)) == 0) {
+            logD3d7Line("d3d7PrimaryReadback failed stage=client_rect");
+            return false;
+        }
+        var cw: i32 = crc.right - crc.left;
+        var ch: i32 = crc.bottom - crc.top;
+        const bw: i32 = @intCast(i32, s.client_w);
+        const bh: i32 = @intCast(i32, s.client_h);
+        if (cw > bw) cw = bw;
+        if (ch > bh) ch = bh;
+        if (cw <= 0 or ch <= 0) {
+            logD3d7Line("d3d7PrimaryReadback failed stage=clipped_client");
+            return false;
+        }
+        var origin = Point{ .x = crc.left, .y = crc.top };
+        if (win.ClientToScreen(s.hwnd, @ptrCast(*void, &origin)) == 0) {
+            logD3d7Line("d3d7PrimaryReadback failed stage=screen_origin");
+            return false;
+        }
+        if (origin.x < 0 or origin.y < 0) {
+            logD3d7Line("d3d7PrimaryReadback failed stage=origin_bounds");
+            return false;
+        }
+        const ox: u32 = @intCast(u32, origin.x);
+        const oy: u32 = @intCast(u32, origin.y);
+        const pw: u32 = @intCast(u32, cw);
+        const ph: u32 = @intCast(u32, ch);
+        var sdesc = zeroDesc();
+        var hr = surfaceVtbl(s.primary).GetSurfaceDesc(s.primary,
+            @ptrCast(*void, &sdesc));
+        if (hr != S_OK) {
+            logD3d7Line("d3d7PrimaryReadback failed stage=surface_desc");
+            return false;
+        }
+        if (sdesc.pfBitCount != 16 or sdesc.pfRMask != 0xF800 or
+            sdesc.pfGMask != 0x07E0 or sdesc.pfBMask != 0x001F) {
+            logD3d7Line("d3d7PrimaryReadback failed stage=format");
+            return false;
+        }
+        if (@intCast(u64, ox) + @intCast(u64, pw) >
+            @intCast(u64, sdesc.dwWidth) or
+            @intCast(u64, oy) + @intCast(u64, ph) >
+            @intCast(u64, sdesc.dwHeight)) {
+            logD3d7Line("d3d7PrimaryReadback failed stage=primary_bounds");
+            return false;
+        }
+        const row_bytes: u64 = @intCast(u64, pw) * 2;
+        if (@intCast(u64, out_stride) < row_bytes or
+            @intCast(u64, out.len) <
+                @intCast(u64, out_stride) * @intCast(u64, ph)) {
+            logD3d7Line("d3d7PrimaryReadback failed stage=out_bounds");
+            return false;
+        }
+        var ldesc = zeroDesc();
+        hr = surfaceVtbl(s.primary).Lock(s.primary, nullVoid(),
+            @ptrCast(*void, &ldesc), DDLOCK_WAIT | DDLOCK_READONLY,
+            nullVoid());
+        if (hr != S_OK) {
+            logD3d7Line("d3d7PrimaryReadback failed stage=lock");
+            return false;
+        }
+        if (isNull(ldesc.lpSurface)) {
+            _ = surfaceVtbl(s.primary).Unlock(s.primary, nullVoid());
+            logD3d7Line("d3d7PrimaryReadback failed stage=lock_surface");
+            return false;
+        }
+        var copy_ok = true;
+        if (@intCast(u64, ldesc.lPitch) <
+            @intCast(u64, sdesc.dwWidth) * 2) {
+            copy_ok = false;
+        }
+        if (copy_ok) {
+            const base: [*]u8 = @ptrCast([*]u8, ldesc.lpSurface);
+            var row: u32 = 0;
+            while (row < ph) : (row += 1) {
+                const sy: u32 = oy + row;
+                const src_off: usize = @intCast(usize,
+                    @intCast(u64, sy) * @intCast(u64, ldesc.lPitch) +
+                    @intCast(u64, ox) * 2);
+                const dst_off: usize = @intCast(usize,
+                    @intCast(u64, row) * @intCast(u64, out_stride));
+                var col: usize = 0;
+                while (col < @intCast(usize, row_bytes)) : (col += 1) {
+                    out[dst_off + col] = base[src_off + col];
+                }
+            }
+        }
+        hr = surfaceVtbl(s.primary).Unlock(s.primary, nullVoid());
+        if (!copy_ok) {
+            logD3d7Line("d3d7PrimaryReadback failed stage=pitch");
+            return false;
+        }
+        if (hr != S_OK) {
+            logD3d7Line("d3d7PrimaryReadback failed stage=unlock");
+            return false;
+        }
+        out_w.* = pw;
+        out_h.* = ph;
+        return true;
+    }
+    return false;
+}

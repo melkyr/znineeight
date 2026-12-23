@@ -2349,6 +2349,7 @@ const D3D7_PIX_H: u32 = 5;
 
 var g_px_check_src: [256]u8 = undefined;
 var g_px_check_out: [4096]u8 = undefined;
+var g_px_primary_out: [65536]u8 = undefined;
 
 fn pixelCheckFail(msg: []const u8) void {
     io.write("present_bench d3d7-pixel-check: ");
@@ -2454,6 +2455,81 @@ fn read32At(buf: []const u8, x: u32, y: u32, stride: u32) u32 {
         (@intCast(u32, buf[off + 3]) << 24);
 }
 
+fn primaryExpected565(format: u8, x: u32, y: u32) u16 {
+    if (format == 0) return pixCheck565(x, y);
+    return rgb565FromRgb32(pixCheck32(x, y));
+}
+
+fn diagD3d7Primary(d: gfx_d3d7.D3d7, format: u8) void {
+    const stride: u32 = D3D7_PIX_W * 2;
+    var w: u32 = 0;
+    var h: u32 = 0;
+    io.write("present_bench d3d7-primary: fmt=");
+    io.write(if (format == 0) "565" else "rgb32");
+    if (!gfx_d3d7.d3d7ReadPrimaryClient(d, g_px_primary_out[0..], stride,
+        &w, &h)) {
+        io.write(" readback=failed\n");
+        return;
+    }
+    var mismatch: u32 = 0;
+    var first_x: u32 = 0;
+    var first_y: u32 = 0;
+    var first_got: u16 = 0;
+    var first_want: u16 = 0;
+    var got00: u16 = 0;
+    var want00: u16 = 0;
+    var got10: u16 = 0;
+    var want10: u16 = 0;
+    var y: u32 = 0;
+    while (y < D3D7_PIX_H and y < h) : (y += 1) {
+        var x: u32 = 0;
+        while (x < D3D7_PIX_W and x < w) : (x += 1) {
+            const got = read565At(g_px_primary_out[0..], x, y, stride);
+            const want = primaryExpected565(format, x, y);
+            if (x == 0 and y == 0) {
+                got00 = got;
+                want00 = want;
+            }
+            if (x == 1 and y == 0) {
+                got10 = got;
+                want10 = want;
+            }
+            if (got != want) {
+                if (mismatch == 0) {
+                    first_x = x;
+                    first_y = y;
+                    first_got = got;
+                    first_want = want;
+                }
+                mismatch += 1;
+            }
+        }
+    }
+    io.write(" w=");
+    io.printInt(@intCast(i32, w));
+    io.write(" h=");
+    io.printInt(@intCast(i32, h));
+    io.write(" mismatch=");
+    io.printInt(@intCast(i32, mismatch));
+    io.write(" first=");
+    io.printInt(@intCast(i32, first_x));
+    io.write(",");
+    io.printInt(@intCast(i32, first_y));
+    io.write(" got=");
+    writeHex16(first_got);
+    io.write(" want=");
+    writeHex16(first_want);
+    io.write(" p00got=");
+    writeHex16(got00);
+    io.write(" p00want=");
+    writeHex16(want00);
+    io.write(" p10got=");
+    writeHex16(got10);
+    io.write(" p10want=");
+    writeHex16(want10);
+    io.write("\n");
+}
+
 fn runD3d7PixelCheck() void {
     const cols: u32 = 16;
     const rows: u32 = 8;
@@ -2544,6 +2620,7 @@ fn runD3d7PixelCheck() void {
             pixelCheckFail(if (format == 0) "failed (present 1:1 565)" else "failed (present 1:1 rgb32)");
             return;
         }
+        diagD3d7Primary(d, format);
         const bpp: u32 = if (format == 0) 2 else 4;
         const stride_full: u32 = D3D7_PIX_W * bpp;
         var full_ok = false;
