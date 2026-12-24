@@ -171,8 +171,8 @@ fn tLoopWiringSource() bool {
 
     const gfx_src = readFile("sf/src/std_gfx.zig") orelse return false;
     if (!contains(gfx_src, "pub fn gfxCellRestore(g: *Gfx) bool")) return false;
-    if (!contains(gfx_src, "pal.pxIsLost(s.st.primary)")) return false;
-    if (!contains(gfx_src, "pal.pxIsLost(s.st.back)")) return false;
+    if (!contains(gfx_src, "pal.surfaceIsLost(s.st.primary)")) return false;
+    if (!contains(gfx_src, "pal.surfaceIsLost(s.st.back)")) return false;
 
     const audio_src = readFile("examples/z98/undersanded/audio.zig") orelse return false;
     if (!contains(audio_src, "pub fn ambientStop(")) return false;

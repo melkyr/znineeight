@@ -1,5 +1,9 @@
 # Example Performance and Std/Examples Safety Program Implementation Plan
 
+**Status:** CLOSED — operator ruling 2026-12-20
+
+Operator ruled this plan finished and closed. Completed work and noted residuals/operator-pending items are accepted; unchecked boxes are SDD bookkeeping, not authorized pending work. Future work requires a new plan. Accepted completion: Tasks 0-19 and follow-on P2/P3 work landed through the P5 plans; manual/TLS refinement work folded into the program is accepted as completed; remaining appended/unchecked items are accepted as closed/deferred.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make the Z98 showcase examples perform credibly on Win9x-era hardware and remove the highest-risk stdlib/example correctness debt before broader refactoring. The existing performance tasks are historical; the executable work starts with P0 safety tasks 21-25.

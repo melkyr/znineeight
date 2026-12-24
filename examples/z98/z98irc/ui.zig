@@ -138,6 +138,7 @@ pub fn applySettings() void {
 }
 
 pub fn closeWindow() void {
+    ui_gfx.close(&g_adapter);
     gfx.gfxClose(g_gfx);
 }
 

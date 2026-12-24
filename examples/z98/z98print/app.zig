@@ -1997,6 +1997,7 @@ pub fn setStatusReady() void {
 }
 
 pub fn closeGfx() void {
+    ui_gfx.close(&g_adapter);
     gfx.gfxClose(g_gfx);
 }
 
@@ -2175,6 +2176,7 @@ pub fn runInteractive() bool {
         if (raw.kind == .resize) gridChanged(before_cols, before_rows);
         layoutAndDraw(now_ms);
     }
+    ui_gfx.close(&g_adapter);
     gfx.gfxClose(g_gfx);
     return true;
 }

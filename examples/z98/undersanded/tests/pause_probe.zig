@@ -16,13 +16,16 @@ const io = @import("std_io");
 const os = @import("std_os");
 const loop_gfx = @import("../loop_gfx.zig");
 const pf = @import("../pause_flow.zig");
+const render = @import("../render_term.zig");
+const render_text = @import("../render_text.zig");
+const frame = @import("../frame_gfx.zig");
 
 fn paint(g: *gfx.Gfx, line: []const u8) void {
-    _ = gfx.gfxBeginFrame(g);
-    gfx.gfxClear(g, 0);
-    gfx.gfxDrawText(g, 0, 0, "UNDERSANDED PAUSE PROBE", 15, 0);
-    gfx.gfxDrawText(g, 0, 29, line, 15, 0);
-    _ = gfx.gfxEndFrame(g);
+    var sc: render.Screen = undefined;
+    render.clear(&sc);
+    _ = render_text.put(&sc, 0, 0, "UNDERSANDED PAUSE PROBE");
+    _ = render_text.put(&sc, 0, 29, line);
+    frame.blitScreen(g, &sc);
 }
 
 fn fail(what: []const u8) void {

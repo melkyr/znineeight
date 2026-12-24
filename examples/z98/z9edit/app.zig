@@ -206,14 +206,13 @@ pub fn evBase(kind: gfx.EventKind) gfx.Event {
 }
 
 pub fn paintFrame(g: *gfx.Gfx, st: *ui.UiState) bool {
-    if (!gfx.gfxBeginFrame(g)) return false;
+    _ = g;
     if (ui.uiNeedsPaint(st)) {
         ui.uiPaint(st) catch {
-            _ = gfx.gfxEndFrame(g);
             return false;
         };
     }
-    if (!gfx.gfxEndFrame(g)) return false;
+    if (!ui.uiPresent(st)) return false;
     ui.uiPaintDone(st);
     return true;
 }

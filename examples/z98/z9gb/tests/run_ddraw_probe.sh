@@ -1,5 +1,7 @@
 #!/bin/sh
-# run_ddraw_probe.sh — focused Win32/pure-Z98 probe for std_ddraw.
+# run_ddraw_probe.sh — focused Win32/pure-Z98 legacy compatibility probe for
+# std_ddraw (M6: std_ddraw is kept for compatibility/probes only; production
+# z9gb presents through std_gfx_px, covered by run_gfx_px_probe.sh).
 #
 # Builds a Win32-only probe (no-CRT mingw harness, -osw) that imports
 # std_ddraw.zig, opens a 160x144 surface at the requested scale, presents a

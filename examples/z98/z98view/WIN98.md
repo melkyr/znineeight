@@ -23,9 +23,10 @@ the file in the current directory unless a path is given.
 
 ## Display path
 
-- Presentation goes through `std_gfx_px`. The DirectDraw primary path is tried
-  first; the stdlib falls back to a banded GDI present (about 200 KiB buffer)
-  when DD is unavailable.
+- Presentation goes through the shared `std_gfx_px` RGB32 surface/presenter
+  (nearest scaled present, per-frame damage, presenter info/stats, restore
+  full repaint). The DirectDraw primary path is tried first; the stdlib falls
+  back to a banded GDI present (about 200 KiB buffer) when DD is unavailable.
 - The window client is `min(image, work area)` per axis, capped at 1600x1200,
   using `SPI_GETWORKAREA` with primary screen metrics as the fallback. A
   zero/tiny work area (below 64x64) falls back to 640x480 and logs
@@ -56,8 +57,8 @@ the file in the current directory unless a path is given.
   (8,000,000 B) + fit scratch (8,000,000 B). The stages are GPA-backed
   (`std.gpa`), the source and decode scratch are released before the compose
   arena is allocated, and there is no 40 MiB static BSS.
-- The 24,000,000 B budget excludes the `std_gfx_px` 565 surface (<=3.84 MB at
-  1600x1200), the stack, and code.
+- The 24,000,000 B budget excludes the shared `std_gfx_px` RGB32 surface
+  (<=7.68 MB at 1600x1200), the stack, and code.
 - Allocator failure prints `out of memory`.
 - Known boundary: the `8,000,000 B` decoded-image stage holds the RGBA output
   **plus** the PNG row-downscale `vsum` accumulator (`dst_w * 4 * 8 B`), so an

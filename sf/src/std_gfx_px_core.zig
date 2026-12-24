@@ -1,19 +1,42 @@
 // std_gfx_px_core.zig — Z98 pure pixel core for the UNDERSANDED M9 tier.
 //
-// No Windows headers, no gfx/pal imports, no heap, no file I/O: software
-// clipping, 565 writes, indexed->LUT blits, the §27 bar math, the pitch-tight
-// framebuffer dump, and the headless memory-target API. The Windows wrapper
-// std_gfx_px.zig re-exports these symbols and adds the DirectDraw present path.
+// No Windows headers, no gfx/pal imports, no heap, no owned canvas backing, no
+// file I/O: software clipping, 565/RGB32 writes, indexed->LUT blits, the §27
+// bar math, the pitch-tight framebuffer dump, and the buffer-agnostic
+// memory-target API. The Windows wrapper std_gfx_px.zig re-exports these
+// symbols, owns the lazy GPA canvas for public memory opens, and adds the
+// DirectDraw present path.
 //
-// Surface/Sprite/PxError are spec §23.1 verbatim. The memory canvas is one
-// module-level fixed 640x480 565 buffer (614,400 bytes) in BSS; opening a
-// memory Gfx points a plain Surface at it and never allocates.
+// Surface/Sprite/PxError are spec §23.1 verbatim. Memory opens accept a
+// caller-owned pixel slice sized for w*h*bpp and point the Gfx state at it;
+// the core allocates nothing and owns no canvas storage.
+
+const std_present = @import("std_present.zig");
 
 pub const PxError = error{ OpenFailed, SurfaceFailed, LockFailed, OutOfMemory };
+
+pub const PresenterInfo = std_present.PresenterInfo;
+pub const PresenterCaps = std_present.PresenterCaps;
+pub const PresenterStats = std_present.PresenterStats;
+pub const PresenterKind = std_present.PresenterKind;
+
+pub const PixelFormat = enum(u8) { rgb565, rgb32 };
 
 pub const Surface = struct {
     pixels: [*]u8,
     pitch: i32,
+    w: u32,
+    h: u32,
+};
+
+pub const Surface32 = struct {
+    pixels: [*]u32,
+    pitch: i32,
+    w: u32,
+    h: u32,
+};
+
+pub const PxSize = struct {
     w: u32,
     h: u32,
 };
@@ -64,8 +87,8 @@ pub const MAX_PX_W: u32 = 640;
 pub const MAX_PX_H: u32 = 480;
 pub const MAX_PX_BYTES: usize = 640 * 480 * 2;
 
-// Windowed px ceiling. Memory mode keeps MAX_PX_W/H (the fixed canvas), while
-// gfxPxOpen may create any 1..MAX_VIEW_W x MAX_VIEW_H client.
+// Windowed px ceiling. Memory opens validate against MAX_PX_W/H (caller-owned
+// buffer), while gfxPxOpen may create any 1..MAX_VIEW_W x MAX_VIEW_H client.
 pub const MAX_VIEW_W: u32 = 1600;
 pub const MAX_VIEW_H: u32 = 1200;
 
@@ -87,15 +110,23 @@ pub const GfxState = struct {
     locked: bool,
     owned: bool,
     fallback: bool,
+    gdi_fallback: bool,
+    d3d7_active: bool,
     surface_lost: bool,
     needs_full_repaint: bool,
     unlocked_logged: bool,
     present_failed_logged: bool,
+    format: PixelFormat,
+    stats: PresenterStats,
+    damage: [32]PxRect,
+    damage_count: u8,
+    stage_surface: *void,
+    stage_w: u32,
+    stage_h: u32,
 };
 
 pub const Gfx = struct { opaque: *GfxState };
 
-var g_canvas: [MAX_PX_BYTES]u8 = undefined;
 var g_state: GfxState = undefined;
 var g_gfx: Gfx = undefined;
 var g_blit_row: [MAX_PX_W]u16 = undefined;
@@ -132,6 +163,90 @@ pub fn pxCoreSurface(s: *GfxState) Surface {
     };
 }
 
+pub fn pxCoreSurface32(s: *GfxState) Surface32 {
+    return Surface32{
+        .pixels = @ptrCast([*]u32, s.pixels),
+        .pitch = s.pitch,
+        .w = s.w,
+        .h = s.h,
+    };
+}
+
+pub fn pxCoreStatsReset(s: *GfxState) void {
+    std_present.PresenterStatsReset(&s.stats);
+}
+
+pub fn pxCorePresenterInfo(s: *GfxState) PresenterInfo {
+    var kind: PresenterKind = .memory;
+    if (!s.mem_only) kind = .gdi;
+    var hardware_scale = false;
+    if (s.d3d7_active) {
+        kind = .d3d7;
+        hardware_scale = true;
+    }
+    return PresenterInfo{
+        .kind = kind,
+        .caps = PresenterCaps{
+            .hardware_scroll = false,
+            .hardware_scale = hardware_scale,
+            .glyph_cache = false,
+        },
+        .name = std_present.presenterName(kind),
+    };
+}
+
+pub fn pxCoreSetD3d7(s: *GfxState, active: bool) void {
+    s.d3d7_active = active;
+    if (active) s.fallback = false;
+}
+
+pub fn pxCoreD3d7Active(s: *GfxState) bool {
+    return s.d3d7_active;
+}
+
+pub fn pxCorePixelFormatOk(format: u8) bool {
+    return format == @enumToInt(PixelFormat.rgb565) or
+        format == @enumToInt(PixelFormat.rgb32);
+}
+
+pub fn pxCorePixelFormatBpp(format: u8) u32 {
+    if (format == @enumToInt(PixelFormat.rgb565)) return 2;
+    if (format == @enumToInt(PixelFormat.rgb32)) return 4;
+    return 0;
+}
+
+pub fn pxCoreD3d7PixelFilterOk(filter: u8) bool {
+    return filter == 0;
+}
+
+// Validate a D3D7 pixel present request against the texture and shared
+// nearest-only filter rule. Destination coordinates may extend past the
+// target/client for scaled clipping; the source rect must be inside the
+// texture and 1:1/damage presents pass matching dest/source rects.
+pub fn pxCoreD3d7PresentRectOk(tex_w: u32, tex_h: u32,
+    x: i32, y: i32, w: i32, h: i32,
+    sx: i32, sy: i32, sw: i32, sh: i32, filter: u8) bool {
+    if (!pxCoreD3d7PixelFilterOk(filter)) return false;
+    if (tex_w == 0 or tex_h == 0) return false;
+    if (w <= 0 or h <= 0 or sw <= 0 or sh <= 0) return false;
+    if (sx < 0 or sy < 0) return false;
+    const tw: u64 = @intCast(u64, tex_w);
+    const th: u64 = @intCast(u64, tex_h);
+    const sxu: u64 = @intCast(u64, sx);
+    const syu: u64 = @intCast(u64, sy);
+    const swu: u64 = @intCast(u64, sw);
+    const shu: u64 = @intCast(u64, sh);
+    if (sxu + swu > tw) return false;
+    if (syu + shu > th) return false;
+    const xu: i64 = @intCast(i64, x);
+    const yu: i64 = @intCast(i64, y);
+    const wu: i64 = @intCast(i64, w);
+    const hu: i64 = @intCast(i64, h);
+    if (xu < -32768 or yu < -32768 or xu > 32767 or yu > 32767) return false;
+    if (xu + wu > 32767 or yu + hu > 32767) return false;
+    return true;
+}
+
 // Surface-lost / full-repaint flag state lives in the shared GfxState so the
 // Windows wrapper and the headless memory target use one representation. The
 // core only flips flags; the wrapper owns the COM Restore/re-lock sequence.
@@ -154,6 +269,10 @@ pub fn pxCoreNeedsFullRepaint(s: *GfxState) bool {
 
 pub fn pxCoreClearFullRepaint(s: *GfxState) void {
     s.needs_full_repaint = false;
+}
+
+pub fn pxCoreDamageClear(s: *GfxState) void {
+    s.damage_count = 0;
 }
 
 fn nullPtr() *void {
@@ -235,6 +354,88 @@ pub fn pxCoreFill(sf: *Surface, x: i32, y: i32, w: i32, h: i32, px: u16) void {
         fillRowPairs(row, x0, x1, px);
         g_px_work.fill_span_rows += 1;
     }
+}
+
+pub fn pxCoreFill32(sf: *Surface32, x: i32, y: i32, w: i32, h: i32, px: u32) void {
+    if (w <= 0 or h <= 0) return;
+    var x0 = x;
+    var y0 = y;
+    var x1 = x + w;
+    var y1 = y + h;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    const sw: i32 = @intCast(i32, sf.w);
+    const sh: i32 = @intCast(i32, sf.h);
+    if (x1 > sw) x1 = sw;
+    if (y1 > sh) y1 = sh;
+    if (x0 >= x1 or y0 >= y1) return;
+    const lane: u32 = px & 0x00FFFFFF;
+    const stride_words: i32 = sf.pitch / 4;
+    var yy = y0;
+    while (yy < y1) : (yy += 1) {
+        const off = @intCast(usize, yy * stride_words);
+        var xx = x0;
+        while (xx < x1) : (xx += 1) {
+            sf.pixels[off + @intCast(usize, xx)] = lane;
+        }
+    }
+}
+
+// Pure pre-D3D7 scaling geometry. Filter 0 is nearest; other values are
+// reserved for the Phase D D3D7 bilinear path and rejected here.
+pub fn pxCoreScaleValid(scale: u8, filter: u8) bool {
+    return scale >= 1 and scale <= 4 and filter == 0;
+}
+
+pub fn pxCoreScaledSize(w: u32, h: u32, scale: u8) PxSize {
+    if (scale < 1 or scale > 4) return PxSize{ .w = 0, .h = 0 };
+    const s: u32 = @intCast(u32, scale);
+    return PxSize{ .w = w * s, .h = h * s };
+}
+
+pub fn pxCoreScaleMap(dst: i32, scale: u8) i32 {
+    if (dst <= 0) return 0;
+    if (scale < 1) return dst;
+    return dst / @intCast(i32, scale);
+}
+
+pub fn pxCoreScaleClip(dst_w: u32, dst_h: u32, client_w: u32, client_h: u32) PxSize {
+    var w = dst_w;
+    var h = dst_h;
+    if (client_w < w) w = client_w;
+    if (client_h < h) h = client_h;
+    return PxSize{ .w = w, .h = h };
+}
+
+// Nearest-neighbour scale the top-left copy_w x copy_h region of dst from src,
+// preserving the 0x00RRGGBB lane and honoring both byte pitches.
+pub fn pxCoreScaleNearest32(src: *const Surface32, dst: *Surface32,
+    scale: u8, copy_w: u32, copy_h: u32) bool {
+    if (scale < 1 or scale > 4) return false;
+    if (src.w == 0 or src.h == 0 or dst.w == 0 or dst.h == 0) return false;
+    var cw = copy_w;
+    var ch = copy_h;
+    if (cw > dst.w) cw = dst.w;
+    if (ch > dst.h) ch = dst.h;
+    if (cw == 0 or ch == 0) return true;
+    const sstride: i32 = src.pitch / 4;
+    const dstride: i32 = dst.pitch / 4;
+    if (sstride <= 0 or dstride <= 0) return false;
+    var dy: u32 = 0;
+    while (dy < ch) : (dy += 1) {
+        var sy: i32 = pxCoreScaleMap(@intCast(i32, dy), scale);
+        if (sy >= @intCast(i32, src.h)) sy = @intCast(i32, src.h) - 1;
+        const soff = @intCast(usize, sy * sstride);
+        const doff = @intCast(usize, @intCast(i32, dy) * dstride);
+        var dx: u32 = 0;
+        while (dx < cw) : (dx += 1) {
+            var sx: i32 = pxCoreScaleMap(@intCast(i32, dx), scale);
+            if (sx >= @intCast(i32, src.w)) sx = @intCast(i32, src.w) - 1;
+            dst.pixels[doff + @intCast(usize, dx)] =
+                src.pixels[soff + @intCast(usize, sx)] & 0x00FFFFFF;
+        }
+    }
+    return true;
 }
 
 pub fn pxCoreBlitPart(sf: *Surface, dx: i32, dy: i32, s: *const Sprite,
@@ -521,6 +722,55 @@ fn rectMerge(a: PxRect, b: PxRect) PxRect {
     return PxRect{ .x = x0, .y = y0, .w = x1 - x0, .h = y1 - y0 };
 }
 
+// Record one clipped damage rect into the fixed 32-entry pending list.
+// Touching entries are merged immediately; a 33rd disjoint rect overflows to
+// the existing full-repaint flag and clears the list. No allocation.
+fn damageAdd(s: *GfxState, x: i32, y: i32, w: i32, h: i32) void {
+    if (w <= 0 or h <= 0) return;
+    var x0 = x;
+    var y0 = y;
+    var x1 = x + w;
+    var y1 = y + h;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    const sw: i32 = @intCast(i32, s.w);
+    const sh: i32 = @intCast(i32, s.h);
+    if (x1 > sw) x1 = sw;
+    if (y1 > sh) y1 = sh;
+    if (x0 >= x1 or y0 >= y1) return;
+    var r = PxRect{ .x = x0, .y = y0, .w = x1 - x0, .h = y1 - y0 };
+    var merged = false;
+    var i: usize = 0;
+    var n: usize = @intCast(usize, s.damage_count);
+    while (i < n) {
+        if (rectTouch(r, s.damage[i])) {
+            r = rectMerge(r, s.damage[i]);
+            var k = i;
+            while (k + 1 < n) : (k += 1) {
+                s.damage[k] = s.damage[k + 1];
+            }
+            n -= 1;
+            s.damage_count = @intCast(u8, n);
+            merged = true;
+            i = 0;
+        } else {
+            i += 1;
+        }
+    }
+    if (merged) {
+        s.damage[n] = r;
+        s.damage_count = @intCast(u8, n + 1);
+        return;
+    }
+    if (n >= 32) {
+        s.damage_count = 0;
+        s.needs_full_repaint = true;
+        return;
+    }
+    s.damage[n] = r;
+    s.damage_count = @intCast(u8, n + 1);
+}
+
 // Spec §10.2 seed-then-merge: place every valid input up to `out.len`
 // (merging deferred while seeding), then merge touching pairs and repeat until
 // stable. Overflow inputs merge into an existing group or collapse to one full
@@ -611,12 +861,15 @@ pub fn pxCoreBar(width: i32, value: i32, max: i32, margin: i32) Bar {
     return Bar{ .fill = fill, .red = red };
 }
 
-pub fn gfxPxOpenMemory(w: u32, h: u32) PxError!*Gfx {
+pub fn gfxPxOpenMemory(w: u32, h: u32, pixels: []u8) PxError!*Gfx {
     if (w == 0 or h == 0 or w > MAX_PX_W or h > MAX_PX_H) {
         return error.OpenFailed;
     }
+    const need: usize = @intCast(usize, w) * @intCast(usize, h) * 2;
+    if (pixels.len < need) return error.OutOfMemory;
+    const p: [*]u8 = pixels.ptr;
     const s = &g_state;
-    s.pixels = @ptrCast([*]u8, &g_canvas[0]);
+    s.pixels = p;
     s.pitch = @intCast(i32, w * 2);
     s.w = w;
     s.h = h;
@@ -630,22 +883,71 @@ pub fn gfxPxOpenMemory(w: u32, h: u32) PxError!*Gfx {
     s.locked = false;
     s.owned = false;
     s.fallback = false;
+    s.gdi_fallback = false;
+    s.d3d7_active = false;
     s.surface_lost = false;
     s.needs_full_repaint = false;
     s.unlocked_logged = false;
     s.present_failed_logged = false;
+    s.format = .rgb565;
+    s.damage_count = 0;
+    s.stage_surface = nullPtr();
+    s.stage_w = 0;
+    s.stage_h = 0;
+    pxCoreStatsReset(s);
     g_gfx.opaque = s;
     return &g_gfx;
 }
 
-// Memory-mode-only: the fixed canvas backs gfxPxOpenMemory. A windowed px
-// surface lives in the DDraw/GDI offscreen, so slicing the fixed canvas would
-// run past it; return an empty slice instead of the memory canvas.
+pub fn gfxPxOpenRgb32Memory(w: u32, h: u32, pixels: []u8) PxError!*Gfx {
+    if (w == 0 or h == 0 or w > MAX_PX_W or h > MAX_PX_H) {
+        return error.OpenFailed;
+    }
+    const need: usize = @intCast(usize, w) * @intCast(usize, h) * 4;
+    if (pixels.len < need) return error.OutOfMemory;
+    const p: [*]u8 = pixels.ptr;
+    const s = &g_state;
+    s.pixels = p;
+    s.pitch = @intCast(i32, w * 4);
+    s.w = w;
+    s.h = h;
+    s.mem_only = true;
+    s.opened = true;
+    s.win = nullPtr();
+    s.dd7 = nullPtr();
+    s.primary = nullPtr();
+    s.px_surface = nullPtr();
+    s.pst = nullPtr();
+    s.locked = false;
+    s.owned = false;
+    s.fallback = false;
+    s.gdi_fallback = false;
+    s.d3d7_active = false;
+    s.surface_lost = false;
+    s.needs_full_repaint = false;
+    s.unlocked_logged = false;
+    s.present_failed_logged = false;
+    s.format = .rgb32;
+    s.damage_count = 0;
+    s.stage_surface = nullPtr();
+    s.stage_w = 0;
+    s.stage_h = 0;
+    pxCoreStatsReset(s);
+    g_gfx.opaque = s;
+    return &g_gfx;
+}
+
+// Memory-mode-only: the active state's caller-owned pixel pointer backs the
+// memory opens. A windowed px surface lives in the DDraw/GDI offscreen, so
+// return an empty slice instead of the memory buffer.
 pub fn gfxPxDump(g: *Gfx) []const u8 {
     const s = g.opaque;
-    if (!s.opened or !s.mem_only) return g_canvas[0..0];
-    const n: usize = @intCast(usize, s.w) * @intCast(usize, s.h) * 2;
-    return g_canvas[0..n];
+    const p: [*]u8 = s.pixels;
+    if (!s.opened or !s.mem_only) return p[0..0];
+    var bpp: usize = 2;
+    if (s.format == .rgb32) bpp = 4;
+    const n: usize = @intCast(usize, s.w) * @intCast(usize, s.h) * bpp;
+    return p[0..n];
 }
 
 pub fn gfxPxFill(g: *Gfx, x: i32, y: i32, w: i32, h: i32, rgb565: u16) void {
@@ -665,4 +967,52 @@ pub fn gfxPxBlitPart(g: *Gfx, dx: i32, dy: i32, s: *const Sprite,
     if (!g.opaque.opened) return;
     var sf = pxCoreSurface(g.opaque);
     pxCoreBlitPart(&sf, dx, dy, s, sx, sy, sw, sh);
+}
+
+pub fn gfxPxRgb32Lock(g: *Gfx) ?[]u32 {
+    const s = g.opaque;
+    if (!s.opened or !s.mem_only or s.format != .rgb32) return null;
+    s.locked = true;
+    const p: [*]u32 = @ptrCast([*]u32, s.pixels);
+    const n: usize = @intCast(usize, s.w) * @intCast(usize, s.h);
+    return p[0..n];
+}
+
+pub fn gfxPxRgb32Unlock(g: *Gfx) void {
+    const s = g.opaque;
+    if (!s.opened or !s.mem_only or s.format != .rgb32) return;
+    s.locked = false;
+}
+
+pub fn gfxPxPresenterInfo(g: *Gfx) PresenterInfo {
+    return pxCorePresenterInfo(g.opaque);
+}
+
+pub fn gfxPxPresenterStats(g: *Gfx, out: *PresenterStats) void {
+    out.* = g.opaque.stats;
+}
+
+pub fn gfxPxWindowHandle(g: *Gfx) *void {
+    return g.opaque.win;
+}
+
+pub fn gfxPxDamage(g: *Gfx, x: i32, y: i32, w: i32, h: i32) void {
+    if (!g.opaque.opened) return;
+    damageAdd(g.opaque, x, y, w, h);
+}
+
+// Memory-mode present for the additive RGB32/scaled path. Windowed scaling is
+// owned by std_gfx_px (GDI/DD7 software) and returns false here.
+pub fn gfxPxPresentScaled(g: *Gfx, scale: u8, filter: u8) bool {
+    const s = g.opaque;
+    if (!s.opened or !s.mem_only) return false;
+    if (s.format != .rgb32) return false;
+    if (!pxCoreScaleValid(scale, filter)) return false;
+    if (s.locked) return false;
+    const forced = s.needs_full_repaint;
+    s.damage_count = 0;
+    s.stats.presents += 1;
+    s.stats.pixel_rects += 1;
+    if (forced) s.stats.forced_presents += 1;
+    return true;
 }

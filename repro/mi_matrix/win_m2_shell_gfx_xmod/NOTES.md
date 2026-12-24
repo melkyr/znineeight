@@ -13,6 +13,9 @@ the real shellapi prototype.
 - Not in `scripts/stdlib/expected_dirs.txt`; this is a Windows cross fixture.
 - Expected result after Task 11c: `XRUNRC=0`; the PE32 console image runs and
   prints a non-empty exe dir, a non-empty writable dir, and `gfx wheel lines=3`.
+- M6 additive shared-presenter check: asserts memory presenter kind/name and
+  `presents=1 cells=3 runs=1`, printed as
+  `gfx shared presenter=memory presents=1 cells=3 runs=1`.
 
 Command:
 

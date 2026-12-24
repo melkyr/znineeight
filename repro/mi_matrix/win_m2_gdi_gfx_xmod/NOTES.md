@@ -14,6 +14,10 @@ Task 11e both consume the shared `std_win32_gdi` owner.
 - Expected result after Task 11e: `XRUNRC=0`; the PE32 console image runs and
   prints a screen geometry line (or `gdi capture unavailable` without X),
   `gfx wheel lines=3`, and `gdi_gfx ok`.
+- M6 additive shared-presenter check: the fixture calls `gfxPresenterInfo`/
+  `gfxPresentCells`/`gfxPresenterStats` on a memory surface and asserts
+  `presenter=memory presents=1 cells=3 runs=1`, printed as
+  `gfx shared presenter=memory presents=1 cells=3 runs=1`.
 
 Command:
 

@@ -19,9 +19,16 @@ for a windowed `Gfx`, and closes.
 - The `GetPixel` readback checks the rows around the 32-row band boundaries so
   a band swap or vertical flip cannot pass. `GetPixel` is a fixture-local
   test-only declaration.
+- Shared presenter checks (M6): after open the fixture asserts
+  `gfxPxPresenterInfo` reports windowed kind/name `gdi`; after
+  `gfxPxPresent` it asserts stats `presents=1`, `pixel_rects=1`,
+  `forced_presents=0` and damage cleared, printing
+  `pxvar presenter gdi WxH` and `pxvar stats presents=1 rects=1 WxH` for each
+  size.
 - Expected result: `XRUNRC=0`; the PE32 console image runs and prints, for each
-  size, `pxvar open`, `pxvar fill`, `pxvar present`, `pxvar gdi`, `pxvar band`,
-  `pxvar dump-memory-only`, and `pxvar close`, then `px variable ok`.
+  size, `pxvar open`, `pxvar presenter`, `pxvar fill`, `pxvar present`,
+  `pxvar stats`, `pxvar gdi`, `pxvar band`, `pxvar dump-memory-only`, and
+  `pxvar close`, then `px variable ok`.
 
 Build command:
 

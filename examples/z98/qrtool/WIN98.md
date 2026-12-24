@@ -105,9 +105,10 @@ Run each command from the Win98 command prompt and record the exact output.
    qrtool.exe HELLO --show
    ```
 
-   Expected: an 80x40 cell window draws two characters per module (`##` dark,
-   spaces light) including the quiet zone, and prints
-   `qrtool: show ready 80x40`. Press `q`/`Q`/Esc or close the window to exit.
+   Expected: an 80x40 cell window paints a retained `std_cell.Surface` through
+   the shared cell presenter with two characters per module (`##` dark, spaces
+   light) including the quiet zone, and prints `qrtool: show ready 80x40`.
+   Press `q`/`Q`/Esc or close the window to exit.
    This is Windows-only; on non-Windows it prints
    `qrtool: --show is Windows-only`.
 7. **End-to-end acceptance (clock -> QR -> Paint).** If the machine just ran the

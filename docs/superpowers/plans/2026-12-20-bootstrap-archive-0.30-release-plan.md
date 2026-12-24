@@ -1,5 +1,9 @@
 # Bootstrap Archive, Repository Tidy, and Z98 0.30.0 Release Implementation Plan
 
+**Status:** CLOSED — operator ruling 2026-12-20
+
+Operator ruled this plan finished and closed. Completed work and noted residuals/operator-pending items are accepted; unchecked boxes are SDD bookkeeping, not authorized pending work. Future work requires a new plan. Accepted completion: Tasks 1-14 completed and verified; Z98 0.30.0 EDTA release processed; Win9x binaries formally waived in release staging (`W32_WAIVER.md`); remaining operator hardware/live checks accepted as pending.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Archive retired C++98 `zig0` bootstrap material in tracked `archive/zig0/`, tidy active documentation and self-host governance docs, enforce disclaimer/bootstrap-dependency hygiene, and cut Z98 0.30.0 "Ethylenediaminetetraacetic Acid (EDTA)" with verified evidence.

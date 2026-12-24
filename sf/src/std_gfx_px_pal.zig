@@ -1,11 +1,13 @@
-// std_gfx_px_pal.zig — Z98 std_gfx pixel-tier PAL leaf: 16bpp 565 surface
-// creation/lock/restore, DD present rect, and the banded GDI fallback.
+// std_gfx_px_pal.zig — Z98 std_gfx pixel-tier PAL leaf: 16bpp 565/RGB32
+// surface creation/lock/restore, DD present rect, and the banded GDI fallback.
 //
-// Shared state/COM/vtables and Win32 declarations live in
-// std_gfx_core_pal.zig; this leaf only carries the px helpers. The public
-// names are re-exported by the std_gfx_pal.zig facade.
+// Shared state/COM/vtables, Win32 declarations, and generic surface
+// lost/restore helpers live in std_gfx_core_pal.zig; this leaf only carries
+// pixel-specific helpers and is imported directly by std_gfx_px.zig (never by
+// the cell std_gfx_pal.zig facade).
 
 const core = @import("std_gfx_core_pal.zig");
+const pxcore = @import("std_gfx_px_core.zig");
 
 @cInclude("<windows.h>");
 @cInclude("<ddraw.h>");
@@ -222,6 +224,30 @@ pub fn pxCreate565(dd7: *void, w: u32, h: u32) *void {
     return raw;
 }
 
+// Additive RGB32 system-memory offscreen: 32bpp, BGRX masks matching the
+// existing ddraw 0x00RRGGBB lane (memory bytes B,G,R,0).
+pub fn pxCreateRgb32(dd7: *void, w: u32, h: u32) *void {
+    if (isNull(dd7)) return nullVoid();
+    if (w == 0 or h == 0 or w > PX_MAX_W or h > PX_MAX_H) return nullVoid();
+    var ddsd = zeroDesc();
+    ddsd.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT;
+    ddsd.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY;
+    ddsd.dwWidth = w;
+    ddsd.dwHeight = h;
+    ddsd.pfSize = 32;
+    ddsd.pfFlags = DDPF_RGB;
+    ddsd.pfBitCount = 32;
+    ddsd.pfRMask = 0x00FF0000;
+    ddsd.pfGMask = 0x0000FF00;
+    ddsd.pfBMask = 0x000000FF;
+    ddsd.pfAMask = 0;
+    var raw: *void = nullVoid();
+    const hr = dd7Vtbl(dd7).CreateSurface(dd7, @ptrCast(*void, &ddsd), &raw, nullVoid());
+    logHr("CreateSurface(pxRgb32)", hr);
+    if (hr != S_OK) return nullVoid();
+    return raw;
+}
+
 pub fn pxRelease(p: *void) void {
     releaseSurface(p);
 }
@@ -246,19 +272,6 @@ pub fn pxUnlock(surface: *void) bool {
     return surfaceVtbl(surface).Unlock(surface, nullVoid()) == S_OK;
 }
 
-pub fn pxRestore(surface: *void) bool {
-    if (isNull(surface)) return false;
-    return surfaceVtbl(surface).Restore(surface) == S_OK;
-}
-
-// IsLost returns DD_OK when the surface is valid and DDERR_SURFACELOST when
-// the driver dropped it. Used to classify a failed Lock without changing the
-// pxLock bool contract.
-pub fn pxIsLost(surface: *void) bool {
-    if (isNull(surface)) return false;
-    return surfaceVtbl(surface).IsLost(surface) == DDERR_SURFACELOST;
-}
-
 pub fn pxPrimaryIs565(primary: *void) bool {
     if (isNull(primary)) return false;
     var pf = DdPixelFormat{
@@ -275,6 +288,25 @@ pub fn pxPrimaryIs565(primary: *void) bool {
     if (hr != S_OK) return false;
     if (pf.dwRGBBitCount != 16) return false;
     return pf.dwRBitMask == 0xF800 and pf.dwGBitMask == 0x07E0 and pf.dwBBitMask == 0x001F;
+}
+
+pub fn pxPrimaryIsRgb32(primary: *void) bool {
+    if (isNull(primary)) return false;
+    var pf = DdPixelFormat{
+        .dwSize = 32,
+        .dwFlags = 0,
+        .dwFourCC = 0,
+        .dwRGBBitCount = 0,
+        .dwRBitMask = 0,
+        .dwGBitMask = 0,
+        .dwBBitMask = 0,
+        .dwRGBAlphaBitMask = 0,
+    };
+    const hr = surfaceVtbl(primary).GetPixelFormat(primary, @ptrCast(*void, &pf));
+    if (hr != S_OK) return false;
+    if (pf.dwRGBBitCount != 32) return false;
+    return pf.dwRBitMask == 0x00FF0000 and pf.dwGBitMask == 0x0000FF00
+        and pf.dwBBitMask == 0x000000FF;
 }
 
 // One 1:1 Blt of the requested source rect. The primary clipper is already
@@ -398,6 +430,193 @@ pub fn pxGdiPresent565(hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) 
             @ptrCast(*void, &g_px_dib[0]), @ptrCast(*void, &bmi), DIB_RGB_COLORS);
         if (rc != @intCast(i32, scan_lines)) {
             rc = StretchDIBits(dc, left, top + row0, dw, band_h, 0, 0, dw, band_h,
+                @ptrCast(*void, &g_px_dib[0]), @ptrCast(*void, &bmi), DIB_RGB_COLORS, SRCCOPY);
+        }
+        if (rc <= 0) {
+            ok = false;
+            break;
+        }
+        row0 += band_h;
+    }
+    _ = ReleaseDC(hwnd, dc);
+    if (!pxUnlock(src)) return false;
+    return ok;
+}
+
+// Read one little-endian BGRX word from the locked source bytes.
+fn loadBgrx(base: [*]u8, off: usize) u32 {
+    return @intCast(u32, base[off])
+        | (@intCast(u32, base[off + 1]) << 8)
+        | (@intCast(u32, base[off + 2]) << 16)
+        | (@intCast(u32, base[off + 3]) << 24);
+}
+
+// 1:1 GDI present for the additive RGB32 offscreen: the locked lane bytes are
+// already B,G,R,0 (the BGRX DIB order), so rows are copied straight into the
+// band DIB with no per-pixel expansion.
+pub fn pxGdiPresentRgb32(hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) bool {
+    if (isNull(hwnd) or isNull(src)) return false;
+    if (w <= 0 or h <= 0) return true;
+    var ddsd = zeroDesc();
+    if (surfaceVtbl(src).GetSurfaceDesc(src, @ptrCast(*void, &ddsd)) != S_OK) return false;
+    if (ddsd.dwWidth == 0 or ddsd.dwHeight == 0) return false;
+    const sw: i32 = @intCast(i32, ddsd.dwWidth);
+    const sh: i32 = @intCast(i32, ddsd.dwHeight);
+    var left = x;
+    var top = y;
+    var right = x + w;
+    var bottom = y + h;
+    if (left < 0) left = 0;
+    if (top < 0) top = 0;
+    if (right > sw) right = sw;
+    if (bottom > sh) bottom = sh;
+    if (right <= left or bottom <= top) return true;
+    const dw: i32 = right - left;
+    const dh: i32 = bottom - top;
+    const uw: usize = @intCast(usize, dw);
+    const stride: usize = uw * 4;
+    const band_cap: i32 = @intCast(i32, PX_BAND_ROWS);
+    var pixels: *void = nullVoid();
+    var pitch: i32 = 0;
+    if (!pxLock(src, &pixels, &pitch)) return false;
+    const base: [*]u8 = @ptrCast([*]u8, pixels);
+    const sx0: usize = @intCast(usize, left);
+    const sy0: usize = @intCast(usize, top);
+    const dc = GetDC(hwnd);
+    if (isNull(dc)) {
+        _ = pxUnlock(src);
+        return false;
+    }
+    var ok = true;
+    var row0: i32 = 0;
+    while (row0 < dh) {
+        var band_h: i32 = band_cap;
+        if (dh - row0 < band_h) band_h = dh - row0;
+        const buh: usize = @intCast(usize, band_h);
+        if (stride * buh > PX_DIB_BYTES_MAX) {
+            ok = false;
+            break;
+        }
+        var r: usize = 0;
+        while (r < buh) : (r += 1) {
+            const drow = (buh - 1 - r) * uw;
+            const sbase = (sy0 + @intCast(usize, row0) + r) * @intCast(usize, pitch);
+            var col: usize = 0;
+            while (col < uw) : (col += 1) {
+                g_px_dib[drow + col] = loadBgrx(base, sbase + (sx0 + col) * 4);
+            }
+        }
+        var bmi = BitmapInfoHeader{
+            .biSize = 40,
+            .biWidth = dw,
+            .biHeight = band_h,
+            .biPlanes = 1,
+            .biBitCount = 32,
+            .biCompression = BI_RGB,
+            .biSizeImage = @intCast(u32, stride * buh),
+            .biXPelsPerMeter = 0,
+            .biYPelsPerMeter = 0,
+            .biClrUsed = 0,
+            .biClrImportant = 0,
+        };
+        const scan_lines: u32 = @intCast(u32, band_h);
+        var rc = SetDIBitsToDevice(dc, left, top + row0,
+            @intCast(u32, dw), scan_lines, 0, 0, 0, scan_lines,
+            @ptrCast(*void, &g_px_dib[0]), @ptrCast(*void, &bmi), DIB_RGB_COLORS);
+        if (rc != @intCast(i32, scan_lines)) {
+            rc = StretchDIBits(dc, left, top + row0, dw, band_h, 0, 0, dw, band_h,
+                @ptrCast(*void, &g_px_dib[0]), @ptrCast(*void, &bmi), DIB_RGB_COLORS, SRCCOPY);
+        }
+        if (rc <= 0) {
+            ok = false;
+            break;
+        }
+        row0 += band_h;
+    }
+    _ = ReleaseDC(hwnd, dc);
+    if (!pxUnlock(src)) return false;
+    return ok;
+}
+
+// CPU/GDI nearest-neighbour scaled present for RGB32: source (sw,sh) is
+// expanded scale 1..4 into the fixed band DIB using pxCoreScaleMap and clipped
+// to the window client, then drawn to the window DC.
+pub fn pxGdiPresentRgb32Scaled(hwnd: *void, src: *void, scale: u32) bool {
+    if (isNull(hwnd) or isNull(src)) return false;
+    if (scale < 1 or scale > 4) return false;
+    var ddsd = zeroDesc();
+    if (surfaceVtbl(src).GetSurfaceDesc(src, @ptrCast(*void, &ddsd)) != S_OK) return false;
+    if (ddsd.dwWidth == 0 or ddsd.dwHeight == 0) return false;
+    var crc: Rect = undefined;
+    if (GetClientRect(hwnd, @ptrCast(*void, &crc)) == 0) return false;
+    const client_w: i32 = crc.right - crc.left;
+    const client_h: i32 = crc.bottom - crc.top;
+    if (client_w <= 0 or client_h <= 0) return true;
+    const sc8: u8 = @intCast(u8, scale);
+    const scaled = pxcore.pxCoreScaledSize(ddsd.dwWidth, ddsd.dwHeight, sc8);
+    const vis = pxcore.pxCoreScaleClip(scaled.w, scaled.h,
+        @intCast(u32, client_w), @intCast(u32, client_h));
+    if (vis.w == 0 or vis.h == 0) return true;
+    const dw: i32 = @intCast(i32, vis.w);
+    const dh: i32 = @intCast(i32, vis.h);
+    const uw: usize = @intCast(usize, vis.w);
+    const stride: usize = uw * 4;
+    const band_cap: i32 = @intCast(i32, PX_BAND_ROWS);
+    const sw: i32 = @intCast(i32, ddsd.dwWidth);
+    const sh: i32 = @intCast(i32, ddsd.dwHeight);
+    var pixels: *void = nullVoid();
+    var pitch: i32 = 0;
+    if (!pxLock(src, &pixels, &pitch)) return false;
+    const base: [*]u8 = @ptrCast([*]u8, pixels);
+    const dc = GetDC(hwnd);
+    if (isNull(dc)) {
+        _ = pxUnlock(src);
+        return false;
+    }
+    var ok = true;
+    var row0: i32 = 0;
+    while (row0 < dh) {
+        var band_h: i32 = band_cap;
+        if (dh - row0 < band_h) band_h = dh - row0;
+        const buh: usize = @intCast(usize, band_h);
+        if (stride * buh > PX_DIB_BYTES_MAX) {
+            ok = false;
+            break;
+        }
+        var r: usize = 0;
+        while (r < buh) : (r += 1) {
+            const dy: i32 = row0 + @intCast(i32, r);
+            var sy: i32 = pxcore.pxCoreScaleMap(dy, sc8);
+            if (sy >= sh) sy = sh - 1;
+            const drow = (buh - 1 - r) * uw;
+            const sbase = @intCast(usize, sy) * @intCast(usize, pitch);
+            var col: usize = 0;
+            while (col < uw) : (col += 1) {
+                var sx: i32 = pxcore.pxCoreScaleMap(@intCast(i32, col), sc8);
+                if (sx >= sw) sx = sw - 1;
+                g_px_dib[drow + col] =
+                    loadBgrx(base, sbase + @intCast(usize, sx) * 4);
+            }
+        }
+        var bmi = BitmapInfoHeader{
+            .biSize = 40,
+            .biWidth = dw,
+            .biHeight = band_h,
+            .biPlanes = 1,
+            .biBitCount = 32,
+            .biCompression = BI_RGB,
+            .biSizeImage = @intCast(u32, stride * buh),
+            .biXPelsPerMeter = 0,
+            .biYPelsPerMeter = 0,
+            .biClrUsed = 0,
+            .biClrImportant = 0,
+        };
+        const scan_lines: u32 = @intCast(u32, band_h);
+        var rc = SetDIBitsToDevice(dc, 0, row0,
+            @intCast(u32, dw), scan_lines, 0, 0, 0, scan_lines,
+            @ptrCast(*void, &g_px_dib[0]), @ptrCast(*void, &bmi), DIB_RGB_COLORS);
+        if (rc != @intCast(i32, scan_lines)) {
+            rc = StretchDIBits(dc, 0, row0, dw, band_h, 0, 0, dw, band_h,
                 @ptrCast(*void, &g_px_dib[0]), @ptrCast(*void, &bmi), DIB_RGB_COLORS, SRCCOPY);
         }
         if (rc <= 0) {

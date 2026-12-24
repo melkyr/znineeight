@@ -16,6 +16,8 @@
 // Not pinned in scripts/stdlib/expected_dirs.txt; this is a Windows-only cross
 // fixture, like the other win_* repros.
 const gfx = @import("std_gfx.zig");
+const cell = @import("std_cell.zig");
+const present = @import("std_present.zig");
 const io = @import("std_io.zig");
 
 pub extern "stdcall" fn SetEnvironmentVariableA(name: [*]const u8, value: [*]const u8) i32;
@@ -142,6 +144,30 @@ fn gdiScroll() void {
     io.write("gdi scroll ok\n");
 }
 
+fn sharedCellCheck() void {
+    var front: [8]cell.Cell = undefined;
+    var back: [8]cell.Cell = undefined;
+    var surf: cell.Surface = undefined;
+    if (!cell.surfaceInit(&surf, front[0..], back[0..], 8, 1)) {
+        @panic("surfaceInit");
+    }
+    cell.surfaceClear(&surf, 0);
+    cell.surfaceDrawText(&surf, 0, 0, "MEM", 14, 0);
+    const g = gfx.gfxOpenMemory(8, 1) catch @panic("shared mem open");
+    const info = gfx.gfxPresenterInfo(g);
+    if (@enumToInt(info.kind) != 0 or !eq(info.name, "memory")) {
+        @panic("shared presenter info");
+    }
+    if (!gfx.gfxPresentCells(g, &surf)) @panic("shared present");
+    var st: present.PresenterStats = undefined;
+    gfx.gfxPresenterStats(g, &st);
+    if (st.presents != 1 or st.changed_cells != 3 or st.cell_runs != 1) {
+        @panic("shared presenter stats");
+    }
+    io.write("gfx presenter=memory presents=1 cells=3 runs=1\n");
+    gfx.gfxClose(g);
+}
+
 fn ddrawScroll() void {
     const g = gfx.gfxOpen("gfx scroll ddraw", 8, 4) catch @panic("ddraw open");
     if (gfx.gfxNativeState(g).backend != 1) @panic("ddraw backend");
@@ -166,5 +192,6 @@ pub fn main() void {
     setEnv("Z98_GFX_FORCE_DDRAW", "1");
     ddrawScroll();
 
+    sharedCellCheck();
     io.write("gfx scroll ok\n");
 }

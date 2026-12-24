@@ -1,5 +1,9 @@
 # Z98 P5 tool-suite umbrella Implementation Plan
 
+**Status:** CLOSED — operator ruling 2026-12-20
+
+Operator ruled this plan finished and closed. Completed work and noted residuals/operator-pending items are accepted; unchecked boxes are SDD bookkeeping, not authorized pending work. Future work requires a new plan. Accepted completion: P5 milestone work executed through separate plans (seed through v183); missing program-record bookkeeping is accepted; companion baselines/evidence accepted as closed; no remaining umbrella work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Control the four-milestone Z98 P5 tool suite without letting later milestone detail leak into M1.

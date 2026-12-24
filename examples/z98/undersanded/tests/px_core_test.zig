@@ -32,7 +32,7 @@ fn report(name: []const u8, ok: bool) void {
 
 fn openFails(w: u32, h: u32) bool {
     var ok = false;
-    core.gfxPxOpenMemory(w, h) catch |err| {
+    core.gfxPxOpenMemory(w, h, core_canvas[0..]) catch |err| {
         ok = err == error.OpenFailed;
     };
     return ok;
@@ -53,6 +53,7 @@ const T_BYTES: usize = 960;
 const T_WORDS: usize = 240;
 
 var g_refcanvas: [614400]u8 = undefined;
+var core_canvas: [640 * 480 * 2]u8 = undefined;
 
 fn putPix(sf: *const core.Surface, x: i32, y: i32, px: u16) void {
     const off = @intCast(usize, y) * @intCast(usize, sf.pitch) + @intCast(usize, x * 2);
@@ -225,16 +226,16 @@ fn tOpenMemory() bool {
     if (!openFails(641, 200)) return false;
     if (!openFails(320, 481)) return false;
 
-    const g = core.gfxPxOpenMemory(320, 200) catch return false;
+    const g = core.gfxPxOpenMemory(320, 200, core_canvas[0..]) catch return false;
     if (core.gfxPxDump(g).len != 320 * 200 * 2) return false;
 
-    const gmax = core.gfxPxOpenMemory(640, 480) catch return false;
+    const gmax = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return false;
     if (core.gfxPxDump(gmax).len != 640 * 480 * 2) return false;
     return true;
 }
 
 fn tRepaintFlagSemantics() bool {
-    const g = core.gfxPxOpenMemory(8, 2) catch return false;
+    const g = core.gfxPxOpenMemory(8, 2, core_canvas[0..]) catch return false;
     if (core.pxCoreSurfaceLost(g.opaque)) return false;
     if (core.pxCoreNeedsFullRepaint(g.opaque)) return false;
 
@@ -250,7 +251,7 @@ fn tRepaintFlagSemantics() bool {
     if (core.pxCoreNeedsFullRepaint(g.opaque)) return false;
 
     core.pxCoreMarkSurfaceLost(g.opaque);
-    const g2 = core.gfxPxOpenMemory(8, 2) catch return false;
+    const g2 = core.gfxPxOpenMemory(8, 2, core_canvas[0..]) catch return false;
     if (g2 != g) return false;
     if (core.pxCoreSurfaceLost(g.opaque)) return false;
     if (core.pxCoreNeedsFullRepaint(g.opaque)) return false;
@@ -258,7 +259,7 @@ fn tRepaintFlagSemantics() bool {
 }
 
 fn tLutAnchors() bool {
-    const g = core.gfxPxOpenMemory(8, 2) catch return false;
+    const g = core.gfxPxOpenMemory(8, 2, core_canvas[0..]) catch return false;
     const lut: [8]u16 = [8]u16{
         0x0000, 0xF800, 0x07E0, 0x001F, 0xFFFF, 0x8410, 0xF81F, 0x07FF,
     };
@@ -282,7 +283,7 @@ fn tLutAnchors() bool {
 }
 
 fn tKeySkip() bool {
-    const g = core.gfxPxOpenMemory(6, 3) catch return false;
+    const g = core.gfxPxOpenMemory(6, 3, core_canvas[0..]) catch return false;
     const lut: [6]u16 = [6]u16{ 0xF800, 0x07E0, 0x001F, 0xFFFF, 0x8410, 0x1234 };
     const idx: [4]u8 = [4]u8{ 5, 1, 5, 2 };
     const s = core.Sprite{
@@ -529,7 +530,7 @@ fn checksum(data: []const u8) u32 {
 const GOLDEN_320X200: u32 = 0xFB462D0F;
 
 fn tGolden320x200() bool {
-    const g = core.gfxPxOpenMemory(320, 200) catch return false;
+    const g = core.gfxPxOpenMemory(320, 200, core_canvas[0..]) catch return false;
     core.gfxPxFill(g, 0, 0, 320, 200, 0x0020);
     core.gfxPxFill(g, 16, 16, 96, 96, 0x09E0);
     core.gfxPxFill(g, 128, 32, 180, 12, 0x7BEF);
@@ -616,7 +617,7 @@ fn tFillPitchPad() bool {
 }
 
 fn tFill640x480() bool {
-    const g = core.gfxPxOpenMemory(640, 480) catch return false;
+    const g = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return false;
     var sf = core.pxCoreSurface(g.opaque);
     core.pxCoreWorkReset();
     core.pxCoreFill(&sf, 0, 0, 640, 480, 0x0F0F);
@@ -904,7 +905,72 @@ fn tCoalesceRects() bool {
     return true;
 }
 
+fn tDamageCoalesceRestoreFlags() bool {
+    const g = core.gfxPxOpenRgb32Memory(16, 16, core_canvas[0..]) catch return false;
+    if (g.opaque.damage_count != 0) return false;
+    core.gfxPxDamage(g, 0, 0, 4, 4);
+    core.gfxPxDamage(g, 4, 0, 4, 4);
+    if (g.opaque.damage_count != 1) return false;
+    if (g.opaque.damage[0].w != 8 or g.opaque.damage[0].h != 4) return false;
+    core.gfxPxDamage(g, 0, 4, 8, 2);
+    if (g.opaque.damage_count != 1) return false;
+    if (g.opaque.damage[0].w != 8 or g.opaque.damage[0].h != 6) return false;
+    core.gfxPxDamage(g, 10, 10, 2, 2);
+    if (g.opaque.damage_count != 2) return false;
+    if (!core.gfxPxPresentScaled(g, 1, 0)) return false;
+    if (g.opaque.damage_count != 0) return false;
+    var st: core.PresenterStats = undefined;
+    core.gfxPxPresenterStats(g, &st);
+    if (st.presents != 1 or st.pixel_rects != 1 or st.forced_presents != 0) return false;
+    core.pxCoreMarkSurfaceLost(g.opaque);
+    core.pxCoreMarkRestored(g.opaque);
+    if (core.pxCoreSurfaceLost(g.opaque)) return false;
+    if (!core.pxCoreNeedsFullRepaint(g.opaque)) return false;
+    core.gfxPxDamage(g, 0, 0, 16, 16);
+    if (!core.gfxPxPresentScaled(g, 1, 0)) return false;
+    core.pxCoreClearFullRepaint(g.opaque);
+    core.gfxPxPresenterStats(g, &st);
+    if (st.presents != 2 or st.forced_presents != 1) return false;
+    if (g.opaque.damage_count != 0) return false;
+    return !core.pxCoreNeedsFullRepaint(g.opaque);
+}
+
+fn tD3d7PixelContract() bool {
+    if (!core.pxCorePixelFormatOk(@enumToInt(core.PixelFormat.rgb565))) return false;
+    if (!core.pxCorePixelFormatOk(@enumToInt(core.PixelFormat.rgb32))) return false;
+    if (core.pxCorePixelFormatOk(2)) return false;
+    if (core.pxCorePixelFormatBpp(@enumToInt(core.PixelFormat.rgb565)) != 2) return false;
+    if (core.pxCorePixelFormatBpp(@enumToInt(core.PixelFormat.rgb32)) != 4) return false;
+    if (!core.pxCoreD3d7PixelFilterOk(0)) return false;
+    if (core.pxCoreD3d7PixelFilterOk(1)) return false;
+    if (!core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 8, 4, 0, 0, 8, 4, 0)) return false;
+    if (!core.pxCoreD3d7PresentRectOk(8, 4, 2, 1, 3, 2, 2, 1, 3, 2, 0)) return false;
+    if (!core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 32, 16, 0, 0, 8, 4, 0)) return false;
+    if (core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 8, 4, 0, 0, 8, 4, 1)) return false;
+    if (core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 8, 4, 1, 0, 8, 4, 0)) return false;
+    if (core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 8, 4, 0, 1, 8, 4, 0)) return false;
+    if (core.pxCoreD3d7PresentRectOk(8, 4, 0, 0, 0, 4, 0, 0, 8, 4, 0)) return false;
+
+    const g = core.gfxPxOpenRgb32Memory(16, 16, core_canvas[0..]) catch return false;
+    const info0 = core.gfxPxPresenterInfo(g);
+    if (@enumToInt(info0.kind) != 0 or info0.name.len != 6) return false;
+    if (core.pxCoreD3d7Active(g.opaque)) return false;
+    core.pxCoreSetD3d7(g.opaque, true);
+    if (!core.pxCoreD3d7Active(g.opaque)) return false;
+    const info1 = core.gfxPxPresenterInfo(g);
+    if (@enumToInt(info1.kind) != 3) return false;
+    if (info1.name.len != 4 or info1.name[0] != 'd' or info1.name[1] != '3' or
+        info1.name[2] != 'd' or info1.name[3] != '7') return false;
+    if (!info1.caps.hardware_scale or info1.caps.hardware_scroll or
+        info1.caps.glyph_cache) return false;
+    core.pxCoreSetD3d7(g.opaque, false);
+    const info2 = core.gfxPxPresenterInfo(g);
+    return @enumToInt(info2.kind) == 0;
+}
+
 pub fn main() void {
+    report("d3d7_pixel_contract", tD3d7PixelContract());
+
     report("memory_open_dimensions", tOpenMemory());
     report("repaint_flag_set_clear", tRepaintFlagSemantics());
     report("lut_565_anchors", tLutAnchors());
@@ -924,6 +990,7 @@ pub fn main() void {
     report("glyph_run_byte_equivalence", tGlyphRunEquivalence());
     report("glyph_run_counters", tGlyphRunCounters());
     report("coalesce_rects_exact", tCoalesceRects());
+    report("damage_coalesce_restore_flags", tDamageCoalesceRestoreFlags());
 
     if (fails != 0) os.exit(1);
     io.write("px_core_test PASS\n");

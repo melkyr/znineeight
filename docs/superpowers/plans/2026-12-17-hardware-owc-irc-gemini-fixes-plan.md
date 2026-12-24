@@ -1,5 +1,9 @@
 # OWC/C89 + IRC/Gemini/Print Hardware Fix Plan
 
+**Status:** CLOSED — operator ruling 2026-12-20
+
+Operator ruled this plan finished and closed. Completed work and noted residuals/operator-pending items are accepted; unchecked boxes are SDD bookkeeping, not authorized pending work. Future work requires a new plan. Accepted completion: investigation/fix tasks and seed v181/kit handoff landed; real OWC/Win98 hardware retest remains operator-side/unclaimed and is accepted as pending under this ruling.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Fix the C89 emission defect that blocks OWC builds, add strict C89 verification, fix IRC outgoing-message visibility and help/command discoverability, fix Gemini TOFU accept/post-accept feedback, and add F1 help to IRC, Gemini, and z98print. Rotate seed **v181** and regenerate the P5 source/prebuilt kit for real OWC/Win98 retest.

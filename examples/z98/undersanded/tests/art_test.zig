@@ -29,6 +29,8 @@ const tween = @import("../tween.zig");
 const font = @import("std_font8x16.zig");
 const paths = @import("../paths.zig");
 const core = @import("std_gfx_px_core.zig");
+const std_cell = @import("std_cell.zig");
+const cell_surface = @import("../cell_surface.zig");
 
 @cInclude("<sys/stat.h>");
 
@@ -136,6 +138,14 @@ fn goldenFight(g: *def.GameState) void {
 }
 
 var empty_px: [1]u8 = [1]u8{0};
+var core_canvas: [640 * 480 * 2]u8 = undefined;
+var cell_front_a: [render.COLS * render.ROWS]std_cell.Cell = undefined;
+var cell_back_a: [render.COLS * render.ROWS]std_cell.Cell = undefined;
+var cell_front_b: [render.COLS * render.ROWS]std_cell.Cell = undefined;
+var cell_back_b: [render.COLS * render.ROWS]std_cell.Cell = undefined;
+var cell_dump_a: [8192]u8 = undefined;
+var cell_dump_b: [8192]u8 = undefined;
+var art_dirty_buf: [640 * 480 * 2]u8 = undefined;
 
 fn assetView(g: *const def.GameState) art.ArtAssets {
     var view = art.emptyAssets();
@@ -150,7 +160,7 @@ fn assetView(g: *const def.GameState) art.ArtAssets {
 
 fn renderIntoView(g: *def.GameState, help_text: []const u8, full: bool,
     view: art.ArtAssets) []const u8 {
-    const handle = core.gfxPxOpenMemory(640, 480) catch return empty_px[0..0];
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return empty_px[0..0];
     var sf = core.pxCoreSurface(handle.opaque);
     art.renderScreen(&sf, g, help_text, full, view);
     return core.gfxPxDump(handle);
@@ -161,7 +171,7 @@ fn renderInto(g: *def.GameState, help_text: []const u8, full: bool) []const u8 {
 }
 
 fn renderWithNotice(g: *def.GameState, notice: []const u8) []const u8 {
-    const handle = core.gfxPxOpenMemory(640, 480) catch return empty_px[0..0];
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return empty_px[0..0];
     var sf = core.pxCoreSurface(handle.opaque);
     art.renderScreen(&sf, g, "", true, assetView(g));
     art.drawNotice(&sf, g, notice);
@@ -895,7 +905,7 @@ var page_c_buf: [640 * 480 * 2]u8 = undefined;
 
 fn renderPageDock(g: *def.GameState, st: *const nav.NavState,
     bg: ?*const core.Sprite) []const u8 {
-    const handle = core.gfxPxOpenMemory(640, 480) catch return empty_px[0..0];
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return empty_px[0..0];
     var sf = core.pxCoreSurface(handle.opaque);
     var sc: render.Screen = undefined;
     nav.drawScreen(g, st, &sc);
@@ -925,7 +935,7 @@ fn pageCellInked(d: []const u8, col: i32, row: i32) bool {
 // Full dark panel with no background: every pixel of a cleared page is the
 // dark page colour (no white terminal).
 fn tPageDarkPanel() bool {
-    const handle = core.gfxPxOpenMemory(640, 480) catch return false;
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return false;
     var sf = core.pxCoreSurface(handle.opaque);
     var sc: render.Screen = undefined;
     render.clear(&sc);
@@ -940,7 +950,7 @@ fn tPageDarkPanel() bool {
 
 // Representative rows preserve every non-space cell; a blank cell stays dark.
 fn tPageTextPreserved() bool {
-    const handle = core.gfxPxOpenMemory(640, 480) catch return false;
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return false;
     var sf = core.pxCoreSurface(handle.opaque);
     var sc: render.Screen = undefined;
     render.clear(&sc);
@@ -999,7 +1009,7 @@ fn tPageGlyphRunCounters() bool {
     if (n == 0 or n > render.COLS * render.ROWS) return false;
 
     const zbg = assets.ensureBackgroundZone(g.exp.zone) orelse return false;
-    const handle = core.gfxPxOpenMemory(640, 480) catch return false;
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return false;
     var sf = core.pxCoreSurface(handle.opaque);
 
     core.pxCoreWorkReset();
@@ -1059,7 +1069,7 @@ fn tPageChecksumPinned() bool {
 
 fn renderPageScreenDump(dst: []u8, sc: *const render.Screen,
     bg: ?*const core.Sprite) bool {
-    const handle = core.gfxPxOpenMemory(640, 480) catch return false;
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return false;
     var sf = core.pxCoreSurface(handle.opaque);
     art.renderPage(&sf, sc, bg);
     return copyDump(dst, core.gfxPxDump(handle));
@@ -1283,6 +1293,132 @@ fn tPageJobIgnoresNonGameEvents() bool {
     return !art.pageJobNext(&j, &start, &count);
 }
 
+fn cellEq(a: std_cell.Cell, b: std_cell.Cell) bool {
+    return a.ch == b.ch and a.fg == b.fg and a.bg == b.bg
+        and a.attr == b.attr;
+}
+
+fn tCellSurfaceFullDumpGolden() bool {
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    g.screen = def.NAV_DOCK;
+    const st = nav.initState();
+    var sc: render.Screen = undefined;
+    nav.drawScreen(&g, &st, &sc);
+
+    var surf: std_cell.Surface = undefined;
+    if (!std_cell.surfaceInit(&surf, cell_front_a[0..], cell_back_a[0..],
+        @intCast(u16, render.COLS), @intCast(u16, render.ROWS))) return false;
+    cell_surface.paintScreen(&surf, &sc, 0, 0);
+    std_cell.surfaceCommit(&surf);
+
+    const n = std_cell.surfaceDumpCells(&surf, cell_dump_a[0..]);
+    var rbuf: [8192]u8 = undefined;
+    const want = render.dump(&sc, rbuf[0..]);
+    if (!eq(cell_dump_a[0..n], want)) return false;
+
+    var saw_text: bool = false;
+    var i: usize = 0;
+    while (i < surf.front.len) : (i += 1) {
+        if (surf.front[i].ch != ' ') {
+            saw_text = true;
+            if (surf.front[i].fg != 15 or surf.front[i].bg != 0) return false;
+        }
+    }
+    return saw_text;
+}
+
+fn tCellSurfaceDirtyFullEquiv() bool {
+    var a: render.Screen = undefined;
+    var b: render.Screen = undefined;
+    render.clear(&a);
+    render.clear(&b);
+    _ = render_text.put(&a, 0, 0, "UNDERSANDED  DOCK");
+    _ = render_text.put(&b, 0, 0, "UNDERSANDED  DOCK");
+    _ = render_text.put(&a, 2, 5, "OLD ROW TEXT");
+    _ = render_text.put(&b, 2, 5, "NEW ROW TEXT");
+    _ = render_text.put(&a, 1, 29, "status old");
+    _ = render_text.put(&b, 1, 29, "status new");
+
+    var surf: std_cell.Surface = undefined;
+    if (!std_cell.surfaceInit(&surf, cell_front_a[0..], cell_back_a[0..],
+        @intCast(u16, render.COLS), @intCast(u16, render.ROWS))) return false;
+    cell_surface.paintScreen(&surf, &a, 0, 0);
+    std_cell.surfaceCommit(&surf);
+    cell_surface.paintScreen(&surf, &b, 0, 0);
+
+    var runs: [256]std_cell.Run = undefined;
+    var rects: [32]std_cell.Rect = undefined;
+    var dmg: std_cell.Damage = undefined;
+    if (!std_cell.surfaceDiff(&surf, runs[0..], rects[0..], &dmg)) return false;
+    var expect: usize = 0;
+    var i: usize = 0;
+    while (i < surf.front.len) : (i += 1) {
+        if (!cellEq(surf.front[i], surf.back[i])) expect += 1;
+    }
+    if (expect == 0 or dmg.changed_cells != expect) return false;
+    if (dmg.run_count == 0 or dmg.rect_count != 0) return false;
+    std_cell.surfaceCommit(&surf);
+    const n1 = std_cell.surfaceDumpCells(&surf, cell_dump_a[0..]);
+
+    var full: std_cell.Surface = undefined;
+    if (!std_cell.surfaceInit(&full, cell_front_b[0..], cell_back_b[0..],
+        @intCast(u16, render.COLS), @intCast(u16, render.ROWS))) return false;
+    cell_surface.paintScreen(&full, &b, 0, 0);
+    std_cell.surfaceCommit(&full);
+    const n2 = std_cell.surfaceDumpCells(&full, cell_dump_b[0..]);
+    if (n1 != n2 or !eq(cell_dump_a[0..n1], cell_dump_b[0..n2])) return false;
+
+    std_cell.surfaceInvalidateAll(&surf);
+    if (!std_cell.surfaceDiff(&surf, runs[0..], rects[0..], &dmg)) return false;
+    if (dmg.changed_cells != surf.back.len) return false;
+    if (dmg.run_count != render.ROWS or dmg.rect_count != 1) return false;
+    return rects[0].w == render.COLS and rects[0].h == render.ROWS;
+}
+
+fn tArtDirtyEqualsFullRender() bool {
+    var g: def.GameState = undefined;
+    baseFight(&g);
+    art.resetFrame();
+    _ = renderInto(&g, "", true);
+    g.fight.hp = 30;
+    g.log_n = 1;
+    g.log[0] = def.LogEntry{
+        .class = def.LOG_NORMAL, .msg_id = def.MSG_STRIKE, .a = 9, .b = 0,
+    };
+    const dirty = renderInto(&g, "", false);
+    if (!copyDump(art_dirty_buf[0..], dirty)) return false;
+    art.resetFrame();
+    const full = renderInto(&g, "", true);
+    if (full.len != art_dirty_buf.len) return false;
+    return eq(art_dirty_buf[0..], full);
+}
+
+fn tPageBandEqualsFullRender() bool {
+    var sc: render.Screen = undefined;
+    render.clear(&sc);
+    _ = render_text.put(&sc, 0, 0, "UNDERSANDED  DOCK");
+    _ = render_text.put(&sc, 3, 7, "BODY ROW SEVEN");
+    _ = render_text.put(&sc, 2, 28, "BOTTOM");
+    _ = render_text.put(&sc, 1, 29, "[D]epart  [Q]uit");
+    const zbg = assets.ensureBackgroundZone(0) orelse return false;
+
+    if (!renderPageScreenDump(page_a_buf[0..], &sc, zbg)) return false;
+    const handle = core.gfxPxOpenMemory(640, 480, core_canvas[0..]) catch return false;
+    var sf = core.pxCoreSurface(handle.opaque);
+    art.renderPageChrome(&sf, &sc, zbg);
+    var job: art.PageJob = undefined;
+    art.pageJobBegin(&job, 28, art.PAGE_CHUNK_ROWS);
+    while (true) {
+        var start: i32 = 0;
+        var count: i32 = 0;
+        if (!art.pageJobNext(&job, &start, &count)) break;
+        art.renderPageBand(&sf, &sc, zbg, start + 1, count);
+    }
+    if (!copyDump(page_b_buf[0..], core.gfxPxDump(handle))) return false;
+    return eq(page_a_buf[0..], page_b_buf[0..]);
+}
+
 fn sliceContains(hay: []const u8, needle: []const u8) bool {
     if (needle.len == 0) return true;
     if (needle.len > hay.len) return false;
@@ -1308,11 +1444,36 @@ fn tPagePathSource() bool {
     if (!sliceContains(src, "art.isTopLevelPage")) return false;
     if (!sliceContains(src, "assets.ensureBackgroundZone")) return false;
     if (!sliceContains(src, "pollPendingEvent")) return false;
+    if (sliceContains(src, "gfx.gfxDrawText(")) return false;
+    if (sliceContains(src, "gfx.gfxFillRect(")) return false;
+    if (sliceContains(src, "gfx.gfxBeginFrame(")) return false;
+    if (!sliceContains(src, "px.gfxPxDamage(")) return false;
+    if (!sliceContains(src, "px.gfxPxRestore(")) return false;
+    if (!sliceContains(src, "layer.begin(")) return false;
     arena = arena_mod.init(arena_buf[0..]);
     const loop = file_mod.readAll(&arena,
         "examples/z98/undersanded/loop_gfx.zig") catch return false;
     if (!sliceContains(loop, "frame.sceneDraw(")) return false;
     if (!sliceContains(loop, "frame.takePending(")) return false;
+    arena = arena_mod.init(arena_buf[0..]);
+    const cell_layer_src = file_mod.readAll(&arena,
+        "examples/z98/undersanded/cell_layer.zig") catch return false;
+    if (!sliceContains(cell_layer_src, "gfx.gfxPresentCells(")) return false;
+    if (sliceContains(cell_layer_src, "gfx.gfxDrawText(")) return false;
+    if (sliceContains(cell_layer_src, "gfx.gfxFillRect(")) return false;
+    arena = arena_mod.init(arena_buf[0..]);
+    const cell_surface_src = file_mod.readAll(&arena,
+        "examples/z98/undersanded/cell_surface.zig") catch return false;
+    if (!sliceContains(cell_surface_src, "std_cell.surfaceClear(")) return false;
+    if (!sliceContains(cell_surface_src, "std_cell.surfaceDrawText(")) return false;
+    arena = arena_mod.init(arena_buf[0..]);
+    const app_src = file_mod.readAll(&arena,
+        "examples/z98/undersanded/app.zig") catch return false;
+    if (!sliceContains(app_src, "frame.drawSkeletonLine(")) return false;
+    if (!sliceContains(app_src, "gfx_px.gfxPxAttach(")) return false;
+    if (sliceContains(app_src, "gfx.gfxDrawText(")) return false;
+    if (sliceContains(app_src, "gfx.gfxBeginFrame(")) return false;
+    if (sliceContains(app_src, "gfx.gfxEndFrame(")) return false;
     return true;
 }
 
@@ -1380,6 +1541,10 @@ pub fn main() void {
     report("page_cancel_policy_truth_table", tPageCancelPolicy());
     report("page_job_ignores_non_game_events", tPageJobIgnoresNonGameEvents());
     report("fight_first_frame_full_then_dirty", tFightFirstFullThenDirty());
+    report("cell_surface_full_dump_golden", tCellSurfaceFullDumpGolden());
+    report("cell_surface_dirty_full_equiv", tCellSurfaceDirtyFullEquiv());
+    report("art_dirty_equals_full_render", tArtDirtyEqualsFullRender());
+    report("page_band_equals_full_render", tPageBandEqualsFullRender());
     report("page_path_source_wiring", tPagePathSource());
 
     if (fails != 0) os.exit(1);

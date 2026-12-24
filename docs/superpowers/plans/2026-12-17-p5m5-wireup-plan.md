@@ -1,5 +1,9 @@
 # P5M5 Wire-Up + UI Implementation Plan
 
+**Status:** CLOSED — operator ruling 2026-12-20
+
+Operator ruled this plan finished and closed. Completed work and noted residuals/operator-pending items are accepted; unchecked boxes are SDD bookkeeping, not authorized pending work. Future work requires a new plan. Accepted completion: all P5M5 wire-up/UI and PE1/FPE/A-series follow-up tasks completed and reviewed; seed v183 frozen; no open work remains.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Deliver the P5M5 enabler chain and P5M5UI apps in one staged effort: shared stdlib modules and tests first, one seed freeze, then `z98dav`, `z98feed`, and `z98epub`.

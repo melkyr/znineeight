@@ -346,8 +346,8 @@ else
         else
             HR_MISSING=""
             for pat in \
-                'DirectDrawCreate hr=0x00000000' \
-                'QueryInterface(IID_IDirectDraw7) hr=0x00000000' \
+                'DirectDrawCreateEx hr=0x00000000' \
+                'QueryInterface(IID_IDirect3D7) hr=0x00000000' \
                 'CreateSurface(primary) hr=0x00000000' \
                 'CreateSurface(offscreen) hr=0x00000000' \
                 'Blt(primary<-offscreen) hr=0x00000000'; do
@@ -534,6 +534,54 @@ else
             pass_case "Ctrl+A/S/Q/Z/C/X/V map from VK code (CTRLTEST OK, Ctrl+S saved bc)"
         else
             fail_case "Ctrl-command test failed (see $CTRL_LOG)"
+        fi
+
+        # Retained-surface present assertions (headless memory Gfx): forced
+        # first paint/theme/resize, non-drag mouse zero, no-op key zero,
+        # keystroke <=20 changed cells, scroll full-equivalence.
+        PRESENT_DIR="$OUT/present_test"
+        mkdir -p "$PRESENT_DIR"
+        cp "$FIXTURE" "$PRESENT_DIR/edit_smoke.z98"
+        PRESENT_LOG="$OUT/presenttest.log"
+        if ( cd "$PRESENT_DIR" && timeout 120 wine "$HARNESS_EXE" --present-test ) \
+            >"$PRESENT_LOG" 2>&1 \
+            && grep -qF 'PRESENTTEST ok initial_forced_full' "$PRESENT_LOG" \
+            && grep -qF 'PRESENTTEST ok mouse_move_zero' "$PRESENT_LOG" \
+            && grep -qF 'PRESENTTEST ok noop_key_zero' "$PRESENT_LOG" \
+            && grep -qF 'PRESENTTEST ok keystroke_le_20' "$PRESENT_LOG" \
+            && grep -qF 'PRESENTTEST ok theme_force_all' "$PRESENT_LOG" \
+            && grep -qF 'PRESENTTEST ok resize_force_all' "$PRESENT_LOG" \
+            && grep -qF 'PRESENTTEST ok resize_repeated_grow_bounded' "$PRESENT_LOG" \
+            && grep -qF 'PRESENTTEST ok scroll_full_equiv' "$PRESENT_LOG" \
+            && grep -qF 'PRESENTTEST OK' "$PRESENT_LOG"; then
+            pass_case "retained surface present assertions (PRESENTTEST OK)"
+        else
+            fail_case "retained surface present assertions failed (see $PRESENT_LOG)"
+        fi
+
+        # --present-bench schema-v2 headless run through production modules.
+        BENCH_LOG="$OUT/present_bench_headless.log"
+        if ( cd "$PRESENT_DIR" && PRESENT_HARDWARE=host-linux-wine-headless \
+            timeout 120 wine "$HARNESS_EXE" --present-bench --headless \
+            --mode shared --scenario all --frames 30 --verify ) >"$BENCH_LOG" 2>&1 \
+            && [ "$(grep -c '^PRESENT_METRIC' "$BENCH_LOG")" = "5" ] \
+            && [ "$(awk -F'\t' '/^PRESENT_METRIC\t/{print $4}' "$BENCH_LOG" | tr '\n' ' ')" = "scenario=cell_typing scenario=cell_mouse_move scenario=cell_scroll scenario=cell_theme scenario=cell_idle " ] \
+            && awk -F'\t' '
+                NF != 21 { bad = 1 }
+                $1 != "PRESENT_METRIC" || $2 != "version=2" || $3 != "mode=shared" || $5 != "app=z9edit" { bad = 1 }
+                $7 !~ /^presenter=(memory|glyph|gdi|d3d7)$/ { bad = 1 }
+                $8 !~ /^fallback=[01]$/ { bad = 1 }
+                $4 ~ /scenario=cell_(idle|mouse_move)$/ {
+                    if ($9 != "cells=0" || $10 != "runs=0" || $11 != "presents=0") bad = 1
+                }
+                $4 !~ /scenario=cell_(idle|mouse_move)$/ {
+                    if ($11 == "presents=0") bad = 1
+                }
+                END { exit bad ? 1 : 0 }
+            ' "$BENCH_LOG"; then
+            pass_case "z9edit --present-bench schema-v2 headless --verify (5 scenarios)"
+        else
+            fail_case "z9edit --present-bench schema-v2 failed (see $BENCH_LOG)"
         fi
 
         # Real runInteractive path: load/open/loop, minimize, restore, close.

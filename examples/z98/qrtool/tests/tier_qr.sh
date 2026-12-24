@@ -160,8 +160,9 @@ echo "== core boundaries + golden matrix =="
 RC=$?
 if [ "$RC" -eq 0 ] && \
    grep -q '^qr core ok versions 1/2/3/4/5/6 boundaries 17/18 32/33 53/54 78/79 106/107 134/135$' "$OUT/cases/core.out" && \
-   grep -q '^hello matrix 21x21 mask 0 ok cells 29 mono 116$' "$OUT/cases/core.out"; then
-    pass_case "qr_core_test: version boundaries, HELLO golden, renderMono(4)"
+   grep -q '^hello matrix 21x21 mask 0 ok cells 29 mono 116$' "$OUT/cases/core.out" && \
+   grep -q '^show surface 80x40 hello preview ok$' "$OUT/cases/core.out"; then
+    pass_case "qr_core_test: version boundaries, HELLO golden, renderMono(4), shared show surface"
 else
     fail_case "qr_core_test core checks (rc=$RC)"
     sed 's/^/       /' "$OUT/cases/core.out" | head -20

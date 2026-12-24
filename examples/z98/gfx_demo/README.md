@@ -3,8 +3,10 @@
 # gfx_demo
 
 A `std_gfx` demo: it opens a Win9x window through the DirectDraw7 backend
-(with an automatic GDI fallback), draws frames, and can dump the rendered grid
-headlessly for the test tier (`tests/tier_gfx.sh`).
+(with an automatic GDI fallback), paints a retained `std_cell.Surface`, and
+presents it through the shared cell presenter. It can also dump the rendered
+grid headlessly for the test tier (`tests/tier_gfx.sh`), including the
+`--present-bench` schema-v2 production hook.
 
 ## Building with zig1
 

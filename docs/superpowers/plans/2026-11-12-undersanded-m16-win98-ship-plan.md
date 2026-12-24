@@ -1,5 +1,9 @@
 # undersanded M16 — Win98 hardware bring-up + ship — Implementation Plan
 
+**Status:** CLOSED — operator ruling 2026-12-20
+
+Operator ruled this plan finished and closed. Completed work and noted residuals/operator-pending items are accepted; unchecked boxes are SDD bookkeeping, not authorized pending work. Future work requires a new plan. Accepted completion: Tasks 0-3a implementation landed; Tasks 4-7 are accepted as deferred/closed under this operator ruling.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Prove the game **compiles and runs on real Windows 98SE hardware first**, then repair the hardware-discovered UX/perf/audio gaps, then ship: crash UX proven, manual + CD laid out, imports clean.
@@ -12,7 +16,7 @@
 
 **Sequence:** PREVIOUS: `2026-11-12-undersanded-m15-balance-plan.md`. NEXT: none — project complete.
 
-**Status:** **PARTIAL CLOSEOUT (user-authorized, 2026-12-01).** Tasks 0–3a implementation landed; Tasks 4–7 are deferred. This is not a ship candidate and not a final sign-off. See “Partial closeout” below.
+**Prior status (superseded by operator ruling 2026-12-20):** **PARTIAL CLOSEOUT (user-authorized, 2026-12-01).** Tasks 0–3a implementation landed; Tasks 4–7 are deferred. This is not a ship candidate and not a final sign-off. See “Partial closeout” below.
 
 
 ## Global Constraints

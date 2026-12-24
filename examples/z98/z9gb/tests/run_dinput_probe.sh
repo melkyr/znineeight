@@ -2,10 +2,11 @@
 # run_dinput_probe.sh — focused Win32/pure-Z98 probe for std_dinput.
 #
 # Builds a Win32-only probe (no-CRT mingw harness, -osw) that imports
-# std_dinput.zig and std_ddraw.zig. Two modes:
+# std_dinput.zig and the shared std_gfx_px RGB32 presenter. Two modes:
 #   --map-test  feeds a zero 256-byte key array and one with DIK_LEFT set
 #               through dinputMapKeys and prints keyboard=0 / keyboard=1.
-#   --smoke     opens a DDraw window, opens DirectInput on that window, and
+#   --smoke     opens a shared RGB32 pixel window, reads its native HWND via
+#               gfxPxWindowHandle, opens DirectInput on that window, and
 #               prints dinput=ok (DInput8) or dinput=fallback (GetAsyncKeyState).
 #
 # The Wine smoke only asserts the dinput= backend line. The import gate and the
@@ -61,14 +62,11 @@ mkdir -p "$OUT"
 
 cat >"$SRC" <<'ZIG'
 const std = @import("std");
-const ddraw = @import("std_ddraw.zig");
+const px = @import("std_gfx_px.zig");
 const dinput = @import("std_dinput.zig");
 
 const FRAME_W: u32 = 160;
 const FRAME_H: u32 = 144;
-const FB_PIXELS: usize = 160 * 144;
-
-var g_pixels: [FB_PIXELS]u32 = undefined;
 
 fn argAt(argv: [*][*]u8, i: usize) []const u8 {
     const p: [*]const u8 = @ptrCast([*]const u8, argv[i]);
@@ -89,11 +87,6 @@ fn eq(a: []const u8, b: []const u8) bool {
 fn anyPressed(b: *const dinput.Buttons) bool {
     return b.right or b.left or b.up or b.down or b.a or b.b
         or b.select or b.start or b.quit;
-}
-
-fn fillPixels() void {
-    var i: usize = 0;
-    while (i < FB_PIXELS) : (i += 1) g_pixels[i] = 0x00123456;
 }
 
 fn mapTest() void {
@@ -119,16 +112,22 @@ fn mapTest() void {
 }
 
 fn smoke() void {
-    fillPixels();
-    const wnd = ddraw.ddrawOpen("z9gb dinput probe", FRAME_W, FRAME_H, 2) catch {
-        std.io.write("dinput probe: ddrawOpen failed\n");
+    const g = px.gfxPxOpenRgb32("z9gb dinput probe", FRAME_W, FRAME_H) catch {
+        std.io.write("dinput probe: gfxPxOpenRgb32 failed\n");
         std.os.exit(2);
+        return;
     };
-    const wh = ddraw.ddrawWindow(wnd);
+    const wh = px.gfxPxWindowHandle(g);
+    if (@ptrToInt(wh) == 0 or @ptrToInt(wh) != @ptrToInt(g.opaque.win)) {
+        px.gfxPxClose(g);
+        std.io.write("dinput probe: gfxPxWindowHandle mismatch\n");
+        std.os.exit(2);
+    }
     const d = dinput.dinputOpen(wh) catch {
-        ddraw.ddrawClose(wnd);
+        px.gfxPxClose(g);
         std.io.write("dinput probe: dinputOpen failed\n");
         std.os.exit(2);
+        return;
     };
     const kind = dinput.dinputBackendKind(d);
     if (kind == 1) {
@@ -137,14 +136,14 @@ fn smoke() void {
         std.io.write("dinput=fallback\n");
     } else {
         dinput.dinputClose(d);
-        ddraw.ddrawClose(wnd);
+        px.gfxPxClose(g);
         std.io.write("dinput probe: unknown backend\n");
         std.os.exit(2);
     }
     var b: dinput.Buttons = undefined;
     dinput.dinputPoll(d, &b);
     dinput.dinputClose(d);
-    ddraw.ddrawClose(wnd);
+    px.gfxPxClose(g);
 }
 
 pub fn main(argc: i32, argv: [*][*]u8) void {

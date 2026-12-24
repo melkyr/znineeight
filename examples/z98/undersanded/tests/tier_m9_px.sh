@@ -133,7 +133,8 @@ for t in px_core_test art_test perf_test px_test; do
 done
 
 PX_CORE_LOG="$OUT/px_core_test/run.log"
-for c in repaint_flag_set_clear bar_math_spec27 golden_320x200_framebuffer; do
+for c in repaint_flag_set_clear bar_math_spec27 golden_320x200_framebuffer \
+    damage_coalesce_restore_flags; do
     require_case "$PX_CORE_LOG" "$c"
 done
 
@@ -141,20 +142,24 @@ ART_LOG="$OUT/art_test/run.log"
 for c in golden_art_fight_640x480 bar_geometry_zero_half_max \
     bar_red_zone_dotted_border shake_on_subdue_fail \
     speed_hidden_journal_sonar msg_line_parity_all_ids \
-    dirty_coalesce_order_overflow tool_status_69_cols_80_safe; do
+    dirty_coalesce_order_overflow tool_status_69_cols_80_safe \
+    cell_surface_full_dump_golden cell_surface_dirty_full_equiv \
+    art_dirty_equals_full_render page_band_equals_full_render; do
     require_case "$ART_LOG" "$c"
 done
 
 PERF_LOG="$OUT/perf_test/run.log"
 for c in format_pinned_shape percentiles_nearest_rank key_filter_parity \
-    scripted_walk_dock_map_node_fight_settle_dock; do
+    scripted_walk_dock_map_node_fight_settle_dock \
+    hybrid_layer_transitions_restore_fallback; do
     require_case "$PERF_LOG" "$c"
 done
 
 PX_LOG="$OUT/px_test/run.log"
 for c in art_fight_640x480_565_dump art_fight_checksum_matches_golden \
     button_rects_four tool_status_line_69_cols perf_log_shape_pinned \
-    surface_lost_full_repaint_after_restore; do
+    surface_lost_full_repaint_after_restore \
+    presenter_damage_restore_transitions hybrid_source_wiring; do
     require_case "$PX_LOG" "$c"
 done
 

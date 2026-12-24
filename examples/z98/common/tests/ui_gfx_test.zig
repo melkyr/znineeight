@@ -6,6 +6,8 @@
 
 const std = @import("std");
 const std_ui = @import("std_ui.zig");
+const std_gpa = @import("std_gpa.zig");
+const std_present = @import("std_present.zig");
 const gfx = @import("std_gfx.zig");
 const ui_gfx = @import("../ui_gfx.zig");
 
@@ -109,6 +111,7 @@ fn contrastGate(theme: gfx.Theme) void {
 var g_empty_buf: [1]u8 = [_]u8{0};
 var g_tok_a: [9000]u8 = undefined;
 var g_tok_b: [9000]u8 = undefined;
+var g_cell_dump: [4200]u8 = undefined;
 
 fn dummyEvent(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
     _ = ctx;
@@ -124,6 +127,167 @@ fn sameBytes(a: []const u8, b: []const u8) bool {
         if (a[i] != b[i]) return false;
     }
     return true;
+}
+
+fn exactRowsDump(n: usize, buf: []const u8, first: []const u8, rows: usize) bool {
+    const want = first.len + rows - 1;
+    if (n != want) return false;
+    if (!sameBytes(buf[0..first.len], first)) return false;
+    var i = first.len;
+    while (i < n) : (i += 1) {
+        if (buf[i] != 10) return false;
+    }
+    return true;
+}
+
+fn fillUiBack(ui: *std_ui.Ui, ch: u8, fg: u8, bg: u8) void {
+    const total: usize = @intCast(usize, ui.cols) * @intCast(usize, ui.rows);
+    var i: usize = 0;
+    while (i < total) : (i += 1) {
+        ui.back[i] = std_ui.Cell{ .ch = ch, .fg = fg, .bg = bg, .attr = 0 };
+    }
+}
+
+fn putUiBack(ui: *std_ui.Ui, x: u16, y: u16, ch: u8, fg: u8, bg: u8) void {
+    const idx: usize = @intCast(usize, y) * @intCast(usize, ui.cols) + @intCast(usize, x);
+    ui.back[idx] = std_ui.Cell{ .ch = ch, .fg = fg, .bg = bg, .attr = 0 };
+}
+
+fn shadowCell(adapter: *ui_gfx.Adapter, x: u16, y: u16) std_ui.Cell {
+    const idx: usize = @intCast(usize, y) * @intCast(usize, adapter.shadow.cols) +
+        @intCast(usize, x);
+    return adapter.shadow.front[idx];
+}
+
+// Additive shared API gate: GfxWork mirrors PresenterStats per the pinned C4
+// mapping (text_bg_fills is the reserved legacy zero).
+fn workMapOk(g: *gfx.Gfx) bool {
+    var w: gfx.GfxWork = undefined;
+    var p: std_present.PresenterStats = undefined;
+    gfx.gfxTestWork(g, &w);
+    gfx.gfxPresenterStats(g, &p);
+    return w.presents == p.presents and w.clean_skips == p.clean_skips and
+        w.forced_presents == p.forced_presents and w.fill_calls == p.fill_calls and
+        w.text_runs == p.cell_runs and w.text_uploads == p.glyph_cache_misses and
+        w.text_glyph_blits == p.glyph_blits and w.text_bg_fills == 0;
+}
+
+fn sharedChecks(adapter: *ui_gfx.Adapter, g: *gfx.Gfx) void {
+    var ar_buf: [1024]u8 = undefined;
+    var ar = @import("std_arena.zig").init(ar_buf[0..]);
+    var ui: std_ui.Ui = undefined;
+    var widgets: [1]std_ui.Widget = undefined;
+    std_ui.uiInit(&ui, ui_gfx.backend(adapter), &ar, widgets[0..0]);
+
+    // First shared frame: full invalidation over the visible 10x3 display and
+    // one coalesced run per uniform row (30 cells, 3 runs, not 30 primitives).
+    fillUiBack(&ui, ' ', tokenOf(.text), tokenOf(.surface));
+    gfx.gfxTestWorkReset(g);
+    ck("shared_first_draw", ui_gfx.drawFrame(adapter, &ui, 1));
+    var stats: std_present.PresenterStats = undefined;
+    gfx.gfxPresenterStats(g, &stats);
+    ck("shared_first_forced", stats.presents == 1 and stats.forced_presents == 1);
+    ck("shared_first_runs", stats.changed_cells == 30 and stats.cell_runs == 3 and
+        stats.fill_calls >= 3 and stats.fill_calls <= 4);
+    const pinfo = gfx.gfxPresenterInfo(g);
+    ck("shared_presenter_info", pinfo.name.len > 0);
+    ck("shared_work_map", workMapOk(g));
+
+    // Second frame: only two style runs change (0..1 same style, 4 distinct).
+    putUiBack(&ui, 0, 0, 'X', tokenOf(.text), tokenOf(.panel));
+    putUiBack(&ui, 1, 0, 'X', tokenOf(.text), tokenOf(.panel));
+    putUiBack(&ui, 4, 0, 'Y', tokenOf(.surface), tokenOf(.select));
+    gfx.gfxTestWorkReset(g);
+    ck("shared_incremental_draw", ui_gfx.drawFrame(adapter, &ui, 2));
+    gfx.gfxPresenterStats(g, &stats);
+    ck("shared_incremental_runs", stats.presents == 1 and stats.forced_presents == 0 and
+        stats.changed_cells == 3 and stats.cell_runs == 2 and stats.fill_calls == 2);
+    ck("shared_mirror_chars", contains(gfx.gfxDumpGrid(g), "XX  Y"));
+
+    // Semantic-token -> palette shadow mapping and exact semantic dumps.
+    fillUiBack(&ui, ' ', 0, 0);
+    putUiBack(&ui, 0, 0, 'A', tokenOf(.text), tokenOf(.field));
+    putUiBack(&ui, 1, 0, 'B', tokenOf(.text), tokenOf(.field));
+    putUiBack(&ui, 2, 0, 'P', tokenOf(.text), tokenOf(.panel));
+    ui.dirty_all = true;
+    ck("shared_map_draw", ui_gfx.drawFrame(adapter, &ui, 3));
+    ck("shared_solarized_map", shadowCell(adapter, 0, 0).fg == tokenOf(.text) and
+        shadowCell(adapter, 0, 0).bg == tokenOf(.field) and
+        shadowCell(adapter, 2, 0).bg == tokenOf(.panel) and
+        shadowCell(adapter, 3, 0).bg == tokenOf(.surface));
+    ck("semantic_front_kept", ui.front[2].bg == tokenOf(.panel) and
+        ui.front[0].fg == tokenOf(.text));
+    var cn = std_ui.uiDumpCells(&ui, g_cell_dump[0..]);
+    ck("semantic_cells_dump_exact", exactRowsDump(cn, g_cell_dump[0..cn], "ABP\n", @intCast(usize, ui.rows)));
+    var tn = std_ui.uiDumpTokens(&ui, g_tok_a[0..]);
+    ck("semantic_tokens_dump_exact", exactRowsDump(tn, g_tok_a[0..tn], "242421\n", @intCast(usize, ui.rows)));
+
+    // White theme remaps panel token 1 -> field palette 4 in the shadow while
+    // semantic dumps still read the token grid unchanged.
+    ck("shared_white_set", ui_gfx.setTheme(adapter, &ui, .white));
+    ck("shared_white_draw", ui_gfx.drawFrame(adapter, &ui, 4));
+    const white_panel = ui_gfx.tokenToPalette(.white, tokenOf(.panel)) orelse 255;
+    ck("shared_white_map", white_panel == tokenOf(.field) and
+        shadowCell(adapter, 2, 0).bg == white_panel and
+        shadowCell(adapter, 2, 0).bg != tokenOf(.panel) and
+        shadowCell(adapter, 0, 0).bg == tokenOf(.field) and
+        shadowCell(adapter, 3, 0).bg == 0 and shadowCell(adapter, 2, 0).fg == tokenOf(.text));
+    ck("white_semantic_front_kept", ui.front[2].bg == tokenOf(.panel));
+    cn = std_ui.uiDumpCells(&ui, g_cell_dump[0..]);
+    ck("white_cells_dump_exact", exactRowsDump(cn, g_cell_dump[0..cn], "ABP\n", @intCast(usize, ui.rows)));
+    tn = std_ui.uiDumpTokens(&ui, g_tok_a[0..]);
+    ck("white_tokens_dump_exact", exactRowsDump(tn, g_tok_a[0..tn], "242421\n", @intCast(usize, ui.rows)));
+
+    // Solarized -> dark keeps the palette indices identical; only theme full
+    // invalidation makes the presenter re-emit every visible cell.
+    ck("shared_solarized_set", ui_gfx.setTheme(adapter, &ui, .solarized));
+    ck("shared_solarized_sync", ui_gfx.drawFrame(adapter, &ui, 5));
+    gfx.gfxTestWorkReset(g);
+    ck("shared_dark_set", ui_gfx.setTheme(adapter, &ui, .dark));
+    ck("shared_dark_draw", ui_gfx.drawFrame(adapter, &ui, 6));
+    gfx.gfxPresenterStats(g, &stats);
+    ck("shared_theme_full_invalidate", stats.presents == 1 and stats.forced_presents == 1 and
+        stats.changed_cells == 30);
+
+    // Queue scroll: adapter calls gfxScrollCells once on the semantic surface
+    // and shifts the palette shadow arrays once.
+    var y: u16 = 0;
+    while (y < 3) : (y += 1) {
+        var x: u16 = 0;
+        while (x < 10) : (x += 1) {
+            const base: u8 = if (y == 0) '0' else if (y == 1) 'a' else 'k';
+            putUiBack(&ui, x, y, base + @intCast(u8, x), tokenOf(.text), tokenOf(.field));
+        }
+    }
+    ui.dirty_all = false;
+    ck("shared_scroll_setup", ui_gfx.drawFrame(adapter, &ui, 7));
+    gfx.gfxTestWorkReset(g);
+    std_ui.uiSetScroll(&ui, 0, 0, 10, 3, 1);
+    ck("shared_scroll_draw", ui_gfx.drawFrame(adapter, &ui, 8));
+    gfx.gfxPresenterStats(g, &stats);
+    ck("shared_scroll_one_backend_call", stats.scroll_calls == 1 and stats.presents == 1);
+    if (stats.scroll_ok == 1) {
+        ck("shared_scroll_single_shift", stats.changed_cells == 10 and stats.cell_runs == 1 and
+            shadowCell(adapter, 0, 1).ch == '0' and shadowCell(adapter, 9, 1).ch == '9' and
+            shadowCell(adapter, 0, 2).ch == 'a' and shadowCell(adapter, 9, 2).ch == 'j' and
+            ui.front[@intCast(usize, ui.cols) + 0].ch == '0' and
+            ui.front[@intCast(usize, ui.cols) + 9].ch == '9' and
+            ui.front[@intCast(usize, ui.cols) * 2 + 0].ch == 'a');
+    } else {
+        ck("shared_scroll_fallback", stats.scroll_ok == 0 and
+            stats.changed_cells == 30 and stats.forced_presents == 1 and
+            shadowCell(adapter, 0, 0).ch == '0' and shadowCell(adapter, 0, 1).ch == 'a' and
+            ui.front[0].ch == '0' and ui.front[@intCast(usize, ui.cols) + 0].ch == 'a');
+    }
+
+    // Presenter generation mismatch forces a full visible repaint without a
+    // clear/theme/resize request.
+    gfx.gfxInvalidateAll(g);
+    gfx.gfxTestWorkReset(g);
+    ck("shared_gen_draw", ui_gfx.drawFrame(adapter, &ui, 9));
+    gfx.gfxPresenterStats(g, &stats);
+    ck("shared_gen_mismatch", stats.presents == 1 and stats.forced_presents == 1 and
+        stats.changed_cells == 30);
 }
 
 fn themeSwitch(adapter: *ui_gfx.Adapter) void {
@@ -176,6 +340,14 @@ fn run(g: *gfx.Gfx, windowed: bool) void {
     var adapter: ui_gfx.Adapter = undefined;
     ui_gfx.init(&adapter, g);
     ck("default_solarized", ui_gfx.getTheme(&adapter) == gfx.Theme.solarized);
+
+    const alloc_st = std_gpa.gpaStats(&adapter.gpa);
+    const alloc_bytes = alloc_st.small_bytes + alloc_st.medium_bytes + alloc_st.large_bytes;
+    ck("shadow_alloc", adapter.shadow_active and
+        adapter.shadow.front.len == ui_gfx.UI_MAX_CELLS and
+        adapter.shadow.back.len == ui_gfx.UI_MAX_CELLS and
+        alloc_st.live_allocs == 2 and
+        alloc_bytes == ui_gfx.UI_MAX_CELLS * @sizeOf(std_ui.Cell) * 2);
 
     const themes = [_]gfx.Theme{ .solarized, .white };
     var ti: usize = 0;
@@ -246,6 +418,7 @@ fn run(g: *gfx.Gfx, windowed: bool) void {
         ck("scroll_shifted", contains(shifted, "A"));
     }
 
+    sharedChecks(&adapter, g);
     themeSwitch(&adapter);
 
     if (windowed) {
@@ -263,6 +436,13 @@ fn run(g: *gfx.Gfx, windowed: bool) void {
         var ar = @import("std_arena.zig").init(ar_buf[0..]);
         ck("clipboard_memory_null", ui_gfx.clipboardGet(&adapter, &ar) == null);
     }
+
+    ui_gfx.close(&adapter);
+    const free_st = std_gpa.gpaStats(&adapter.gpa);
+    const free_bytes = free_st.small_bytes + free_st.medium_bytes + free_st.large_bytes;
+    ck("shadow_freed", !adapter.shadow_active and
+        adapter.shadow.front.len == 0 and adapter.shadow.back.len == 0 and
+        free_st.live_allocs == 0 and free_bytes == 0);
 
     if (g_fail != 0) {
         if (windowed) {

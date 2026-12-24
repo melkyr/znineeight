@@ -76,6 +76,24 @@ The pixel tier is attached once after content boot (`gfxPxAttach`). If attach
 fails (including a depth below 16bpp) the session stays in all-cell mode and the
 reason is logged once to `errors.log`; an art frame that loses its surface is
 restored and fully repainted, and only a failed restore falls back to cells.
+
+The hybrid presentation runs on the shared substrate: the cell fallback paints
+a retained `std_cell.Surface` through `gfxPresentCells` (full client clear on
+layer/size/theme/restore/fallback invalidation, per-cell diff otherwise), and
+the attached pixel surface renders art/pages through the shared `std_gfx_px`
+presenter with explicit per-region damage (`gfxPxDamage`) and full restore
+repaint. Switching between the cell and attached pixel layers forces full
+invalidation of the target layer before painting; the two layers are never
+alpha-composed simultaneously. Presenter reporting (name/fallback/stats)
+follows the layer that actually presented: the cell presenter APIs when the
+cell path presented (including the non-8x16 target cell fallback with an
+attached pixel handle) or no attached pixel path presented, and the attached
+pixel APIs only when the pixel path presented. `--present-bench --verify`
+likewise follows the actual presented path: the cell grid hash against the
+cell-path expected constants when the cell path presented (even with an
+attached pixel handle), or the attached pixel surface hash against the
+pixel-path constants when the pixel path presented; pixel-only damage and
+full-repaint checks run only on the actual pixel path.
 Mouse clicks are translated
 only in the live fight: the four exported button rects synthesize the same
 `S`/`R`/`E`/`F` key. Rendering never initialises RNG or advances game phases.
@@ -90,6 +108,78 @@ perf frames=N p50=Xms p95=Yms p99=Zms
 
 Frame timings are diagnostics only, never a gate. `--perf` is a `under.exe`
 flag; console tool flags are routed by `undtool.exe` before this loop.
+
+`under.exe --present-bench --windowed --mode legacy|shared --scenario
+cell_typing|cell_full|all --frames N [--verify]` drives the production
+`frame_gfx.sceneDraw` path and emits schema-v2 `PRESENT_METRIC` rows with
+presenter/fallback from the shared cell/pixel presenter APIs. A non-empty
+`PRESENT_HARDWARE` sets the reported `hardware=` id (copied into stable
+bounded storage, 128-byte cap); unset or empty keeps `hardware=unspecified`.
+Setting `Z98_UNDER_DIAG=1` enables diagnostic-only boot/bench markers and an
+in-process Win32 SEH crash logger (pure kernel32 APIs, no CRT/heap/threads; no
+marker/crash file or extra output when unset). The marker helper lives in
+`under_diag.zig`: each marker appends one line to `under_boot.txt` in the
+current working directory through an append-mode open with a bounded static
+arena, flushes it, and closes it, preserving stage history across markers.
+Fine-grained markers cover `sceneDraw` (`scene_entry`,
+`scene_after_px_restore`, `scene_after_nav_draw_screen`,
+`scene_after_layer_begin`, `scene_before_paint_cell`,
+`scene_after_paint_cell`, plus pixel art/page checkpoints) and
+`cell_layer.paint` (`cell_paint_after_prepare`,
+`cell_paint_before_begin_full`, `cell_begin_full_after_gfx_begin_frame`,
+`cell_begin_full_after_gfx_clear`,
+`cell_begin_full_after_invalidate_all`, `cell_paint_after_paint_screen`,
+`cell_paint_before_present_cells`, `cell_present_ok`/`cell_present_fail`,
+`cell_paint_after_present_cells`). `under.exe` installs the SEH logger at the
+start of `main()` (`installCrashDiag`): it sets `SEM_NOGPFAULTERRORBOX` and
+registers a `stdcall` unhandled-exception filter; each app diagnostic marker
+re-arms it via `app.underDiagMarker` so it is active again immediately before
+`sceneDraw` despite DDraw/CRT/driver overwrites. The filter writes
+`under_crash.txt` in the current working directory (`exception`, `address`,
+`eip`, `esp`, `ebp`, `eflags`, `eax`..`edi`, `module_base`, `module_offset`,
+`module`, up to eight stack dwords when `VirtualQuery` confirms a committed
+readable ESP region, and bounded EBP frame-chain lines `bt0`..`bt7` with `base`,
+`off`, and `module` resolved via `VirtualQuery` + `GetModuleFileNameA`) and
+terminates the process to avoid a modal hang. Dr Watson is not required for
+this diagnostic path; package scripts/docs will make Dr Watson optional. Target
+validation remains pending.
+
+### Self-debugger launcher (`w_sfdbg.exe`)
+
+`w_sfdbg.zig` is a standalone no-CRT Windows console self-debugger launcher
+built with `scripts/win32_cross/cross_nocrt.sh` (`-osw`; KERNEL32 only, no CRT,
+extra DLL, heap, or threads). It is a non-D3D7 diagnostic tool only; the target
+path has not yet been validated.
+
+Usage:
+
+```sh
+w_sfdbg.exe [<target.exe>] [target args...]
+# no explicit target: launches under.exe beside w_sfdbg.exe; args pass through
+w_sfdbg.exe --present-bench --windowed --mode shared --scenario all --frames 30 --verify
+```
+
+Build:
+
+```sh
+ROOT="$PWD" DUMP_TARGET="-osw" \
+  bash scripts/win32_cross/cross_nocrt.sh \
+    <zig1> examples/z98/undersanded/w_sfdbg.zig <workdir> <out>/w_sfdbg.exe
+```
+
+The debugger opens `sfdbg.log` (truncate/write, bounded local arena, flushed
+and closed cleanly) in the current working directory. Log fields:
+`target=...`, `command=...`, `process pid=<u32> base=0x%08x`, `dll base=0x%08x`
+/ `unload base=0x...`, `exception first=<0|1> code=0x%08x addr=0x%08x`,
+registers (`eip=... esp=... ebp=... eflags=... eax=... ebx=... ecx=... edx=...
+esi=... edi=...`), up to eight stack dwords (`stack=0x... ...`), up to eight
+EBP frame return addresses (`bt0=0x...`..`bt7=0x...` with nearest exe/DLL
+`base=`/`off=`), faulting address resolution (`fault addr=... base=... off=...`),
+`loader_breakpoint` for the initial first-chance breakpoint (continued once),
+`debug_string len=...`, thread/event lines, `terminated_after_exception=1`
+after a subsequent non-benign exception terminates the target, and
+`exit code=<u32>`. The final stdout line is
+`w_sfdbg: log=sfdbg.log exit=<code>`.
 
 ## Skeleton behaviour
 

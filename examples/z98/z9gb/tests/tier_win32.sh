@@ -1,11 +1,16 @@
 #!/bin/sh
 # tier_win32.sh — z9gb Win32 backend tier.
 #
-# Task 1 scope: build the Win32-only std_ddraw probe through the no-CRT mingw
-# harness with -osw, pass the closed-world 9x import gate (no static DDRAW.DLL),
-# and run the real exe under Wine/Xvfb at --scale 2 --frames 1. The windowed
-# framebuffer checksum must equal the headless source checksum and the first
-# pixel must be the solid probe colour 0x00123456.
+# Task 1 scope: build the Win32-only std_ddraw compatibility probe through the
+# no-CRT mingw harness with -osw, pass the closed-world 9x import gate (no
+# static DDRAW.DLL), and run the real exe under Wine/Xvfb at --scale 2 --frames
+# 1. The windowed framebuffer checksum must equal the headless source checksum
+# and the first pixel must be the solid probe colour 0x00123456.
+#
+# M6 adds the shared RGB32+scaled pixel presenter probe (scale 1..4 readback +
+# presenter kind/stats), migrates the DInput/DSound probes to gfxPxWindowHandle,
+# and asserts the production win32 backend uses std_gfx_px rather than
+# std_ddraw.
 #
 # Task 5 adds section (d): build the real z9gb CLI with -osw, pass the 9x import
 # gate with no static DSOUND.DLL/DINPUT8.DLL, run --windowed for 120 frames
@@ -113,9 +118,65 @@ fi
 
 if grep -q '^[[:space:]]*readback scale=2 PASS' "$OUT/ddraw_probe.log" 2>/dev/null \
     && grep -q '^[[:space:]]*readback scale=4 PASS' "$OUT/ddraw_probe.log" 2>/dev/null; then
-    pass_case "presented surface readback at scale 2 and 4 (GDI GetPixel)"
+    pass_case "legacy std_ddraw readback at scale 2 and 4 (GDI GetPixel)"
 else
-    fail_case "presented surface readback at scale 2/4 missing or failed"
+    fail_case "legacy std_ddraw readback at scale 2/4 missing or failed"
+fi
+
+echo
+echo "== (a2) shared RGB32+scaled pixel presenter probe =="
+if OUT="$OUT/gfx_px" ZIG="$ZIG" sh "$SCRIPT_DIR/run_gfx_px_probe.sh" "$ZIG" \
+    >"$OUT/gfx_px_probe.log" 2>&1; then
+    pass_case "run_gfx_px_probe.sh PASS"
+else
+    fail_case "run_gfx_px_probe.sh FAILED (see $OUT/gfx_px_probe.log)"
+fi
+sed 's/^/       /' "$OUT/gfx_px_probe.log"
+PEXE="$OUT/gfx_px/gfx_px_probe.exe"
+if [ -f "$PEXE" ]; then
+    if bash "$CHECK" "$PEXE" 9x >"$OUT/gfx_px_imports.log" 2>&1; then
+        pass_case "check_win9x_imports.sh 9x PASS (gfx px)"
+    else
+        fail_case "check_win9x_imports.sh 9x FAILED (see $OUT/gfx_px_imports.log)"
+    fi
+else
+    fail_case "gfx_px_probe.exe missing"
+fi
+if grep -q '^GFX_PX_PROBE PASS$' "$OUT/gfx_px_probe.log" 2>/dev/null; then
+    pass_case "probe marker GFX_PX_PROBE PASS"
+else
+    fail_case "probe marker GFX_PX_PROBE PASS missing"
+fi
+if grep -q '^[[:space:]]*pxprobe scale=1 PASS' "$OUT/gfx_px_probe.log" 2>/dev/null \
+    && grep -q '^[[:space:]]*pxprobe scale=2 PASS' "$OUT/gfx_px_probe.log" 2>/dev/null \
+    && grep -q '^[[:space:]]*pxprobe scale=3 PASS' "$OUT/gfx_px_probe.log" 2>/dev/null \
+    && grep -q '^[[:space:]]*pxprobe scale=4 PASS' "$OUT/gfx_px_probe.log" 2>/dev/null; then
+    pass_case "shared RGB32 scale 1..4 readback + presenter stats"
+else
+    fail_case "shared RGB32 scale 1..4 readback/stats missing or failed"
+fi
+
+echo
+echo "== (a3) z9gb shared presenter wiring source =="
+Z9GB_WIN32_SRC="$Z9DIR/platform/win32.zig"
+if grep -Fq 'std_gfx_px.zig' "$Z9GB_WIN32_SRC" \
+    && grep -Fq 'gfxPxOpenRgb32' "$Z9GB_WIN32_SRC" \
+    && grep -Fq 'gfxPxRgb32Lock' "$Z9GB_WIN32_SRC" \
+    && grep -Fq 'gfxPxDamage' "$Z9GB_WIN32_SRC" \
+    && grep -Fq 'gfxPxPresentScaled' "$Z9GB_WIN32_SRC" \
+    && grep -Fq 'gfxPxWindowHandle' "$Z9GB_WIN32_SRC" \
+    && grep -Fq 'gfxPxPollEvent' "$Z9GB_WIN32_SRC" \
+    && ! grep -Fq 'std_ddraw_pal' "$Z9GB_WIN32_SRC" \
+    && ! grep -Fq '@import("std_ddraw' "$Z9GB_WIN32_SRC"; then
+    pass_case "win32.zig uses shared RGB32+scaled presenter and gfxPxWindowHandle"
+else
+    fail_case "win32.zig missing shared presenter wiring or still imports std_ddraw"
+fi
+if grep -Fq 'gfxPxWindowHandle' "$SCRIPT_DIR/run_dinput_probe.sh" \
+    && grep -Fq 'gfxPxWindowHandle' "$SCRIPT_DIR/run_dsound_probe.sh"; then
+    pass_case "DInput/DSound probes wire gfxPxWindowHandle"
+else
+    fail_case "DInput/DSound probe gfxPxWindowHandle wiring missing"
 fi
 
 echo
@@ -220,7 +281,7 @@ Z9GB_DIR="$OUT/z9gb"
 Z9GB_EXE="$Z9GB_DIR/z9gb.exe"
 mkdir -p "$Z9GB_DIR"
 
-if EXTRA_LIBS="-luser32 -lgdi32 -lwinmm" \
+if ROOT="$ROOT" EXTRA_LIBS="-luser32 -lgdi32 -lwinmm" \
     DUMP_TARGET="-osw -I $ROOT/sf/src" \
     bash "$CROSS" "$ZIG" examples/z98/z9gb/main.zig "$Z9GB_DIR/work" "$Z9GB_EXE" \
     >"$OUT/z9gb_build.log" 2>&1 && [ -f "$Z9GB_EXE" ]; then
@@ -438,6 +499,96 @@ if [ -x /usr/bin/time ]; then
         fail_case "framebuffer comparison skipped (missing dump)"
     fi
     wineserver -k >/dev/null 2>&1 || true
+
+    echo
+    echo "== (d2) z9gb --present-bench schema + scale 1..4 =="
+    BENCH_DIR="$OUT/z9gb_bench"
+    mkdir -p "$BENCH_DIR"
+    BENCH_HEAD_FB="$BENCH_DIR/headless.fb"
+    if timeout 120 wine "$Z9GB_EXE" --headless --rom "$ROM" --scale 1 \
+        --frames 60 --present-bench --mode shared --scenario pixel_scale \
+        --verify --no-audio --fb-out "$BENCH_HEAD_FB" \
+        >"$BENCH_DIR/headless.log" 2>&1; then
+        pass_case "z9gb --present-bench headless shared exit 0"
+    else
+        fail_case "z9gb --present-bench headless shared failed (see $BENCH_DIR/headless.log)"
+    fi
+    if awk -F'\t' '
+        NF == 21 && $1 == "PRESENT_METRIC" && $2 == "version=2" \
+        && $3 == "mode=shared" && $4 == "scenario=pixel_scale" \
+        && $5 == "app=z9gb" && $7 == "presenter=memory" \
+        && $8 == "fallback=0" && $11 == "presents=60" { ok = 1 }
+        END { exit ok ? 0 : 1 }
+    ' "$BENCH_DIR/headless.log" 2>/dev/null; then
+        pass_case "z9gb headless shared bench schema (memory presents=60)"
+    else
+        fail_case "z9gb headless shared bench schema mismatch"
+        grep '^PRESENT_METRIC' "$BENCH_DIR/headless.log" 2>/dev/null | sed 's/^/       /'
+    fi
+    if [ -f "$BENCH_HEAD_FB" ] && [ "$(stat -c %s "$BENCH_HEAD_FB")" = "92160" ]; then
+        pass_case "z9gb shared bench headless framebuffer 92160 bytes"
+    else
+        fail_case "z9gb shared bench headless framebuffer missing/wrong size"
+    fi
+    BENCH_HEAD_MD5="$(md5sum "$BENCH_HEAD_FB" 2>/dev/null | cut -d' ' -f1)"
+    BS_OK=1
+    for bs in 1 2 3 4; do
+        BFB="$BENCH_DIR/windowed_s$bs.fb"
+        BLOG="$BENCH_DIR/windowed_s$bs.log"
+        BENCH_W_OK=0
+        B_ATTEMPT=1
+        while [ "$B_ATTEMPT" -le 3 ]; do
+            rm -f "$BFB"
+            if timeout 180 xvfb-run -a -s "-screen 0 1024x768x24" \
+                wine "$Z9GB_EXE" --windowed --rom "$ROM" --scale "$bs" \
+                --frames 60 --present-bench --mode shared --scenario pixel_scale \
+                --verify --no-audio --fb-out "$BFB" >"$BLOG" 2>&1 \
+                && [ -s "$BFB" ]; then
+                BENCH_W_OK=1
+                break
+            fi
+            B_ATTEMPT=$((B_ATTEMPT + 1))
+            wineserver -k >/dev/null 2>&1 || true
+        done
+        if [ "$BENCH_W_OK" -eq 1 ]; then
+            pass_case "z9gb --present-bench windowed shared scale=$bs exit 0 (attempt $B_ATTEMPT)"
+        else
+            fail_case "z9gb --present-bench windowed shared scale=$bs failed after $B_ATTEMPT attempts (see $BLOG)"
+            BS_OK=0
+            continue
+        fi
+        if awk -F'\t' '
+            NF == 21 && $1 == "PRESENT_METRIC" && $2 == "version=2" \
+            && $3 == "mode=shared" && $4 == "scenario=pixel_scale" \
+            && $5 == "app=z9gb" \
+            && (($7 == "presenter=gdi" && ($8 == "fallback=0" || $8 == "fallback=1")) \
+                || ($7 == "presenter=d3d7" && $8 == "fallback=0")) \
+            && $11 == "presents=60" { ok = 1 }
+            END { exit ok ? 0 : 1 }
+        ' "$BLOG" 2>/dev/null; then
+            pass_case "z9gb shared bench scale=$bs schema (gdi/d3d7 presents=60)"
+        else
+            fail_case "z9gb shared bench scale=$bs schema mismatch"
+            grep '^PRESENT_METRIC' "$BLOG" 2>/dev/null | sed 's/^/       /'
+            BS_OK=0
+        fi
+        if [ -f "$BFB" ] && [ "$(stat -c %s "$BFB")" = "92160" ]; then
+            BMD5="$(md5sum "$BFB" | cut -d' ' -f1)"
+            if [ "$BMD5" = "$BENCH_HEAD_MD5" ]; then
+                pass_case "z9gb shared bench scale=$bs framebuffer matches headless"
+            else
+                fail_case "z9gb shared bench scale=$bs framebuffer differs from headless"
+                BS_OK=0
+            fi
+        else
+            fail_case "z9gb shared bench scale=$bs framebuffer missing/wrong size"
+            BS_OK=0
+        fi
+        wineserver -k >/dev/null 2>&1 || true
+    done
+    if [ "$BS_OK" -eq 1 ]; then
+        pass_case "z9gb --present-bench shared scales 1..4 verified"
+    fi
 else
     fail_case "/usr/bin/time unavailable; cannot check rss_kb"
 fi
@@ -479,7 +630,7 @@ SH
     chmod +x "$PERF_DIR/gcc_o2.sh"
 
     if CROSS_GCC="$PERF_DIR/gcc_o2.sh" \
-        EXTRA_LIBS="-luser32 -lgdi32 -lwinmm" \
+        ROOT="$ROOT" EXTRA_LIBS="-luser32 -lgdi32 -lwinmm" \
         DUMP_TARGET="-osw -I $ROOT/sf/src" \
         bash "$CROSS" "$ZIG" examples/z98/z9gb/main.zig \
         "$PERF_DIR/work" "$PERF_EXE" >"$PERF_DIR/build.log" 2>&1 \
@@ -531,7 +682,7 @@ int main(int argc, char **argv) {
     }
     QueryPerformanceFrequency(&f);
     while (!h && spins < 60000) {
-        h = FindWindowA("z98ddrawwnd", NULL);
+        h = FindWindowA("z98gfxwnd", NULL);
         if (!h) Sleep(1);
         spins++;
     }

@@ -213,6 +213,42 @@ expect_line() {
     return 1
 }
 
+# check_bench_log <log> <mode> <presenter|auto> <frames> <fallback> [hardware]
+check_bench_log() {
+    BLOG=$1
+    BMODE=$2
+    BPRES=$3
+    BFRAMES=$4
+    BFALLBACK=$5
+    BHW=${6:-}
+    awk -F '\t' -v mode="$BMODE" -v pres="$BPRES" -v fr="$BFRAMES" \
+        -v fb="$BFALLBACK" -v hw="$BHW" '
+        $1 != "PRESENT_METRIC" { next }
+        {
+            if ($2 != "version=2" || $3 != ("mode=" mode)) bad = 1
+            if (NF != 21) bad = 1
+            if ($4 != "scenario=pixel_pan" && $4 != "scenario=pixel_scale") bad = 1
+            if ($5 != "app=z98view") bad = 1
+            if ($6 !~ /^hardware=/) bad = 1
+            if (hw != "" && $6 != ("hardware=" hw)) bad = 1
+            if (pres == "auto") {
+                if (!(($7 == "presenter=gdi" && $8 == "fallback=1") ||
+                      ($7 == "presenter=d3d7" && $8 == "fallback=0"))) bad = 1
+            } else {
+                if ($7 != ("presenter=" pres)) bad = 1
+                if (fb != "any" && $8 != ("fallback=" fb)) bad = 1
+                if (fb == "any" && $8 !~ /^fallback=[01]$/) bad = 1
+            }
+            if ($9 != "cells=0" || $10 != "runs=0" || $11 != ("presents=" fr)) bad = 1
+            if ($12 != "skips=0") bad = 1
+            n++
+            if (n == 1 && $4 != "scenario=pixel_pan") bad = 1
+            if (n == 2 && $4 != "scenario=pixel_scale") bad = 1
+        }
+        END { if (n != 2) bad = 1; exit bad ? 1 : 0 }
+    ' "$BLOG"
+}
+
 # --- Wine/Xvfb 1024x768 setup ---------------------------------------------
 echo "== Wine/Xvfb 1024x768 setup =="
 if xvfb-run -a -s "-screen 0 1024x768x24" wineboot -i >"$OUT/wineboot.log" 2>&1; then
@@ -557,11 +593,64 @@ elif ! sh "$OUT/bin/build_target.sh" linux "$OUT/bin/budget_test" >"$OUT/budget.
     fail_case "budget_test native link (see $OUT/budget.link.log)"
     tail -40 "$OUT/budget.link.log" | sed 's/^/       /'
 elif "$OUT/bin/budget_test" >"$OUT/budget.out" 2>&1 \
-    && grep -Fxq "budget_test ok" "$OUT/budget.out"; then
-    pass_case "budget_test: full/scaled fit scratch <=8,000,000 B, live <=24,000,000 B"
+    && grep -Fxq "budget_test ok" "$OUT/budget.out" \
+    && grep -Fxq "presenter_info 1" "$OUT/budget.out" \
+    && grep -Fxq "presenter_stats_zero 1" "$OUT/budget.out" \
+    && grep -Fxq "damage_coalesce 1" "$OUT/budget.out" \
+    && grep -Fxq "present_scaled 1" "$OUT/budget.out" \
+    && grep -Fxq "damage_cleared 1" "$OUT/budget.out" \
+    && grep -Fxq "presenter_stats_present 1" "$OUT/budget.out"; then
+    pass_case "budget_test: fit scratch<=8MB/live<=24MB + presenter info/stats/damage"
 else
     fail_case "budget_test assertions (see $OUT/budget.out)"
     sed 's/^/       /' "$OUT/budget.out" | head -40
+fi
+
+# --- 10. Shared pixel bench schema/pixel scenarios -------------------------
+echo "== shared pixel bench schema/pixel scenarios =="
+PRESENT_HARDWARE=win98-p4-dd7
+export PRESENT_HARDWARE
+for mode in legacy shared; do
+    D="$OUT/cases/bench_headless_$mode"
+    mkdir -p "$D"
+    cp "$FIX/img_big.png" "$D/input.png"
+    run_app "$D" "input.png" --present-bench --headless --mode "$mode" \
+        --scenario all --frames 30 --verify
+    RC=$?
+    if [ "$RC" -eq 0 ] && check_bench_log "$D/run.log" "$mode" memory 30 0 win98-p4-dd7; then
+        pass_case "z98view --present-bench headless --mode $mode: schema + pan/scale verify"
+    else
+        fail_case "z98view headless bench --mode $mode (rc=$RC)"
+        sed 's/^/       /' "$D/run.log" | tail -20
+    fi
+done
+
+D="$OUT/cases/bench_windowed_shared"
+mkdir -p "$D"
+cp "$FIX/img_big.png" "$D/input.png"
+run_app "$D" "input.png" --present-bench --windowed --mode shared \
+    --scenario all --frames 5 --verify
+RC=$?
+if [ "$RC" -eq 0 ] && check_bench_log "$D/run.log" shared auto 5 any win98-p4-dd7; then
+    pass_case "z98view --present-bench windowed shared: schema + pan/scale"
+else
+    fail_case "z98view windowed shared bench (rc=$RC)"
+    sed 's/^/       /' "$D/run.log" | tail -20
+fi
+unset PRESENT_HARDWARE
+
+# --- 11. Shared pixel restore/full-repaint from idle loss ------------------
+echo "== shared pixel restore/full-repaint =="
+D="$OUT/cases/restore_test"
+mkdir -p "$D"
+cp "$FIX/img.png" "$D/input.png"
+run_app "$D" "input.png" --restore-test
+RC=$?
+if [ "$RC" -eq 0 ] && expect_line "$D/run.log" "z98view: restore-test ok"; then
+    pass_case "z98view --restore-test: idle loss -> restore -> forced full repaint"
+else
+    fail_case "z98view restore-test (rc=$RC)"
+    sed 's/^/       /' "$D/run.log" | tail -20
 fi
 
 finish

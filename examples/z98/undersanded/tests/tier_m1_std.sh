@@ -10,6 +10,7 @@
 #   * native geometry driver: tests/geometry_test.zig via `zig1 -osl`, native
 #     Linux build_target.sh, run (fixed 80x30 grid, letterbox centring, exact
 #     margin coverage, no unpainted remainder)
+#   * native bench_support_test.zig: PRESENT_HARDWARE stable bounded copy
 #   * std fixtures: stdlib_str_splitonce_xmod + stdlib_crypto_crc32_xmod
 #   * z9edit tier_edit.sh green, lexer goldens byte-identical (md5 pinned)
 #   * no committed .py tooling under examples/z98/undersanded/
@@ -220,6 +221,43 @@ if [ "$GEO_OK" -eq 1 ]; then
     fi
 else
     fail_case "geometry_test run skipped (driver build failed)"
+fi
+
+# ---------------------------------------------------------------------------
+# FAST 3c: bench hardware env source gate (bench_support_test.zig)
+# ---------------------------------------------------------------------------
+echo "== FAST: bench hardware env source gate (bench_support_test.zig) =="
+BST="$OUT/bench_support"
+mkdir -p "$BST"
+BST_OK=0
+if "$ZIG" -fsafe -W -osl --output-dir "$BST" \
+    examples/z98/undersanded/tests/bench_support_test.zig \
+    >"$BST/zig.log" 2>&1; then
+    pass_case "bench_support_test.zig emitted with zig1 -osl -fsafe -W"
+    if sh "$BST/build_target.sh" linux "$BST/bench_support_test" \
+        >"$BST/build.log" 2>&1; then
+        pass_case "bench_support_test built natively (build_target.sh linux)"
+        BST_OK=1
+    else
+        fail_case "bench_support_test native link failed (see $BST/build.log)"
+        tail -20 "$BST/build.log" | sed 's/^/       /'
+    fi
+else
+    fail_case "bench_support_test.zig compile failed (see $BST/zig.log)"
+    tail -20 "$BST/zig.log" | sed 's/^/       /'
+fi
+if [ "$BST_OK" -eq 1 ]; then
+    timeout 120 "$BST/bench_support_test" >"$BST/run.log" 2>&1
+    BST_RC=$?
+    sed 's/^/       /' "$BST/run.log"
+    if [ "$BST_RC" -eq 0 ] && grep -qx 'bench_support_test PASS' "$BST/run.log" \
+        && ! grep -q '^FAIL - ' "$BST/run.log"; then
+        pass_case "bench_support_test exits 0 and prints 'bench_support_test PASS'"
+    else
+        fail_case "bench_support_test did not pass (rc=$BST_RC; see $BST/run.log)"
+    fi
+else
+    fail_case "bench_support_test run skipped (driver build failed)"
 fi
 
 # ---------------------------------------------------------------------------
@@ -583,7 +621,7 @@ else
     wineserver -k >/dev/null 2>&1 || true
     GFX_EV="$OUT/gfx_ev"
     mkdir -p "$GFX_EV"
-    if ROOT="$ROOT" EXTRA_LIBS="-luser32 -lgdi32" \
+    if ROOT="$ROOT" DUMP_TARGET="-osw" EXTRA_LIBS="-luser32 -lgdi32" \
         bash scripts/win32_cross/cross_nocrt.sh "$ZIG" examples/z98/gfx_demo/main.zig \
         "$GFX_EV/work" "$GFX_EV/gfx_demo.exe" >"$GFX_EV/build.log" 2>&1; then
         evidence_pass "gfx_demo.exe built (no-CRT, EXTRA_LIBS=-luser32 -lgdi32)"

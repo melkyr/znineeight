@@ -339,16 +339,26 @@ pub fn timerSet(id: u32, ms: u32) bool {
 }
 
 // --- QR window (P5-M4A Task 4) ---------------------------------------------
-// std_gfx_px owns the non-blocking pixel window and its GDI/DDraw resources.
-// showQrWindow opens and draws once, the resident loop drains events through
-// qrPoll (no nested GetMessage pump), and qrClose releases the window. On
-// Linux every entry returns without a window or Win32 symbol.
+// std_gfx_px owns the non-blocking shared pixel window and its GDI/DDraw
+// resources. showQrWindow opens and draws once through the shared pixel
+// presenter (lock/fill/glyph-run/present), the resident loop drains events
+// through qrPoll (no nested GetMessage pump), and qrClose releases the window.
+// On Linux every entry returns without a window or Win32 symbol.
 
 const QR_MAX_DIM: u32 = 512;
 const QR_CAPTION_H: u32 = 16;
 const QR_WHITE: u16 = 0xFFFF;
 const QR_BLACK: u16 = 0x0000;
 const VK_ESCAPE: u16 = 0x1B;
+
+pub const QrPresenterSnapshot = struct {
+    kind: u8,
+    fallback: bool,
+    presents: u32,
+    pixel_rects: u32,
+    forced_presents: u32,
+    damage_count: u8,
+};
 
 fn qrDraw(handle: *void, code: *const qr_mod.QrCode, caption: []const u8,
     scale: u32, dim: u32) bool {
@@ -463,6 +473,32 @@ pub fn qrClose() void {
         px.gfxPxClose(g);
         g_qr_open = false;
     }
+}
+
+// Test hook for the QR popup backend fixture: report the shared pixel
+// presenter kind/stats for the open QR window without opening a new surface.
+pub fn qrPresenterSnapshot(out: *QrPresenterSnapshot) bool {
+    out.kind = 0;
+    out.fallback = false;
+    out.presents = 0;
+    out.pixel_rects = 0;
+    out.forced_presents = 0;
+    out.damage_count = 0;
+    if (@isWindows() and g_qr_open) {
+        const px = @import("std_gfx_px.zig");
+        const g: *px.Gfx = @ptrCast(*px.Gfx, g_qr_gfx);
+        var pstats: px.PresenterStats = undefined;
+        px.gfxPxPresenterStats(g, &pstats);
+        const info = px.gfxPxPresenterInfo(g);
+        out.kind = @enumToInt(info.kind);
+        out.fallback = g.opaque.fallback;
+        out.presents = pstats.presents;
+        out.pixel_rects = pstats.pixel_rects;
+        out.forced_presents = pstats.forced_presents;
+        out.damage_count = g.opaque.damage_count;
+        return true;
+    }
+    return false;
 }
 
 fn showMenu() void {

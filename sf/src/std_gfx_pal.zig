@@ -1,14 +1,16 @@
 // std_gfx_pal.zig — Z98 std_gfx std-side PAL facade: Win9x window + DirectDraw7
-// windowed present path, hand-written COM vtables, px/text helpers, and
-// clipboard.
+// windowed present path, hand-written COM vtables, text helpers, and clipboard.
 //
 // The implementation is split into leaf PAL groups so neutral modules never
 // carry Windows headers:
 //   * std_gfx_core_pal.zig — shared State/RawEvent/Work, COM vtables, window,
-//     message pump, DirectDraw/GDI frame lifecycle, and Win32 declarations;
-//   * std_gfx_px_pal.zig — 16bpp 565 surface lock/restore and banded present;
+//     message pump, DirectDraw/GDI frame lifecycle, generic surface lost/
+//     restore helpers, and Win32 declarations;
 //   * std_gfx_text_pal.zig — palette, glyph atlas, themes, and text drawing;
 //   * std_gfx_clip_pal.zig — CF_TEXT clipboard policy over std_clipboard_pal.
+//
+// The pixel-tier PAL leaf is imported directly by the pixel wrapper and is
+// intentionally absent from the cell facade's import chain.
 //
 // This facade re-exports every public name and keeps the CreateWindowExA
 // declaration owned here (delegating the implementation call through a small
@@ -19,10 +21,124 @@
 @cInclude("<std_os_prelude.h>");
 
 const arena_mod = @import("std_arena.zig");
+const std_cell = @import("std_cell.zig");
+const std_present = @import("std_present.zig");
 const core = @import("std_gfx_core_pal.zig");
-const px_pal = @import("std_gfx_px_pal.zig");
 const text_pal = @import("std_gfx_text_pal.zig");
 const clip_pal = @import("std_gfx_clip_pal.zig");
+const d3d7_pal = @import("std_gfx_d3d7_pal.zig");
+
+const BACKEND_NONE: u8 = 0;
+const BACKEND_DDRAW: u8 = 1;
+const BACKEND_GDI: u8 = 2;
+const EK_RESIZE: u8 = 6;
+
+var g_cell_d3d7: d3d7_pal.D3d7 = undefined;
+var g_cell_d3d7_active: bool = false;
+
+fn cellD3d7Close() void {
+    if (g_cell_d3d7_active) {
+        d3d7_pal.d3d7Close(g_cell_d3d7);
+        g_cell_d3d7_active = false;
+    }
+}
+
+fn cellD3d7ClientW(st: *State) u32 {
+    if (st.last_client_w != 0) return st.last_client_w;
+    return st.cols * st.cw;
+}
+
+fn cellD3d7ClientH(st: *State) u32 {
+    if (st.last_client_h != 0) return st.last_client_h;
+    return st.rows * st.ch;
+}
+
+fn cellD3d7Open(st: *State) bool {
+    if (g_cell_d3d7_active) return true;
+    if (st.backend != BACKEND_DDRAW) return false;
+    if (!std_present.d3d7CellMetricsOk(st.cw, st.ch)) return false;
+    if (@ptrToInt(st.hwnd) == 0 or @ptrToInt(st.dd7) == 0 or
+        @ptrToInt(st.primary) == 0) return false;
+    const bw = cellD3d7ClientW(st);
+    const bh = cellD3d7ClientH(st);
+    if (bw == 0 or bh == 0) return false;
+    const cfg = d3d7_pal.D3d7Config{
+        .hwnd = st.hwnd,
+        .ddraw7 = st.dd7,
+        .primary = st.primary,
+        .client_w = bw,
+        .client_h = bh,
+        .atlas_w = 1024,
+        .atlas_h = 32,
+        .cell_w = @intCast(u16, st.cw),
+        .cell_h = @intCast(u16, st.ch),
+    };
+    const d = d3d7_pal.d3d7Open(&cfg) catch return false;
+    if (d3d7_pal.d3d7Lost(d)) {
+        d3d7_pal.d3d7Close(d);
+        return false;
+    }
+    g_cell_d3d7 = d;
+    g_cell_d3d7_active = true;
+    _ = d3d7_pal.d3d7SetTheme(d, st.theme);
+    return true;
+}
+
+pub fn presenterFallback(st: *State) bool {
+    return core.presenterFallback(st);
+}
+
+pub fn frameNeedsPresent(st: *State) bool {
+    return core.frameNeedsPresent(st);
+}
+
+pub fn framePresentDone(st: *State) void {
+    core.framePresentDone(st);
+}
+
+pub fn frameCleanSkip(st: *State) void {
+    core.frameCleanSkip(st);
+}
+
+pub fn d3d7Fallback(st: *State) void {
+    cellD3d7Close();
+    var kind = std_present.PresenterKind.glyph;
+    if (st.backend == BACKEND_GDI) {
+        kind = .gdi;
+    } else if (st.backend == BACKEND_NONE) {
+        kind = .memory;
+    }
+    const cache_ok = if (kind == .glyph) text_pal.glyphCacheEligible(st) else false;
+    core.setPresenter(st, kind, cache_ok);
+    core.markPresenterFallback(st);
+}
+
+pub fn presenterRestore(st: *State) bool {
+    if (!g_cell_d3d7_active) return true;
+    if (d3d7_pal.d3d7Lost(g_cell_d3d7)) {
+        if (!d3d7_pal.d3d7Restore(g_cell_d3d7)) {
+            d3d7Fallback(st);
+            return true;
+        }
+    }
+    return true;
+}
+
+pub fn d3d7Begin(st: *State) bool {
+    if (!g_cell_d3d7_active) return false;
+    return d3d7_pal.d3d7CellBegin(g_cell_d3d7);
+}
+
+pub fn d3d7Runs(st: *State, runs: []const std_cell.Run, cols: u16,
+    rows: u16) bool {
+    if (!g_cell_d3d7_active) return false;
+    return d3d7_pal.d3d7CellRuns(g_cell_d3d7, runs, cols, rows);
+}
+
+pub fn d3d7End(st: *State) bool {
+    if (!g_cell_d3d7_active) return false;
+    return d3d7_pal.d3d7CellEnd(g_cell_d3d7);
+}
 
 pub extern "stdcall" fn CreateWindowExA(ex_style: u32, cls: *void, title: *void, style: u32, x: i32, y: i32, w: i32, h: i32, parent: *void, menu: *void, inst: *void, param: *void) *void;
 
@@ -108,6 +224,41 @@ pub fn workGet(out: *Work) void {
     core.workGet(out);
 }
 
+pub fn presenterInfo(st: *State) std_present.PresenterInfo {
+    return core.presenterInfo(st);
+}
+
+pub fn presenterStats(st: *State, out: *std_present.PresenterStats) void {
+    core.statsGet(st, out);
+}
+
+pub fn presenterStatsReset(st: *State) void {
+    core.statsReset(st);
+}
+
+pub fn beginSharedFrame(st: *State) bool {
+    return core.beginSharedFrame(st);
+}
+
+pub fn abortFrame(st: *State) void {
+    core.abortFrame(st);
+}
+
+pub fn drawCellRun(st: *State, run: *const std_cell.Run) bool {
+    return text_pal.drawCellRun(st, run);
+}
+
+pub fn scrollBackend(st: *State, x: u32, y: u32, w: u32, h: u32, dy: i32) bool {
+    if (core.presenterInfo(st).kind == .d3d7) {
+        if (!g_cell_d3d7_active) return false;
+        if (x > 0x7FFF or y > 0x7FFF or w > 0x7FFF or h > 0x7FFF) return false;
+        return d3d7_pal.d3d7CellScroll(g_cell_d3d7,
+            @intCast(i32, x), @intCast(i32, y),
+            @intCast(i32, w), @intCast(i32, h), dy);
+    }
+    return core.scrollBackend(st, x, y, w, h, dy);
+}
+
 pub fn markDirty(st: *State) void {
     core.markDirty(st);
 }
@@ -116,56 +267,16 @@ pub fn requestPresent(st: *State) void {
     core.requestPresent(st);
 }
 
-pub fn pxDepthOk() bool {
-    return px_pal.pxDepthOk();
-}
-
-pub fn pxFixClient(st: *State, w: u32, h: u32) bool {
-    return px_pal.pxFixClient(st, w, h);
-}
-
 pub fn setClientSize(st: *State, w: u32, h: u32) bool {
     return core.setClientSize(st, w, h);
 }
 
-pub fn pxWindowVisible(hwnd: *void) bool {
-    return px_pal.pxWindowVisible(hwnd);
+pub fn surfaceRestore(surface: *void) bool {
+    return core.surfaceRestore(surface);
 }
 
-pub fn pxCreate565(dd7: *void, w: u32, h: u32) *void {
-    return px_pal.pxCreate565(dd7, w, h);
-}
-
-pub fn pxRelease(p: *void) void {
-    px_pal.pxRelease(p);
-}
-
-pub fn pxLock(surface: *void, out_pixels: **void, out_pitch: *i32) bool {
-    return px_pal.pxLock(surface, out_pixels, out_pitch);
-}
-
-pub fn pxUnlock(surface: *void) bool {
-    return px_pal.pxUnlock(surface);
-}
-
-pub fn pxRestore(surface: *void) bool {
-    return px_pal.pxRestore(surface);
-}
-
-pub fn pxIsLost(surface: *void) bool {
-    return px_pal.pxIsLost(surface);
-}
-
-pub fn pxPrimaryIs565(primary: *void) bool {
-    return px_pal.pxPrimaryIs565(primary);
-}
-
-pub fn pxPresentRect(primary: *void, hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) u32 {
-    return px_pal.pxPresentRect(primary, hwnd, src, x, y, w, h);
-}
-
-pub fn pxGdiPresent565(hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) bool {
-    return px_pal.pxGdiPresent565(hwnd, src, x, y, w, h);
+pub fn surfaceIsLost(surface: *void) bool {
+    return core.surfaceIsLost(surface);
 }
 
 pub fn guiProcess() bool {
@@ -198,7 +309,13 @@ pub fn scrollGdi(st: *State, x: u32, y: u32, w: u32, h: u32, dy: i32) bool {
 }
 
 pub fn setTheme(st: *State, theme_in: u8) bool {
-    return text_pal.setTheme(st, theme_in);
+    if (!text_pal.setTheme(st, theme_in)) return false;
+    if (g_cell_d3d7_active) {
+        if (!d3d7_pal.d3d7SetTheme(g_cell_d3d7, st.theme)) {
+            d3d7Fallback(st);
+        }
+    }
+    return true;
 }
 
 pub fn getTheme(st: *State) u8 {
@@ -212,7 +329,12 @@ fn createWindowBridge(ex_style: u32, cls: *void, title: *void, style: u32,
         parent, menu, inst, param);
 }
 
-pub fn open(title: []const u8, cols: u32, rows: u32, st: *State) bool {
+pub const OpenOptions = struct {
+    cell_d3d7: bool,
+};
+
+pub fn openOptions(title: []const u8, cols: u32, rows: u32, st: *State,
+    opts: OpenOptions) bool {
     text_pal.prepareOpen();
     if (!core.openWindow(title, cols, rows, st, createWindowBridge)) {
         close(st);
@@ -223,11 +345,22 @@ pub fn open(title: []const u8, cols: u32, rows: u32, st: *State) bool {
         close(st);
         return false;
     }
+    const cache_ok = text_pal.glyphCacheEligible(st);
+    var d3d7_ok = false;
+    if (opts.cell_d3d7 and core.cellPresenterPreference(st) == .d3d7) {
+        d3d7_ok = cellD3d7Open(st);
+    }
+    core.chooseCellPresenter(st, cache_ok, d3d7_ok);
     core.logBackend(st);
     return true;
 }
 
+pub fn open(title: []const u8, cols: u32, rows: u32, st: *State) bool {
+    return openOptions(title, cols, rows, st, .{ .cell_d3d7 = true });
+}
+
 pub fn close(st: *State) void {
+    cellD3d7Close();
     core.releaseFrameDc(st);
     text_pal.shutdown(st);
     core.closeWindow(st);
@@ -306,7 +439,14 @@ pub fn waitEvent(st: *State, timeout_ms: u32, raw: *RawEvent) bool {
 }
 
 pub fn pollEvent(st: *State, raw: *RawEvent) bool {
-    return core.pollEvent(st, raw);
+    const got = core.pollEvent(st, raw);
+    if (got and raw.kind == EK_RESIZE and g_cell_d3d7_active) {
+        // The client grid changed: recreate the D3D7 target at the new client
+        // size (borrowed ddraw7/primary remain valid); fall back if it fails.
+        cellD3d7Close();
+        if (!cellD3d7Open(st)) d3d7Fallback(st);
+    }
+    return got;
 }
 
 pub fn clipboardSet(st: *State, s: []const u8) bool {

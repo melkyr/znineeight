@@ -1,5 +1,9 @@
 # Phase 3 Missing Libraries Implementation Plan
 
+**Status:** CLOSED — operator ruling 2026-12-20
+
+Operator ruled this plan finished and closed. Completed work and noted residuals/operator-pending items are accepted; unchecked boxes are SDD bookkeeping, not authorized pending work. Future work requires a new plan. Accepted completion: Tasks through 11 closed (modpow declined); final whole-branch review is accepted/waived by operator ruling.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ship zstd dictionary support (full RFC 8878), a zlib/deflate inflater, and HTTP POST/streaming in the std library (Milestone 1), then two thin apps — `z9zstddecomp` and a read-only Git client `z9git` — under `examples/z98/` (Milestone 2), with `z9git` hardened for real GitHub/GitLab clones (large repositories, bounded memory, resumable downloads) before closeout. **Follow-on:** milestone **3.3 — HTTP/2 client**, then **3.5 — compiler improvements**, each with its own plan/spec.

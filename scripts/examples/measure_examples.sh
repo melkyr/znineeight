@@ -197,7 +197,7 @@ if want qrtool; then
     fi
 fi
 
-# --- native test/driver entries -------------------------------------------
+# --- native driver entries ------------------------------------------------
 if want z98arch; then
     d="$OUT/z98arch"; rm -rf "$d"; mkdir -p "$d/work" "$d/case"
     if build_linux z98arch examples/z98/z98arch/tests/arch_test.zig -fsafe; then

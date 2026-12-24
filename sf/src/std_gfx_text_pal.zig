@@ -7,6 +7,9 @@
 
 const core = @import("std_gfx_core_pal.zig");
 const io = @import("std_io.zig");
+const std_cell = @import("std_cell.zig");
+const std_present = @import("std_present.zig");
+const gpa_mod = @import("std_gpa.zig");
 
 @cInclude("<windows.h>");
 @cInclude("<ddraw.h>");
@@ -103,6 +106,7 @@ const TEXT_MASK_H_MAX: usize = @intCast(usize, ATLAS_COLORS * TEXT_CH_MAX);
 const TEXT_MASK_STRIDE_MAX: usize = ((TEXT_MASK_W_MAX + 31) / 32) * 4;
 const TEXT_MASK_BYTES_MAX: usize = TEXT_MASK_STRIDE_MAX * TEXT_MASK_H_MAX;
 const TEXT_DIB_BYTES_MAX: usize = TEXT_RUN_W_MAX * 4 * @intCast(usize, TEXT_CH_MAX);
+const TEXT_DIB_WORDS_MAX: usize = TEXT_RUN_W_MAX * @intCast(usize, TEXT_CH_MAX);
 // MSB = leftmost pixel in a 1bpp DIB row.
 const TEXT_BIT: [8]u8 = [8]u8{ 0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01 };
 const S_OK: u32 = 0;
@@ -321,6 +325,17 @@ fn textFallbackForced() bool {
     return n == 1 and buf[0] == 49; // "1"
 }
 
+// Test-only glyph-cache override: Z98_GFX_NO_GLYPH_CACHE=1 forces the existing
+// atlas/run fallback. Read once at open; default off.
+fn noGlyphCacheForced() bool {
+    var name: [32]u8 = undefined;
+    copyCstr("Z98_GFX_NO_GLYPH_CACHE", name[0..]);
+    var buf: [8]u8 = undefined;
+    const n = GetEnvironmentVariableA(@ptrCast([*]const u8, &name[0]),
+        @ptrCast([*]u8, &buf[0]), 8);
+    return n == 1 and buf[0] == 49; // "1"
+}
+
 
 
 
@@ -332,10 +347,122 @@ var g_text_mask_w: u32 = 0;
 var g_text_mask_h: u32 = 0;
 var g_text_mask_stride: usize = 0;
 var g_text_mask_ok: bool = false;
-var g_text_dib: [TEXT_DIB_BYTES_MAX]u8 = undefined;
+var g_text_dib: [TEXT_DIB_WORDS_MAX]u32 = undefined;
 // Test-only startup override: Z98_GFX_FORCE_TEXT_FALLBACK=1 makes the run
 // compositor decline so the existing per-glyph atlas loop is exercised.
 var g_text_force_fallback: bool = false;
+
+// --- Precomposed glyph cache (cell-Gfx owned, lazy 4 MiB GPA) --------------
+// Entries are palette-key direct-mapped (std_present.glyphSlot), bounded at
+// 8x16 pixels and stored as precomposed exact 32bpp BGRX pixels (4 bytes per
+// pixel, 128 pixels = 512 bytes per entry). The 4 MiB data buffer and the
+// compact-key tag table are both lazily allocated from the same cell-owned
+// std_gpa.Gpa on the first windowed shared present and freed on gfxClose.
+const GLYPH_SLOTS: usize = std_present.GLYPH_CACHE_SLOTS;
+const GLYPH_ENTRY_PIXELS: usize = std_present.GLYPH_ENTRY_BYTES / 4;
+const GLYPH_TAG_BYTES: usize = GLYPH_SLOTS * 2;
+var g_glyph_gpa: gpa_mod.Gpa = undefined;
+var g_glyph_data: [*]u8 = undefined;
+var g_glyph_tags: [*]u16 = undefined;
+var g_glyph_active: bool = false;
+var g_glyph_failed: bool = false;
+var g_glyph_no_cache: bool = false;
+
+fn invalidateGlyphTags() void {
+    if (!g_glyph_active) return;
+    var i: usize = 0;
+    while (i < GLYPH_SLOTS) : (i += 1) g_glyph_tags[i] = 65535;
+}
+
+fn freeGlyphCache() void {
+    if (g_glyph_active) {
+        _ = gpa_mod.gpaFree(&g_glyph_gpa, @ptrCast([*]u8, g_glyph_tags));
+        _ = gpa_mod.gpaFree(&g_glyph_gpa, g_glyph_data);
+        gpa_mod.gpaDeinit(&g_glyph_gpa);
+        g_glyph_active = false;
+    }
+    g_glyph_failed = false;
+}
+
+pub fn glyphCacheEligible(st: *State) bool {
+    if (g_glyph_no_cache or g_text_force_fallback) return false;
+    if (!g_text_mask_ok) return false;
+    if (st.cw == 0 or st.ch == 0) return false;
+    if (st.cw > TEXT_CW_MAX or st.ch > TEXT_CH_MAX) return false;
+    return true;
+}
+
+fn ensureGlyphCache(st: *State) bool {
+    if (g_glyph_active) return true;
+    if (g_glyph_failed) return false;
+    if (!glyphCacheEligible(st)) return false;
+    g_glyph_gpa = gpa_mod.gpaInit(gpa_mod.gpaConfigTarget32()) catch {
+        g_glyph_failed = true;
+        st.presenter_caps.glyph_cache = false;
+        return false;
+    };
+    const p = gpa_mod.gpaAlloc(&g_glyph_gpa, std_present.GLYPH_CACHE_BYTES, 8) orelse {
+        gpa_mod.gpaDeinit(&g_glyph_gpa);
+        g_glyph_failed = true;
+        st.presenter_caps.glyph_cache = false;
+        return false;
+    };
+    const tags_raw = gpa_mod.gpaAlloc(&g_glyph_gpa, GLYPH_TAG_BYTES, 8) orelse {
+        _ = gpa_mod.gpaFree(&g_glyph_gpa, p);
+        gpa_mod.gpaDeinit(&g_glyph_gpa);
+        g_glyph_failed = true;
+        st.presenter_caps.glyph_cache = false;
+        return false;
+    };
+    g_glyph_data = p;
+    g_glyph_tags = @ptrCast([*]u16, tags_raw);
+    g_glyph_active = true;
+    invalidateGlyphTags();
+    return true;
+}
+
+fn glyphKey(code: u8, fg: u8, bg: u8) u16 {
+    const ci: u32 = @intCast(u32, code - 32);
+    const v: u32 = ci * 256 + @intCast(u32, fg & 15) * 16 + @intCast(u32, bg & 15);
+    return @intCast(u16, v);
+}
+
+fn bgrxFromRgb(c: u32) u32 {
+    const r: u32 = c & 255;
+    const g: u32 = (c >> 8) & 255;
+    const b: u32 = (c >> 16) & 255;
+    return b | (g << 8) | (r << 16);
+}
+
+fn precomposeGlyph(st: *State, slot: usize, code: u8, fg: u8, bg: u8, cw: u32, ch: u32) bool {
+    if (!g_text_mask_ok) return false;
+    const cwn: usize = @intCast(usize, cw);
+    const chn: usize = @intCast(usize, ch);
+    if (cwn * chn > GLYPH_ENTRY_PIXELS) return false;
+    const gi: u32 = @intCast(u32, code - 32);
+    const color: u32 = @intCast(u32, fg & 15);
+    const fg_bgrx: u32 = bgrxFromRgb(paletteRgb(st.theme, fg & 15));
+    const bg_bgrx: u32 = bgrxFromRgb(paletteRgb(st.theme, bg & 15));
+    const entries: [*]u32 = @ptrCast([*]u32, g_glyph_data);
+    const base: usize = slot * GLYPH_ENTRY_PIXELS;
+    var row: usize = 0;
+    while (row < chn) : (row += 1) {
+        const atlas_row: u32 = color * ch + @intCast(u32, row);
+        const my: usize = @intCast(usize, g_text_mask_h - 1 - atlas_row);
+        const mbase: usize = my * g_text_mask_stride;
+        const mxs: usize = @intCast(usize, gi * cw);
+        var col: usize = 0;
+        while (col < cwn) : (col += 1) {
+            const mx: usize = mxs + col;
+            const mbyte: u8 = g_text_mask[mbase + (mx >> 3)];
+            const glyph: bool = (mbyte & TEXT_BIT[mx & 7]) == 0;
+            var word: u32 = bg_bgrx;
+            if (glyph) word = fg_bgrx;
+            entries[base + row * cwn + col] = word;
+        }
+    }
+    return true;
+}
 
 
 
@@ -549,6 +676,9 @@ pub fn buildAtlas(st: *State) bool {
     st.atlas_old_mask = a.old_mask;
     st.atlas_used = false;
     snapshotAtlasMask(st);
+    g_glyph_failed = false;
+    invalidateGlyphTags();
+    if (st.presenter_kind == .glyph) st.presenter_caps.glyph_cache = glyphCacheEligible(st);
     return true;
 }
 
@@ -600,6 +730,9 @@ pub fn setTheme(st: *State, theme_in: u8) bool {
     st.atlas_used = false;
     st.theme = theme;
     snapshotAtlasMask(st);
+    g_glyph_failed = false;
+    invalidateGlyphTags();
+    if (st.presenter_kind == .glyph) st.presenter_caps.glyph_cache = glyphCacheEligible(st);
     return true;
 }
 
@@ -629,6 +762,7 @@ fn drawTextRun(st: *State, px: i32, py: i32, s: []const u8, fg: u8, bg: u8, cw: 
     const color: u32 = @intCast(u32, fg & 15);
     const chn: usize = @intCast(usize, ch);
     const cwn: usize = @intCast(usize, cw);
+    const dib_bytes: [*]u8 = @ptrCast([*]u8, &g_text_dib[0]);
     var runs: u32 = 0;
     var off: usize = 0;
     while (off < s.len) {
@@ -662,15 +796,15 @@ fn drawTextRun(st: *State, px: i32, py: i32, s: []const u8, fg: u8, bg: u8, cw: 
                     const dc: usize = gi_idx * cwn + col;
                     const do: usize = drow + dc * 4;
                     if (glyph) {
-                        g_text_dib[do] = fg_b;
-                        g_text_dib[do + 1] = fg_g;
-                        g_text_dib[do + 2] = fg_r;
+                        dib_bytes[do] = fg_b;
+                        dib_bytes[do + 1] = fg_g;
+                        dib_bytes[do + 2] = fg_r;
                     } else {
-                        g_text_dib[do] = bg_b;
-                        g_text_dib[do + 1] = bg_g;
-                        g_text_dib[do + 2] = bg_r;
+                        dib_bytes[do] = bg_b;
+                        dib_bytes[do + 1] = bg_g;
+                        dib_bytes[do + 2] = bg_r;
                     }
-                    g_text_dib[do + 3] = 0;
+                    dib_bytes[do + 3] = 0;
                 }
             }
         }
@@ -696,7 +830,7 @@ fn drawTextRun(st: *State, px: i32, py: i32, s: []const u8, fg: u8, bg: u8, cw: 
         off += n;
     }
     if (runs == 0) return false;
-    core.workAddTextRun(runs);
+    core.statsAddTextRun(st, runs);
     if (!st.atlas_used) {
         st.atlas_used = true;
         logLine("glyph-atlas present active");
@@ -737,12 +871,135 @@ fn drawTextGlyphs(st: *State, px: i32, py: i32, s: []const u8, fg: u8, bg: u8, c
             _ = TextOutA(st.hdc, px, py, s.ptr, @intCast(i32, s.len));
             return;
         }
-        core.workAddGlyphBlit();
+        core.statsAddGlyphBlit(st);
         if (!st.atlas_used) {
             st.atlas_used = true;
             logLine("glyph-atlas present active");
         }
     }
+}
+
+// Cached run draw: precomposed palette-key glyph entries are copied row-by-row
+// into the 32bpp run DIB before one StretchDIBits per chunk. Returns false
+// (without counters) so drawCellRun can fall back to the atlas/run path.
+fn drawCellRunCached(st: *State, x_cell: u32, y_cell: u32, cells: []const std_cell.Cell,
+    fg: u8, bg: u8, cw: u32, ch: u32) bool {
+    if (isNull(st.hdc)) return false;
+    if (!g_text_mask_ok) return false;
+    if (cw == 0 or ch == 0 or cw > TEXT_CW_MAX or ch > TEXT_CH_MAX) return false;
+    if (g_text_mask_w != GLYPH_COUNT * cw or g_text_mask_h != ATLAS_COLORS * ch) return false;
+    if (TEXT_CHUNK * @intCast(usize, cw) > 2048) return false;
+    if (!ensureGlyphCache(st)) return false;
+    const entries: [*]u32 = @ptrCast([*]u32, g_glyph_data);
+    const dib_words: [*]u32 = @ptrCast([*]u32, &g_text_dib[0]);
+    const cwn: usize = @intCast(usize, cw);
+    const chn: usize = @intCast(usize, ch);
+    var runs: u32 = 0;
+    var hits: u32 = 0;
+    var misses: u32 = 0;
+    var blits: u32 = 0;
+    var off: usize = 0;
+    while (off < cells.len) {
+        var n: usize = cells.len - off;
+        if (n > TEXT_CHUNK) n = TEXT_CHUNK;
+        const dw: usize = n * cwn;
+        const stride: usize = dw * 4;
+        const bytes: usize = stride * chn;
+        if (bytes > TEXT_DIB_BYTES_MAX) return false;
+        var gi_idx: usize = 0;
+        while (gi_idx < n) : (gi_idx += 1) {
+            var code: u32 = @intCast(u32, cells[off + gi_idx].ch);
+            if (code < GLYPH_FIRST or code > GLYPH_LAST) code = 63;
+            const code8: u8 = @intCast(u8, code);
+            const slot = std_present.glyphSlot(code8, fg, bg);
+            const key = glyphKey(code8, fg, bg);
+            if (g_glyph_tags[slot] != key) {
+                if (!precomposeGlyph(st, slot, code8, fg, bg, cw, ch)) return false;
+                g_glyph_tags[slot] = key;
+                misses += 1;
+            } else {
+                hits += 1;
+            }
+            blits += 1;
+            var row: usize = 0;
+            while (row < chn) : (row += 1) {
+                const drow_words: usize = (chn - 1 - row) * dw;
+                const base: usize = slot * GLYPH_ENTRY_PIXELS + row * cwn;
+                const dst: usize = drow_words + gi_idx * cwn;
+                var col: usize = 0;
+                while (col < cwn) : (col += 1) {
+                    dib_words[dst + col] = entries[base + col];
+                }
+            }
+        }
+        var bmi = BitmapInfoHeader{
+            .biSize = 40,
+            .biWidth = @intCast(i32, dw),
+            .biHeight = @intCast(i32, chn),
+            .biPlanes = 1,
+            .biBitCount = 32,
+            .biCompression = BI_RGB,
+            .biSizeImage = @intCast(u32, bytes),
+            .biXPelsPerMeter = 0,
+            .biYPelsPerMeter = 0,
+            .biClrUsed = 0,
+            .biClrImportant = 0,
+        };
+        const dx: i32 = @intCast(i32, x_cell * cw + @intCast(u32, off) * cw);
+        const rc = StretchDIBits(st.hdc, dx, @intCast(i32, y_cell * ch),
+            @intCast(i32, dw), @intCast(i32, chn),
+            0, 0, @intCast(i32, dw), @intCast(i32, chn),
+            @ptrCast(*void, &g_text_dib[0]), @ptrCast(*void, &bmi), DIB_RGB_COLORS, SRCCOPY);
+        if (rc <= 0) return false;
+        runs += 1;
+        off += n;
+    }
+    if (runs == 0) return false;
+    st.stats.cell_runs += runs;
+    st.stats.glyph_cache_hits += hits;
+    st.stats.glyph_cache_misses += misses;
+    st.stats.glyph_blits += blits;
+    if (!st.atlas_used) {
+        st.atlas_used = true;
+        logLine("glyph-atlas present active");
+    }
+    return true;
+}
+
+// Shared cell run fallback: repaint the run through the existing atlas/run or
+// per-glyph text path, preserving legacy counters and grid semantics.
+fn drawCellRunFallback(st: *State, x_cell: u32, y_cell: u32, cells: []const std_cell.Cell,
+    fg: u8, bg: u8, cw: u32, ch: u32) bool {
+    if (cells.len == 0) return true;
+    var off: usize = 0;
+    var buf: [TEXT_CHUNK]u8 = undefined;
+    while (off < cells.len) {
+        var n: usize = cells.len - off;
+        if (n > TEXT_CHUNK) n = TEXT_CHUNK;
+        var j: usize = 0;
+        while (j < n) : (j += 1) buf[j] = cells[off + j].ch;
+        const px: i32 = @intCast(i32, x_cell * cw + @intCast(u32, off) * cw);
+        drawText(st, px, @intCast(i32, y_cell * ch), buf[0..n], fg, bg, cw, ch);
+        off += n;
+    }
+    return true;
+}
+
+pub fn drawCellRun(st: *State, run: *const std_cell.Run) bool {
+    if (run.len == 0 or run.cells.len == 0) return true;
+    if (isNull(st.hdc)) return false;
+    if (st.cw == 0 or st.ch == 0) return false;
+    if (st.presenter_kind == .glyph and st.presenter_caps.glyph_cache
+        and glyphCacheEligible(st)) {
+        if (ensureGlyphCache(st)) {
+            if (drawCellRunCached(st, run.x, run.y, run.cells, run.fg, run.bg,
+                st.cw, st.ch)) {
+                return true;
+            }
+        }
+    }
+    return drawCellRunFallback(st, run.x, run.y, run.cells, run.fg, run.bg,
+        st.cw, st.ch);
 }
 
 pub fn drawText(st: *State, px: i32, py: i32, s: []const u8, fg: u8, bg: u8, cw: u32, ch: u32) void {
@@ -755,15 +1012,21 @@ pub fn drawText(st: *State, px: i32, py: i32, s: []const u8, fg: u8, bg: u8, cw:
 pub fn resetTextState() void {
     resetTextMask();
     g_text_force_fallback = false;
+    g_glyph_no_cache = false;
+    freeGlyphCache();
 }
 
 pub fn prepareOpen() void {
     resetTextMask();
     g_text_force_fallback = textFallbackForced();
+    g_glyph_no_cache = noGlyphCacheForced();
+    freeGlyphCache();
+    g_glyph_failed = false;
 }
 
 pub fn shutdown(st: *State) void {
     releaseAtlas(st);
     resetTextMask();
+    freeGlyphCache();
 }
 

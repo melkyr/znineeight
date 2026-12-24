@@ -10,16 +10,19 @@
 // and live budgets, plus the decode-phase ceiling (10 MB source + scaled image
 // + 6 MB JPEG scratch).
 //
-// No std_gfx import: this test stays headless on Linux. A 1600x1200 source is
-// the largest window the app presents (2,000,000-pixel decode cap); the fit
-// destination is the 1024x768 acceptance resolution, so the horizontal box
-// pass really consumes scratch.
+// No Windows PAL/std_gfx wrapper import: this test stays headless on Linux.
+// It also asserts the pure shared pixel presenter contract (info/caps, stats,
+// damage coalescing/clear, RGB32 lock layout, scaled present). A 1600x1200
+// source is the largest window the app presents (2,000,000-pixel decode cap);
+// the fit destination is the 1024x768 acceptance resolution, so the horizontal
+// box pass really consumes scratch.
 //
 // GREEN: prints `budget_test ok`, exits 0.
 
 const std = @import("std");
 const arena_mod = @import("std_arena.zig");
 const image = @import("std_image.zig");
+const pxcore = @import("std_gfx_px_core.zig");
 
 const SRC_W: i32 = 1600;
 const SRC_H: i32 = 1200;
@@ -55,6 +58,7 @@ var g_src: [SRC_BYTES]u8 = undefined;
 var g_out: [OUT_BYTES]u8 = undefined;
 var g_out_scaled: [OUT2_BYTES]u8 = undefined;
 var g_scratch: [SCRATCH_BYTES]u8 = undefined;
+var g_px_canvas: [16 * 16 * 4]u8 = undefined;
 var g_fail: u32 = 0;
 
 fn ck(what: []const u8, cond: bool) void {
@@ -65,6 +69,65 @@ fn ck(what: []const u8, cond: bool) void {
         std.io.write(" 0\n");
         g_fail += 1;
     }
+}
+
+fn strEq(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
+fn statsZero(s: *const pxcore.PresenterStats) bool {
+    return s.presents == 0 and s.clean_skips == 0 and s.forced_presents == 0
+        and s.changed_cells == 0 and s.cell_runs == 0 and s.glyph_blits == 0
+        and s.glyph_cache_hits == 0 and s.glyph_cache_misses == 0
+        and s.fill_calls == 0 and s.scroll_calls == 0 and s.scroll_ok == 0
+        and s.pixel_rects == 0 and s.present_ticks == 0;
+}
+
+fn pixelPresenterChecks() void {
+    const g = pxcore.gfxPxOpenRgb32Memory(16, 16, g_px_canvas[0..]) catch {
+        ck("presenter_open", false);
+        return;
+    };
+    const info = pxcore.gfxPxPresenterInfo(g);
+    ck("presenter_info", @enumToInt(info.kind) == 0 and
+        strEq(info.name, "memory") and
+        !info.caps.hardware_scroll and !info.caps.hardware_scale and
+        !info.caps.glyph_cache and
+        @ptrToInt(pxcore.gfxPxWindowHandle(g)) == 0);
+    var st: pxcore.PresenterStats = undefined;
+    pxcore.gfxPxPresenterStats(g, &st);
+    ck("presenter_stats_zero", statsZero(&st));
+
+    const lock_opt = pxcore.gfxPxRgb32Lock(g);
+    var lock_ok = false;
+    if (lock_opt) |slice0| {
+        var slice = slice0;
+        lock_ok = slice.len == 16 * 16;
+        slice[0] = 0x00123456;
+    }
+    pxcore.gfxPxRgb32Unlock(g);
+    ck("rgb32_lock", lock_ok and pxcore.gfxPxDump(g).len == 16 * 16 * 4);
+
+    pxcore.gfxPxDamage(g, 0, 0, 8, 8);
+    pxcore.gfxPxDamage(g, 8, 0, 8, 8);
+    ck("damage_coalesce", g.opaque.damage_count == 1);
+    ck("present_scaled", pxcore.gfxPxPresentScaled(g, 1, 0));
+    ck("damage_cleared", g.opaque.damage_count == 0);
+    pxcore.gfxPxPresenterStats(g, &st);
+    ck("presenter_stats_present", st.presents == 1 and st.pixel_rects == 1 and
+        st.forced_presents == 0);
+    ck("present_scaled_invalid",
+        !pxcore.gfxPxPresentScaled(g, 0, 0) and
+        !pxcore.gfxPxPresentScaled(g, 5, 0) and
+        !pxcore.gfxPxPresentScaled(g, 2, 1));
+    pxcore.pxCoreStatsReset(g.opaque);
+    pxcore.gfxPxPresenterStats(g, &st);
+    ck("presenter_stats_reset", statsZero(&st));
 }
 
 fn pixelEq(im: image.Image, x: i32, y: i32,
@@ -159,6 +222,8 @@ pub fn main() void {
     std.io.write(" compose_live=");
     std.io.printInt(@intCast(i32, compose_live));
     std.io.write("\n");
+
+    pixelPresenterChecks();
 
     if (g_fail != 0) {
         std.io.write("budget_test FAIL\n");

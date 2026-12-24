@@ -66,6 +66,10 @@ repro/mi_matrix/stdlib_buf_oom_xmod
 repro/mi_matrix/stdlib_buf_stress_xmod
 repro/mi_matrix/stdlib_call_arity_types_ok_xmod
 repro/mi_matrix/stdlib_capture_sibling_reuse_xmod
+repro/mi_matrix/stdlib_cell_diff_xmod
+repro/mi_matrix/stdlib_cell_dumps_xmod
+repro/mi_matrix/stdlib_cell_scroll_xmod
+repro/mi_matrix/stdlib_cell_surface_xmod
 repro/mi_matrix/stdlib_chacha_poly_xmod
 repro/mi_matrix/stdlib_clipboard_crlf_xmod
 repro/mi_matrix/stdlib_clipboard_filter_xmod
@@ -299,6 +303,8 @@ repro/mi_matrix/stdlib_pool_xmod
 repro/mi_matrix/stdlib_pq_hybrid_xmod
 repro/mi_matrix/stdlib_pq_roots_xmod
 repro/mi_matrix/stdlib_pq_test_registry_xmod
+repro/mi_matrix/stdlib_present_contract_xmod
+repro/mi_matrix/stdlib_present_d3d7_xmod
 repro/mi_matrix/stdlib_print_alias_xmod
 repro/mi_matrix/stdlib_print_autoimport_xmod
 repro/mi_matrix/stdlib_print_dispatch_xmod
@@ -309,6 +315,7 @@ repro/mi_matrix/stdlib_ptr_array_slice_ok_xmod
 repro/mi_matrix/stdlib_ptrarray_for_ok_xmod
 repro/mi_matrix/stdlib_ptrslice_ok_xmod
 repro/mi_matrix/stdlib_pwg_xmod
+repro/mi_matrix/stdlib_px_core_damage_xmod
 repro/mi_matrix/stdlib_qr_dib_xmod
 repro/mi_matrix/stdlib_qr_encode_xmod
 repro/mi_matrix/stdlib_qr_helpers_xmod

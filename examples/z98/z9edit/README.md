@@ -7,7 +7,10 @@ gap-buffer editing, an undo log, and identifier matching. The production
 `main.zig` is a thin CLI/window bootstrap; `app.zig` holds the shared editor,
 theme, event-step, and window-loop code. Test modes live in the separate
 `tests/z9edit_harness.zig` executable (gates in `tests/tier_edit.sh` and
-`tests/tier_edit_gui.sh`).
+`tests/tier_edit_gui.sh`). Rendering uses the shared retained `std_cell.Surface`
+and `std_gfx` cell presenter: frames repaint the surface back buffer while
+`gfxPresentCells`/`gfxScrollCells` present only changed runs, input dirties
+only on real state changes, and theme/resize force full invalidation.
 
 ## Building with zig1
 

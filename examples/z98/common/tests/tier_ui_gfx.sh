@@ -119,7 +119,9 @@ echo "== (b) Wine memory-mode token/draw/scroll gate =="
 if ( cd "$OUT/run" && timeout 120 wine "$EXE" ) >"$OUT/run.log" 2>&1 \
     && grep -Fq "ui_gfx_test ok" "$OUT/run.log" \
     && grep -Fq "token_unknown_16 1" "$OUT/run.log" \
-    && grep -Fq "token_unknown_255 1" "$OUT/run.log"; then
+    && grep -Fq "token_unknown_255 1" "$OUT/run.log" \
+    && grep -Fq "shared_presenter_info 1" "$OUT/run.log" \
+    && grep -Fq "shared_work_map 1" "$OUT/run.log"; then
     pass_case "token mapping + unknown rejection + draw/scroll (memory mode)"
 else
     fail_case "memory-mode assertions failed (see $OUT/run.log)"

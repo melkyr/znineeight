@@ -1,5 +1,9 @@
 # Syntax-Emission Defects Implementation Plan
 
+**Status:** CLOSED — operator ruling 2026-12-20
+
+Operator ruled this plan finished and closed. Completed work and noted residuals/operator-pending items are accepted; unchecked boxes are SDD bookkeeping, not authorized pending work. Future work requires a new plan. Accepted completion: defect fixes and seed v135 landed; final whole-branch review and deferred O2/O3 warning-clean items are accepted as closed/deferred by operator ruling.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Find and fix the compiler defects behind two VM failures in which legal Z98 with unchanged meaning produced unsupported/illegal C: (A) a `switch` on a 64-bit integer emitted as a C `switch` that OpenWatcom rejects, and (B) a function emitted as a `pal_trap()` stub at runtime.

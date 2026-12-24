@@ -5,8 +5,8 @@ gdi size ok
 glyph-atlas built (95x16 GDI color+mask)
 gfx: backend=gdi
 gdi scroll ok
-DirectDrawCreate hr=0x00000000
-QueryInterface(IID_IDirectDraw7) hr=0x00000000
+DirectDrawCreateEx hr=0x00000000
+QueryInterface(IID_IDirect3D7) hr=0x00000000
 SetCooperativeLevel(DDSCL_NORMAL) hr=0x00000000
 CreateSurface(primary) hr=0x00000000
 CreateSurface(offscreen) hr=0x00000000
@@ -16,4 +16,5 @@ SetClipper(primary) hr=0x00000000
 glyph-atlas built (95x16 GDI color+mask)
 gfx: backend=ddraw
 ddraw scroll false ok
+gfx presenter=memory presents=1 cells=3 runs=1
 gfx scroll ok

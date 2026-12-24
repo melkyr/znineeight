@@ -1,8 +1,9 @@
 #!/bin/sh
 # run_dsound_probe.sh — focused Win32/pure-Z98 probe for std_dsound.
 #
-# Builds a Win32-only probe (no-CRT mingw harness, -osw) that imports
-# std_ddraw.zig and std_dsound.zig, opens a DDraw window, opens DirectSound at
+# Builds a Win32-only probe (no-CRT mingw harness, -osw) that imports the shared
+# std_gfx_px RGB32 presenter and std_dsound.zig, opens a shared pixel window,
+# reads its native HWND via gfxPxWindowHandle, opens DirectSound at
 # 44,100 Hz stereo on that window, fills the free ring space (derived from
 # dsoundQueued after the 256-frame DMA lead), and prints backend=<1|2>
 # queued=<n> offered=<n> wrote=<n>. The primary run must choose backend 1
@@ -63,23 +64,16 @@ mkdir -p "$OUT"
 
 cat >"$SRC" <<'ZIG'
 const std = @import("std");
-const ddraw = @import("std_ddraw.zig");
+const px = @import("std_gfx_px.zig");
 const dsound = @import("std_dsound.zig");
 
 const FRAME_W: u32 = 160;
 const FRAME_H: u32 = 144;
-const FB_PIXELS: usize = 160 * 144;
 const AUDIO_FRAMES: usize = 2048;
 const AUDIO_SAMPLES: usize = AUDIO_FRAMES * 2;
 const LEAD_SAMPLES: usize = 256 * 2;
 
-var g_pixels: [FB_PIXELS]u32 = undefined;
 var g_silence: [AUDIO_SAMPLES]i16 = undefined;
-
-fn fillPixels() void {
-    var i: usize = 0;
-    while (i < FB_PIXELS) : (i += 1) g_pixels[i] = 0x00123456;
-}
 
 fn fillSilence() void {
     var i: usize = 0;
@@ -197,15 +191,19 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             std.os.exit(1);
         }
     }
-    fillPixels();
     fillSilence();
-    const wnd = ddraw.ddrawOpen("z9gb dsound probe", FRAME_W, FRAME_H, 2) catch {
-        std.io.write("dsound probe: ddrawOpen failed\n");
+    const g = px.gfxPxOpenRgb32("z9gb dsound probe", FRAME_W, FRAME_H) catch {
+        std.io.write("dsound probe: gfxPxOpenRgb32 failed\n");
         std.os.exit(2);
     };
-    const wh = ddraw.ddrawWindow(wnd);
+    const wh = px.gfxPxWindowHandle(g);
+    if (@ptrToInt(wh) == 0 or @ptrToInt(wh) != @ptrToInt(g.opaque.win)) {
+        px.gfxPxClose(g);
+        std.io.write("dsound probe: gfxPxWindowHandle mismatch\n");
+        std.os.exit(2);
+    }
     const d = dsound.dsoundOpen(wh, 44100, 2) catch {
-        ddraw.ddrawClose(wnd);
+        px.gfxPxClose(g);
         std.io.write("dsound probe: dsoundOpen failed\n");
         std.os.exit(2);
     };
@@ -234,7 +232,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     std.io.printInt(@intCast(i32, wrote));
     std.io.write("\n");
     dsound.dsoundClose(d);
-    ddraw.ddrawClose(wnd);
+    px.gfxPxClose(g);
     std.os.exit(0);
 }
 ZIG

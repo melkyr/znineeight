@@ -1,8 +1,10 @@
 // std_gfx_pal.zig — Z98 std_gfx std-side PAL: Win9x window + DirectDraw7
 // windowed present path + hand-written COM vtables + clipboard.
 //
-// Contract (P4-M1): window class + PeekMessageA pump; DirectDrawCreate ->
-// QueryInterface(IID_IDirectDraw7) -> SetCooperativeLevel(DDSCL_NORMAL) ->
+// Contract (P4-M1): window class + PeekMessageA pump; capability-based
+// DirectDraw7 acquisition (prefer DirectDrawCreateEx for IID_IDirectDraw7 with
+// QI IDirect3D7 validation, else fall back to DirectDrawCreate -> QI
+// IID_IDirectDraw7 -> QI IDirect3D7) -> SetCooperativeLevel(DDSCL_NORMAL) ->
 // primary + 640x480 offscreen DDSCAPS_OFFSCREENPLAIN (+ best-effort clipper);
 // GDI GetDC/SYSTEM_FIXED_FONT/TextOutA into the offscreen; Blt(primary <- back,
 // DDBLT_WAIT). No Flip, no back buffer, no CoInitialize.
@@ -33,6 +35,7 @@ const io = @import("std_io.zig");
 const win32_base = @import("std_win32_base.zig");
 const win32_gdi = @import("std_win32_gdi.zig");
 const win32_shell = @import("std_win32_shell.zig");
+const std_present = @import("std_present.zig");
 
 // --- constants (winuser.h / wingdi.h / ddraw.h numeric values) --------------
 const WS_OVERLAPPEDWINDOW: u32 = 0x00CF0000;
@@ -232,7 +235,7 @@ const PAL_DARK: [16]u32 = [16]u32{
     rgb(0xff, 0xff, 0xff),
 };
 
-fn paletteRgb(theme: u8, idx: u8) u32 {
+pub fn paletteRgb(theme: u8, idx: u8) u32 {
     const i = @intCast(usize, idx & 15);
     if (theme == THEME_SOLARIZED) return PAL_SOLARIZED[i];
     if (theme == THEME_DARK) return PAL_DARK[i];
@@ -304,6 +307,14 @@ const IID_DD7: Guid = Guid{
     .data2 = 0x3b9c,
     .data3 = 0x11d2,
     .data4 = [8]u8{ 0xb9, 0x2f, 0x00, 0x60, 0x97, 0x97, 0xea, 0x5b },
+};
+
+// IID_IDirect3D7 = {f5049e77-4861-11d2-a407-00a0c90629a8}
+const IID_D3D7: Guid = Guid{
+    .data1 = 0xf5049e77,
+    .data2 = 0x4861,
+    .data3 = 0x11d2,
+    .data4 = [8]u8{ 0xa4, 0x07, 0x00, 0xa0, 0xc9, 0x06, 0x29, 0xa8 },
 };
 
 const WndProc = extern "stdcall" fn(hwnd: *void, msg: u32, wparam: u32, lparam: i32) i32;
@@ -582,9 +593,11 @@ pub fn surfaceVtbl(p: *void) *const Surface7Vtbl {
 }
 
 // --- external Win32 / GDI / DDraw symbols ----------------------------------
-// DirectDrawCreate is resolved dynamically from ddraw.dll at open time, so the
-// exe imports no DDRAW.DLL (the Win9x build scripts ship no ddraw import lib).
+// DirectDrawCreate/DirectDrawCreateEx are resolved dynamically from ddraw.dll
+// at open time, so the exe imports no DDRAW.DLL (the Win9x build scripts ship
+// no ddraw import lib).
 const DirectDrawCreateFn = extern "stdcall" fn(lpGuid: *void, out: **void, outer: *void) u32;
+const DirectDrawCreateExFn = extern "stdcall" fn(lpGuid: *void, out: **void, iid: *const void, outer: *void) u32;
 const GetDIBitsFn = extern "stdcall" fn(dc: *void, bmp: *void, start: u32, lines: u32, bits: *void, bmi: *void, usage: u32) i32;
 
 // Shared declaration owners (P5-M2 Task 11): the gfx-only Win32 symbols stay
@@ -670,6 +683,7 @@ pub const State = struct {
     dd7: *void,
     dd_lib: *void,
     dd_create: *void,
+    dd_create_ex: *void,
     primary: *void,
     back: *void,
     atlas_color_dc: *void,
@@ -719,6 +733,10 @@ pub const State = struct {
     frame_dirty: bool,
     present_forced: bool,
     first_present: bool,
+    presenter_kind: std_present.PresenterKind,
+    presenter_caps: std_present.PresenterCaps,
+    presenter_fallback: bool,
+    stats: std_present.PresenterStats,
     title: [128]u8,
     class_name: [32]u8,
 };
@@ -738,8 +756,8 @@ pub const RawEvent = struct {
     mods: u8,
 };
 
-// Cell present/clear work counters. These live in module globals (not State)
-// per the frozen spec §10.1; they are reset in open/clearState.
+// Cell present/clear work counters: PAL State hosts the shared PresenterStats
+// (Task C4); the legacy pal.Work struct mirrors the mapping for compatibility.
 pub const CreateWindowFn = fn(ex_style: u32, cls: *void, title: *void, style: u32, x: i32, y: i32, w: i32, h: i32, parent: *void, menu: *void, inst: *void, param: *void) *void;
 
 pub const Work = struct {
@@ -755,44 +773,100 @@ pub const Work = struct {
     text_bg_fills: u32,
 };
 
-var work_presents: u32 = 0;
-var work_clean_skips: u32 = 0;
-var work_forced_presents: u32 = 0;
-var work_fill_calls: u32 = 0;
-var work_text_runs: u32 = 0;
-var work_text_uploads: u32 = 0;
-var work_text_glyph_blits: u32 = 0;
-var work_text_bg_fills: u32 = 0;
+var work_state_ptr: *State = undefined;
+var work_state_valid: bool = false;
+
+pub fn statsReset(st: *State) void {
+    std_present.PresenterStatsReset(&st.stats);
+}
+
+pub fn statsGet(st: *State, out: *std_present.PresenterStats) void {
+    out.* = st.stats;
+}
+
+pub fn statsAddTextRun(st: *State, n: u32) void {
+    st.stats.cell_runs += n;
+    st.stats.glyph_cache_misses += n;
+}
+
+pub fn statsAddGlyphBlit(st: *State) void {
+    st.stats.glyph_blits += 2;
+}
+
+pub fn presenterInfo(st: *State) std_present.PresenterInfo {
+    return std_present.PresenterInfo{
+        .kind = st.presenter_kind,
+        .caps = st.presenter_caps,
+        .name = std_present.presenterName(st.presenter_kind),
+    };
+}
+
+pub fn setPresenter(st: *State, kind: std_present.PresenterKind, cache_ok: bool) void {
+    st.presenter_kind = kind;
+    st.presenter_caps = std_present.PresenterCaps{
+        .hardware_scroll = (kind == .d3d7),
+        .hardware_scale = false,
+        .glyph_cache = (kind == .glyph) and cache_ok,
+    };
+}
+
+pub fn presenterFallback(st: *State) bool {
+    return st.presenter_fallback;
+}
+
+pub fn markPresenterFallback(st: *State) void {
+    st.presenter_fallback = true;
+}
+
+pub fn frameNeedsPresent(st: *State) bool {
+    return st.frame_dirty or st.present_forced or st.first_present;
+}
+
+pub fn framePresentDone(st: *State) void {
+    st.stats.presents += 1;
+    if (st.present_forced) st.stats.forced_presents += 1;
+    st.frame_dirty = false;
+    st.present_forced = false;
+    st.first_present = false;
+}
+
+pub fn frameCleanSkip(st: *State) void {
+    st.stats.clean_skips += 1;
+}
 
 pub fn workReset() void {
-    work_presents = 0;
-    work_clean_skips = 0;
-    work_forced_presents = 0;
-    work_fill_calls = 0;
-    work_text_runs = 0;
-    work_text_uploads = 0;
-    work_text_glyph_blits = 0;
-    work_text_bg_fills = 0;
+    if (work_state_valid) statsReset(work_state_ptr);
 }
 
 pub fn workGet(out: *Work) void {
-    out.presents = work_presents;
-    out.clean_skips = work_clean_skips;
-    out.forced_presents = work_forced_presents;
-    out.fill_calls = work_fill_calls;
-    out.text_runs = work_text_runs;
-    out.text_uploads = work_text_uploads;
-    out.text_glyph_blits = work_text_glyph_blits;
-    out.text_bg_fills = work_text_bg_fills;
+    out.presents = 0;
+    out.clean_skips = 0;
+    out.forced_presents = 0;
+    out.fill_calls = 0;
+    out.text_runs = 0;
+    out.text_uploads = 0;
+    out.text_glyph_blits = 0;
+    out.text_bg_fills = 0;
+    if (!work_state_valid) return;
+    const st = work_state_ptr;
+    out.presents = st.stats.presents;
+    out.clean_skips = st.stats.clean_skips;
+    out.forced_presents = st.stats.forced_presents;
+    out.fill_calls = st.stats.fill_calls;
+    out.text_runs = st.stats.cell_runs;
+    out.text_uploads = st.stats.glyph_cache_misses;
+    out.text_glyph_blits = st.stats.glyph_blits;
+    out.text_bg_fills = 0;
 }
 
 pub fn workAddTextRun(n: u32) void {
-    work_text_runs += n;
-    work_text_uploads += n;
+    if (!work_state_valid) return;
+    statsAddTextRun(work_state_ptr, n);
 }
 
 pub fn workAddGlyphBlit() void {
-    work_text_glyph_blits += 2;
+    if (!work_state_valid) return;
+    statsAddGlyphBlit(work_state_ptr);
 }
 
 pub fn markDirty(st: *State) void {
@@ -830,6 +904,50 @@ fn ddrawForced() bool {
     const n = GetEnvironmentVariableA(@ptrCast([*]const u8, &name[0]),
         @ptrCast([*]u8, &buf[0]), 8);
     return n == 1 and buf[0] == 49; // "1"
+}
+
+fn envIs(name_lit: []const u8, value_lit: []const u8) bool {
+    var name: [40]u8 = undefined;
+    copyCstr(name_lit, name[0..]);
+    var buf: [16]u8 = undefined;
+    const n = GetEnvironmentVariableA(@ptrCast([*]const u8, &name[0]),
+        @ptrCast([*]u8, &buf[0]), 16);
+    if (n != @intCast(u32, value_lit.len)) return false;
+    var i: usize = 0;
+    while (i < value_lit.len) : (i += 1) {
+        if (buf[i] != value_lit[i]) return false;
+    }
+    return true;
+}
+
+// Startup-only cell presenter preference. Windowed DirectDraw defaults to
+// D3D7 when actual cw/ch metrics fit the 8x16 atlas slot and CPU test hooks allow it; explicit
+// Z98_GFX_PRESENTER overrides the preference. D3D7 -> glyph/CPU -> GDI ->
+// memory fallback is applied by chooseCellPresenter/choosePresenter.
+pub fn cellPresenterPreference(st: *State) std_present.PresenterKind {
+    if (envIs("Z98_GFX_PRESENTER", "gdi")) return .gdi;
+    if (envIs("Z98_GFX_PRESENTER", "glyph")) return .glyph;
+    if (envIs("Z98_GFX_PRESENTER", "memory")) return .memory;
+    if (envIs("Z98_GFX_PRESENTER", "d3d7")) return .d3d7;
+    if (st.backend == BACKEND_GDI) return .gdi;
+    if (st.backend == BACKEND_DDRAW) {
+        if (!std_present.d3d7CellMetricsOk(st.cw, st.ch)) return .glyph;
+        if (envIs("Z98_GFX_FORCE_TEXT_FALLBACK", "1")) return .glyph;
+        if (envIs("Z98_GFX_NO_GLYPH_CACHE", "1")) return .glyph;
+        return .d3d7;
+    }
+    return .memory;
+}
+
+pub fn chooseCellPresenter(st: *State, cache_ok: bool, d3d7_ok: bool) void {
+    const pref = cellPresenterPreference(st);
+    var avail: u8 = 1 | 2 | 4;
+    if (d3d7_ok) avail |= 8;
+    const kind = std_present.choosePresenter(pref, avail);
+    setPresenter(st, kind, cache_ok);
+    var fallback = std_present.d3d7FallbackRequired(pref, kind);
+    if (st.backend == BACKEND_GDI) fallback = true;
+    st.presenter_fallback = fallback;
 }
 
 
@@ -882,6 +1000,7 @@ pub fn clearState(st: *State) void {
     st.dd7 = nullVoid();
     st.dd_lib = nullVoid();
     st.dd_create = nullVoid();
+    st.dd_create_ex = nullVoid();
     st.primary = nullVoid();
     st.back = nullVoid();
     st.clipper = nullVoid();
@@ -900,7 +1019,16 @@ pub fn clearState(st: *State) void {
     st.frame_dirty = false;
     st.present_forced = false;
     st.first_present = false;
-    workReset();
+    st.presenter_kind = .memory;
+    st.presenter_caps = std_present.PresenterCaps{
+        .hardware_scroll = false,
+        .hardware_scale = false,
+        .glyph_cache = false,
+    };
+    st.presenter_fallback = false;
+    statsReset(st);
+    work_state_ptr = st;
+    work_state_valid = true;
     var i: usize = 0;
     while (i < 16) : (i += 1) st.brushes[i] = nullVoid();
 }
@@ -930,6 +1058,21 @@ pub fn releaseSurface(p: *void) void {
     if (!isNull(p)) {
         _ = surfaceVtbl(p).Release(p);
     }
+}
+
+// Generic DirectDraw surface lost/restore helpers shared by the cell facade
+// (via std_gfx_pal) and the pixel presenter.
+pub fn surfaceRestore(surface: *void) bool {
+    if (isNull(surface)) return false;
+    return surfaceVtbl(surface).Restore(surface) == S_OK;
+}
+
+// IsLost returns DD_OK when the surface is valid and DDERR_SURFACELOST when
+// the driver dropped it. Used to classify a failed Lock without changing the
+// lock bool contract.
+pub fn surfaceIsLost(surface: *void) bool {
+    if (isNull(surface)) return false;
+    return surfaceVtbl(surface).IsLost(surface) == DDERR_SURFACELOST;
 }
 
 fn releaseClipper(p: *void) void {
@@ -1039,6 +1182,7 @@ fn releaseDdrawLib(st: *State) void {
     }
     st.dd_lib = nullVoid();
     st.dd_create = nullVoid();
+    st.dd_create_ex = nullVoid();
 }
 
 fn makeSurface(st: *State, w: u32, h: u32, primary: bool, label: []const u8) *void {
@@ -1084,41 +1228,91 @@ fn loadDdraw(st: *State) bool {
         return false;
     }
     st.dd_lib = lib;
+    var ex_name: [32]u8 = undefined;
+    copyCstr("DirectDrawCreateEx", ex_name[0..]);
+    st.dd_create_ex = GetProcAddress(lib, @ptrCast([*]const u8, &ex_name[0]));
     var fn_name: [32]u8 = undefined;
     copyCstr("DirectDrawCreate", fn_name[0..]);
-    const proc = GetProcAddress(lib, @ptrCast([*]const u8, &fn_name[0]));
-    if (isNull(proc)) {
+    st.dd_create = GetProcAddress(lib, @ptrCast([*]const u8, &fn_name[0]));
+    if (isNull(st.dd_create_ex) and isNull(st.dd_create)) {
         logLine("GetProcAddress(DirectDrawCreate) failed");
         releaseDdrawLib(st);
         return false;
     }
-    st.dd_create = proc;
+    return true;
+}
+
+fn validateD3d7On(dd7: *void) bool {
+    if (@ptrToInt(dd7) == 0) return false;
+    var d3d_raw: *void = nullVoid();
+    const hr = dd7Vtbl(dd7).QueryInterface(dd7,
+        @ptrCast(*const void, &IID_D3D7), &d3d_raw);
+    logHr("QueryInterface(IID_IDirect3D7)", hr);
+    if (hr != S_OK or isNull(d3d_raw)) return false;
+    releaseDd7(d3d_raw);
+    return true;
+}
+
+fn acquireDdraw7(st: *State) bool {
+    const ex_export = !isNull(st.dd_create_ex);
+    var ex_ok = false;
+    var ex_d3d7 = false;
+    var ex_obj: *void = nullVoid();
+    if (ex_export) {
+        const create_ex: DirectDrawCreateExFn = @ptrCast(DirectDrawCreateExFn, st.dd_create_ex);
+        const hr = create_ex(nullVoid(), &ex_obj,
+            @ptrCast(*const void, &IID_DD7), nullVoid());
+        logHr("DirectDrawCreateEx", hr);
+        if (hr == S_OK and !isNull(ex_obj)) {
+            ex_ok = true;
+            ex_d3d7 = validateD3d7On(ex_obj);
+        } else if (!isNull(ex_obj)) {
+            releaseDd7(ex_obj);
+            ex_obj = nullVoid();
+        }
+    }
+    if (std_present.d3d7DdrawPath(ex_export, ex_ok, ex_d3d7) == .create_ex) {
+        st.dd7 = ex_obj;
+        return true;
+    }
+    if (!isNull(ex_obj)) releaseDd7(ex_obj);
+    if (ex_export) {
+        logLine("DirectDrawCreateEx path rejected; falling back to DirectDrawCreate");
+    } else {
+        logLine("DirectDrawCreateEx unavailable; falling back to DirectDrawCreate");
+    }
+    if (isNull(st.dd_create)) {
+        logLine("GetProcAddress(DirectDrawCreate) failed");
+        return false;
+    }
+    const create: DirectDrawCreateFn = @ptrCast(DirectDrawCreateFn, st.dd_create);
+    var dd_raw: *void = nullVoid();
+    var hr = create(nullVoid(), &dd_raw, nullVoid());
+    logHr("DirectDrawCreate", hr);
+    if (hr != S_OK or isNull(dd_raw)) {
+        if (!isNull(dd_raw)) releaseDd(dd_raw);
+        return false;
+    }
+    var dd7_raw: *void = nullVoid();
+    hr = ddVtbl(dd_raw).QueryInterface(dd_raw,
+        @ptrCast(*const void, &IID_DD7), &dd7_raw);
+    logHr("QueryInterface(IID_IDirectDraw7)", hr);
+    releaseDd(dd_raw);
+    if (hr != S_OK or isNull(dd7_raw)) {
+        if (!isNull(dd7_raw)) releaseDd7(dd7_raw);
+        return false;
+    }
+    // Legacy DDraw7 remains usable for 2D/DD7-software if IDirect3D7 is absent;
+    // the D3D7 cell/pixel presenters transparently fall back.
+    _ = validateD3d7On(dd7_raw);
+    st.dd7 = dd7_raw;
     return true;
 }
 
 fn openDdraw(st: *State) bool {
     if (!loadDdraw(st)) return false;
-    const create: DirectDrawCreateFn = @ptrCast(DirectDrawCreateFn, st.dd_create);
-    // DirectDraw: v1 create, then upgrade to v7 (the T0-pre gotcha).
-    var dd_raw: *void = nullVoid();
-    var hr = create(nullVoid(), &dd_raw, nullVoid());
-    logHr("DirectDrawCreate", hr);
-    if (hr != S_OK) return false;
-    if (isNull(dd_raw)) {
-        logLine("DirectDrawCreate returned null v1 interface");
-        return false;
-    }
-    st.dd = dd_raw;
-    var dd7_raw: *void = nullVoid();
-    hr = ddVtbl(st.dd).QueryInterface(st.dd, @ptrCast(*const void, &IID_DD7), &dd7_raw);
-    logHr("QueryInterface(IID_IDirectDraw7)", hr);
-    if (hr != S_OK) return false;
-    if (isNull(dd7_raw)) {
-        logLine("QueryInterface(IID_IDirectDraw7) returned null");
-        return false;
-    }
-    st.dd7 = dd7_raw;
-    hr = dd7Vtbl(st.dd7).SetCooperativeLevel(st.dd7, st.hwnd, DDSCL_NORMAL);
+    if (!acquireDdraw7(st)) return false;
+    var hr = dd7Vtbl(st.dd7).SetCooperativeLevel(st.dd7, st.hwnd, DDSCL_NORMAL);
     logHr("SetCooperativeLevel(DDSCL_NORMAL)", hr);
     if (hr != S_OK) return false;
 
@@ -1152,6 +1346,7 @@ pub fn openWindow(title: []const u8, cols: u32, rows: u32, st: *State, create_wi
     st.dd7 = nullVoid();
     st.dd_lib = nullVoid();
     st.dd_create = nullVoid();
+    st.dd_create_ex = nullVoid();
     st.primary = nullVoid();
     st.back = nullVoid();
     st.atlas_color_dc = nullVoid();
@@ -1200,7 +1395,16 @@ pub fn openWindow(title: []const u8, cols: u32, rows: u32, st: *State, create_wi
     st.frame_dirty = false;
     st.present_forced = false;
     st.first_present = true;
-    workReset();
+    st.presenter_kind = .memory;
+    st.presenter_caps = std_present.PresenterCaps{
+        .hardware_scroll = false,
+        .hardware_scale = false,
+        .glyph_cache = false,
+    };
+    st.presenter_fallback = false;
+    statsReset(st);
+    work_state_ptr = st;
+    work_state_valid = true;
     var bi: usize = 0;
     while (bi < 16) : (bi += 1) st.brushes[bi] = nullVoid();
     copyCstr(title, st.title[0..]);
@@ -1448,18 +1652,44 @@ pub fn endFrame(st: *State) bool {
     if (!(st.frame_dirty or st.present_forced or st.first_present)) {
         // Clean frame: the DD back DC / GDI binding was released above; skip
         // only the driver present and report success.
-        work_clean_skips += 1;
+        st.stats.clean_skips += 1;
         return true;
     }
     const ok = if (gdi) presentGdi(st) else presentDdraw(st);
     if (ok) {
-        work_presents += 1;
-        if (st.present_forced) work_forced_presents += 1;
+        st.stats.presents += 1;
+        if (st.present_forced) st.stats.forced_presents += 1;
         st.frame_dirty = false;
         st.present_forced = false;
         st.first_present = false;
     }
     return ok;
+}
+
+// Release an acquired frame DC without presenting (shared-present failure
+// path); mirrors the release half of endFrame.
+pub fn abortFrame(st: *State) void {
+    if (st.backend == BACKEND_GDI) {
+        st.hdc = nullVoid();
+    } else if (!isNull(st.hdc)) {
+        _ = surfaceVtbl(st.back).ReleaseDC(st.back, st.hdc);
+        st.hdc = nullVoid();
+    }
+}
+
+// Acquire the frame DC for shared cell presentation unless a frame is already
+// open (gfxBeginFrame followed by gfxPresentCells).
+pub fn beginSharedFrame(st: *State) bool {
+    if (!isNull(st.hdc)) return true;
+    return beginFrame(st);
+}
+
+// Shared cell scroll backend step: memory mode is handled by std_gfx; only the
+// GDI software path can shift its back bitmap. DirectDraw returns false so the
+// caller falls back to full-rect force invalidation.
+pub fn scrollBackend(st: *State, x: u32, y: u32, w: u32, h: u32, dy: i32) bool {
+    if (st.backend != BACKEND_GDI) return false;
+    return scrollGdi(st, x, y, w, h, dy);
 }
 
 fn presentDdraw(st: *State) bool {
@@ -1524,7 +1754,7 @@ pub fn fillRect(st: *State, px: i32, py: i32, pw: i32, ph: i32, fg: u8, bg: u8) 
     if (pw <= 0 or ph <= 0) return;
     var rc = Rect{ .left = px, .top = py, .right = px + pw, .bottom = py + ph };
     _ = FillRect(st.hdc, @ptrCast(*const void, &rc), brushFor(st, bg));
-    work_fill_calls += 1;
+    st.stats.fill_calls += 1;
     // fg == bg needs only the background fill; a distinct fg keeps the exact
     // one-pixel frame so the fg argument stays observable.
     if (fg == bg) return;
@@ -1537,7 +1767,7 @@ pub fn fillRect(st: *State, px: i32, py: i32, pw: i32, ph: i32, fg: u8, bg: u8) 
         _ = FillRect(st.hdc, @ptrCast(*const void, &bot), brushFor(st, fg));
         _ = FillRect(st.hdc, @ptrCast(*const void, &lft), brushFor(st, fg));
         _ = FillRect(st.hdc, @ptrCast(*const void, &rgt), brushFor(st, fg));
-        work_fill_calls += 4;
+        st.stats.fill_calls += 4;
     }
 }
 
